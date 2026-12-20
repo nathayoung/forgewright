@@ -42,6 +42,12 @@
                                 <FontIcon Glyph="&#xE7C1;" />
                             </MenuFlyoutItem.Icon>
                         </MenuFlyoutItem>
+                        <MenuFlyoutSeparator />
+                        <MenuFlyoutItem Click="SaveRow_Click" Tag="{x:Bind}" Text="Save as...">
+                            <MenuFlyoutItem.Icon>
+                                <FontIcon Glyph="&#xE792;" />
+                            </MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
                     </MenuFlyout>
                 </Grid.ContextFlyout>
                 <Grid.ColumnDefinitions>
@@ -205,6 +211,12 @@
                         <MenuFlyoutItem Click="FlagRow_Click" Tag="{x:Bind}" Text="{x:Bind FlagLabel, Mode=OneWay}">
                             <MenuFlyoutItem.Icon>
                                 <FontIcon Glyph="&#xE7C1;" />
+                            </MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
+                        <MenuFlyoutSeparator />
+                        <MenuFlyoutItem Click="SaveRow_Click" Tag="{x:Bind}" Text="Save as...">
+                            <MenuFlyoutItem.Icon>
+                                <FontIcon Glyph="&#xE792;" />
                             </MenuFlyoutItem.Icon>
                         </MenuFlyoutItem>
                     </MenuFlyout>
@@ -473,6 +485,8 @@
                 Padding="4,0,4,8"
                 ItemsSource="{x:Bind ViewModel.Messages}"
                 ItemTemplate="{StaticResource ComfortableTemplate}"
+                CanDragItems="True"
+                DragItemsStarting="MessageList_DragItemsStarting"
                 SelectedItem="{x:Bind ViewModel.SelectedMessage, Mode=TwoWay}"
                 SelectionMode="Single" />
         </Grid>
@@ -545,6 +559,16 @@
                         ToolTipService.ToolTip="Read this message out loud with the Windows voice">
                         <AppBarButton.Icon>
                             <FontIcon x:Name="ReadAloudIcon" Glyph="&#xF2B7;" />
+                        </AppBarButton.Icon>
+                    </AppBarButton>
+                    <!-- The whole message as an .eml file (opens in Outlook, Thunderbird, Windows Mail...). -->
+                    <AppBarButton
+                        Click="SaveMessage_Click"
+                        IsEnabled="{x:Bind ViewModel.HasSelection, Mode=OneWay}"
+                        Label="Save as"
+                        ToolTipService.ToolTip="Save this message as an .eml file (or drag it from the list to a folder)">
+                        <AppBarButton.Icon>
+                            <FontIcon Glyph="&#xE792;" />
                         </AppBarButton.Icon>
                     </AppBarButton>
                     <!-- Shows the full original formatting in the default browser (scripts and remote pictures still blocked). -->

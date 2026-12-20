@@ -86,6 +86,30 @@ public class MailServiceTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task SaveMessage_writes_the_full_message_as_eml()
+    {
+        _server.Add("INBOX", "Hello", body: "Body text here");
+        var m = await SyncAndGetSingleInboxMessage();
+
+        using var file = new MemoryStream();
+        await _service.SaveMessageAsync(m.Id, file);
+
+        file.Position = 0;
+        var saved = await MimeKit.MimeMessage.LoadAsync(file);
+        Assert.Equal("Hello", saved.Subject);
+        Assert.Contains("Body text here", saved.TextBody);
+    }
+
+    [Theory]
+    [InlineData("Re: Invoice #42 / March?", "Re Invoice #42 March.eml")]
+    [InlineData("", "Message.eml")]
+    [InlineData(null, "Message.eml")]
+    [InlineData("con", "Message con.eml")]
+    [InlineData("  ...Hi...  ", "Hi.eml")]
+    public void SuggestedFileName_is_safe_for_Windows(string? subject, string expected) =>
+        Assert.Equal(expected, MailService.SuggestedFileName(subject));
+
+    [Fact]
     public async Task SetRead_and_SetFlagged_update_server_and_store()
     {
         var remote = _server.Add("INBOX", "Hello");
