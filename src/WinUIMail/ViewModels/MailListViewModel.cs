@@ -892,6 +892,27 @@ public sealed partial class MailListViewModel(MailService mail, Services.AppSett
         Remove(m);
     });
 
+    /// <summary>Messages being dragged from the list right now, so the folder pane can take them. Null when no drag.</summary>
+    public IReadOnlyList<MessageItem>? DraggedMessages { get; set; }
+
+    /// <summary>True if <paramref name="message"/> can be dropped on <paramref name="target"/>: a real folder of the same account it isn't already in.</summary>
+    public bool CanMoveTo(MessageItem message, FolderItem target)
+    {
+        if (target.IsVirtual || !target.Folder.CanSelect) return false;
+        if (FolderLookup?.Invoke() is not { } folders || !folders.TryGetValue(message.FolderId, out var from)) return false;
+        return from.AccountId == target.AccountId && message.Members.Any(m => m.FolderId != target.Id);
+    }
+
+    /// <summary>Moves a row (every message of a conversation) to <paramref name="target"/>, such as when dropped on it.</summary>
+    public Task MoveToFolderAsync(MessageItem? message, FolderItem target) => RunAsync(message, async m =>
+    {
+        if (!CanMoveTo(m, target)) return;
+        foreach (var member in m.Members.Where(x => x.FolderId != target.Id)) await mail.MoveAsync(member.Id, target.Id);
+        if (Folder?.Id == target.Id) await RefreshAsync();
+        else Remove(m);
+        FolderChanged?.Invoke(this, target.Id);
+    });
+
     /// <summary>Archives one message by id (also from a notification's Archive button). False when there is no Archive folder.</summary>
     public async Task<bool> ArchiveOneAsync(long messageId, long folderId)
     {

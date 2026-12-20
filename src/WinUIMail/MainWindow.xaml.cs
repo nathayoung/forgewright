@@ -525,6 +525,13 @@ public sealed partial class MainWindow : Window
     private void Folder_DragOver(object sender, DragEventArgs e)
     {
         var target = (sender as FrameworkElement)?.Tag as FolderItem;
+        if (ViewModel.MailList.DraggedMessages is { Count: > 0 } messages)
+        {
+            AcceptIf(e, target is not null && messages.All(m => ViewModel.MailList.CanMoveTo(m, target)),
+                target is null ? null : $"Move to {target.Name}");
+            return;
+        }
+
         AcceptIf(e, _draggedFolder is { } dragged && target is not null && ViewModel.CanMoveFolder(dragged, target),
             target is null ? null : $"Move into {target.Name}");
     }
@@ -532,6 +539,14 @@ public sealed partial class MainWindow : Window
     private async void Folder_Drop(object sender, DragEventArgs e)
     {
         e.Handled = true;
+        if (ViewModel.MailList.DraggedMessages is { Count: > 0 } messages &&
+            (sender as FrameworkElement)?.Tag is FolderItem folder)
+        {
+            ViewModel.MailList.DraggedMessages = null;
+            foreach (var message in messages) await ViewModel.MailList.MoveToFolderAsync(message, folder);
+            return;
+        }
+
         if (_draggedFolder is { } dragged && (sender as FrameworkElement)?.Tag is FolderItem target)
         {
             _draggedFolder = null;

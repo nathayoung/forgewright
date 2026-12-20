@@ -328,7 +328,10 @@ public sealed partial class MailPage : Page
             return;
         }
 
-        e.Data.RequestedOperation = Windows.ApplicationModel.DataTransfer.DataPackageOperation.Copy;
+        // Move onto a folder in the pane; Copy (as an .eml file) onto the desktop or File Explorer.
+        ViewModel.DraggedMessages = [.. e.Items.OfType<MessageItem>()];
+        e.Data.RequestedOperation = Windows.ApplicationModel.DataTransfer.DataPackageOperation.Copy |
+                                    Windows.ApplicationModel.DataTransfer.DataPackageOperation.Move;
         e.Data.SetText(message.Subject);
         var mail = App.Services.GetRequiredService<MailService>();
         e.Data.SetDataProvider(Windows.ApplicationModel.DataTransfer.StandardDataFormats.StorageItems, async request =>
@@ -358,6 +361,9 @@ public sealed partial class MailPage : Page
             }
         });
     }
+
+    private void MessageList_DragItemsCompleted(ListViewBase sender, DragItemsCompletedEventArgs args) =>
+        ViewModel.DraggedMessages = null;
 
     private async void FlagRow_Click(object sender, RoutedEventArgs e) => await ViewModel.ToggleFlagAsync(RowMessage(sender));
 
