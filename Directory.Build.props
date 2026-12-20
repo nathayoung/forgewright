@@ -1,0 +1,17 @@
+<Project>
+  <!-- Shared defaults for every project in the repo. Keep this small: projects can override any of it. -->
+  <PropertyGroup>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <!--
+    One version for the whole repo. Defaults to 0.0.0.0 for local and CI builds;
+    stamp a real one at build time, for example: dotnet build -p:Version=1.2.3.0
+    The app also writes this into its MSIX manifest (see src/WinUIMail/WinUIMail.csproj).
+  -->
+  <PropertyGroup>
+    <Version Condition="'$(Version)' == ''">0.0.0.0</Version>
+  </PropertyGroup>
+</Project>
