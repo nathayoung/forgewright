@@ -680,6 +680,7 @@
                 ItemTemplate="{StaticResource ComfortableTemplate}"
                 CanDragItems="True"
                 DragItemsStarting="MessageList_DragItemsStarting"
+                DragItemsCompleted="MessageList_DragItemsCompleted"
                 SelectedItem="{x:Bind ViewModel.SelectedMessage, Mode=TwoWay}"
                 SelectionMode="Single" />
         </Grid>
