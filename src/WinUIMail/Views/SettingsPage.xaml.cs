@@ -33,6 +33,7 @@ public sealed partial class SettingsPage : Page
         DensityCombo.SelectedIndex = (int)_settings.ListDensity;
         MarkReadCombo.SelectedIndex = (int)_settings.MarkRead;
         SignatureOnRepliesSwitch.IsOn = _settings.SignatureOnReplies;
+        UndoSendCombo.SelectedIndex = AppSettings.UndoSendChoices.ToList().IndexOf(_settings.UndoSendSeconds);
         TextSizeCombo.SelectedIndex = (int)_settings.ReadingTextSize;
         PackageTrackingSwitch.IsOn = _settings.PackageTracking;
         PackageAutoFindSwitch.IsOn = _settings.PackageAutoFind;
@@ -90,6 +91,7 @@ public sealed partial class SettingsPage : Page
         new("Reply / reply all", "Ctrl+R", "Ctrl+Shift+R"),
         new("Forward", "Ctrl+Shift+F"),
         new("Send (in the new mail window)", "Ctrl+Enter"),
+        new("Save draft (in the new mail window)", "Ctrl+S"),
         new("Search mail", "Ctrl+F", "Ctrl+E"),
         new("Mail, Calendar, Packages", "Ctrl+1", "Ctrl+2", "Ctrl+3"),
         new("Settings", "Ctrl+,"),
@@ -161,6 +163,11 @@ public sealed partial class SettingsPage : Page
             row.Signature = box.Text;
             _settings.SetSignature(row.Account.Id, box.Text);
         }
+    }
+
+    private void UndoSendCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (UndoSendCombo.SelectedIndex >= 0) _settings.UndoSendSeconds = AppSettings.UndoSendChoices[UndoSendCombo.SelectedIndex];
     }
 
     private void SignatureOnRepliesSwitch_Toggled(object sender, RoutedEventArgs e) =>

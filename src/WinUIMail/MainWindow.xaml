@@ -5,6 +5,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:models="using:WinUIMail.Models"
     xmlns:views="using:WinUIMail.Views"
+    xmlns:vm="using:WinUIMail.ViewModels"
     Title="Moth">
 
     <Window.SystemBackdrop>
@@ -111,15 +112,81 @@
             </TitleBar.Content>
         </TitleBar>
 
-        <!-- Sync problems (wrong password, server unreachable). -->
-        <InfoBar
-            Grid.Row="1"
-            Closed="SyncErrorBar_Closed"
-            Margin="12,0,12,8"
-            IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}"
-            Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
-            Severity="Warning"
-            Title="Couldn't check mail" />
+        <StackPanel Grid.Row="1">
+            <!-- Sync problems (wrong password, server unreachable). -->
+            <InfoBar
+                Closed="SyncErrorBar_Closed"
+                Margin="12,0,12,8"
+                IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}"
+                Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
+                Severity="Warning"
+                Title="Couldn't check mail" />
+
+            <!-- Just sent: Undo stops it while it waits its undo-send seconds (Settings > Writing). -->
+            <InfoBar
+                Margin="12,0,12,8"
+                IsClosable="False"
+                IsOpen="{x:Bind Outbox.HasUndo, Mode=OneWay}"
+                Message="{x:Bind Outbox.UndoText, Mode=OneWay}"
+                Severity="Informational">
+                <InfoBar.ActionButton>
+                    <Button Click="UndoSend_Click" Content="Undo" />
+                </InfoBar.ActionButton>
+            </InfoBar>
+
+            <!-- Mail waiting for a Send later time or for a connection. -->
+            <InfoBar
+                Margin="12,0,12,8"
+                IsClosable="False"
+                IsOpen="{x:Bind Outbox.HasWaiting, Mode=OneWay}"
+                Message="{x:Bind Outbox.WaitingText, Mode=OneWay}"
+                Severity="Informational"
+                Title="Outbox">
+                <InfoBar.ActionButton>
+                    <Button Content="Show">
+                        <Button.Flyout>
+                            <Flyout Placement="Bottom">
+                                <ListView
+                                    MaxWidth="460"
+                                    MaxHeight="420"
+                                    ItemsSource="{x:Bind Outbox.Items}"
+                                    SelectionMode="None">
+                                    <ListView.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:OutboxEntry">
+                                            <Grid Padding="0,8" ColumnSpacing="8">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel>
+                                                    <TextBlock FontWeight="SemiBold" Text="{x:Bind Subject}" TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{x:Bind To}" TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock
+                                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                        Style="{StaticResource CaptionTextBlockStyle}"
+                                                        Text="{x:Bind Status}"
+                                                        TextWrapping="Wrap" />
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                                    <Button Click="OutboxSendNow_Click" Content="Send now" Tag="{x:Bind}" />
+                                                    <Button Click="OutboxEdit_Click" Content="Edit" Tag="{x:Bind}" ToolTipService.ToolTip="Take it out of the Outbox and open it again" />
+                                                </StackPanel>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ListView.ItemTemplate>
+                                </ListView>
+                            </Flyout>
+                        </Button.Flyout>
+                    </Button>
+                </InfoBar.ActionButton>
+            </InfoBar>
+
+            <!-- After sending: it went, but no copy could be kept in Sent. -->
+            <InfoBar
+                x:Name="SendNoteBar"
+                Margin="12,0,12,8"
+                Severity="Warning" />
+        </StackPanel>
 
         <!--
             Pane 1: folders. The content frame hosts the message list and reading pane, settings, or the welcome page.

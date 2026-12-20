@@ -55,6 +55,18 @@
                     <KeyboardAccelerator Key="Enter" Modifiers="Control" />
                 </AppBarButton.KeyboardAccelerators>
             </AppBarButton>
+            <!-- Send later: picks a time; the message waits in the Outbox until then. -->
+            <AppBarButton
+                Label="Send later"
+                LabelPosition="Collapsed"
+                ToolTipService.ToolTip="Send later">
+                <AppBarButton.Icon>
+                    <FontIcon Glyph="&#xE823;" />
+                </AppBarButton.Icon>
+                <AppBarButton.Flyout>
+                    <MenuFlyout x:Name="SendLaterMenu" Opening="SendLaterMenu_Opening" />
+                </AppBarButton.Flyout>
+            </AppBarButton>
             <AppBarButton
                 Click="Attach_Click"
                 Icon="Attach"
@@ -151,17 +163,6 @@
             IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}"
             Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
             Severity="Error" />
-        <InfoBar
-            Grid.Row="2"
-            Margin="16,0,16,8"
-            IsClosable="False"
-            IsOpen="{x:Bind ViewModel.HasWarning, Mode=OneWay}"
-            Message="{x:Bind ViewModel.WarningMessage, Mode=OneWay}"
-            Severity="Warning">
-            <InfoBar.ActionButton>
-                <Button Click="CloseWindow_Click" Content="Close" />
-            </InfoBar.ActionButton>
-        </InfoBar>
 
         <!-- From, To, Cc, Bcc, Subject. Separate addresses with ; or , -->
         <Grid

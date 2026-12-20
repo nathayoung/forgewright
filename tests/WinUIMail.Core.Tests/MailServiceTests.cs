@@ -184,6 +184,58 @@ public class MailServiceTests : IAsyncLifetime
         Assert.Equal(m.MessageId, reopened.InReplyTo);
     }
 
+    private static OutgoingMessage Simple(string subject) =>
+        new() { To = [new(null, "bob@example.com")], Subject = subject, TextBody = "Hi" };
+
+    [Fact]
+    public async Task Outbox_waits_until_its_time_then_sends_and_files()
+    {
+        _server.AddFolder("Sent", @"\Sent");
+        await _service.SyncAccountAsync(_account.Id);
+        var now = DateTimeOffset.UtcNow;
+        var id = await _service.QueueAsync(_account.Id, Simple("Later"), now.AddMinutes(10));
+
+        Assert.Empty(await _service.SendDueAsync(now));
+        Assert.Empty(_sender.Sent);
+
+        var result = Assert.Single(await _service.SendDueAsync(now.AddMinutes(11)));
+        Assert.True(result.Sent);
+        Assert.Equal(id, result.Item.Id);
+        Assert.Equal("Later", Assert.Single(_sender.Sent).Message.Subject);
+        Assert.Single(_server.Folders["Sent"].Messages);
+        Assert.Empty(await _service.GetOutboxAsync());
+    }
+
+    [Fact]
+    public async Task Outbox_keeps_mail_that_could_not_go_and_tries_again()
+    {
+        var now = DateTimeOffset.UtcNow;
+        await _service.QueueAsync(_account.Id, Simple("Offline"), now);
+        _sender.FailWith = new System.Net.Sockets.SocketException(11001);
+
+        var failed = Assert.Single(await _service.SendDueAsync(now));
+        Assert.False(failed.Sent);
+        Assert.NotNull(Assert.Single(await _service.GetOutboxAsync()).LastError);
+
+        _sender.FailWith = null;
+        Assert.True(Assert.Single(await _service.SendDueAsync(now)).Sent);
+        Assert.Empty(await _service.GetOutboxAsync());
+    }
+
+    [Fact]
+    public async Task Taking_back_a_queued_message_stops_it_and_returns_it_for_editing()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var id = await _service.QueueAsync(_account.Id, Simple("Oops"), now.AddSeconds(10));
+
+        var item = await _service.TakeBackAsync(id);
+
+        Assert.NotNull(item);
+        Assert.Equal("Oops", Drafts.Read(item.ToMimeMessage(), _account.Id).Subject);
+        Assert.Empty(await _service.SendDueAsync(now.AddMinutes(1)));
+        Assert.Null(await _service.TakeBackAsync(id));
+    }
+
     private async Task<MessageSummary> SyncAndGetSingleInboxMessageAfterAdding(string subject)
     {
         _server.Add("INBOX", subject, body: "Lunch?");

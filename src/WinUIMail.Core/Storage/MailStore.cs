@@ -2,6 +2,7 @@ using System.Data.Common;
 using Microsoft.Data.Sqlite;
 using WinUIMail.Core.Accounts;
 using WinUIMail.Core.Model;
+using WinUIMail.Core.Sending;
 
 namespace WinUIMail.Core.Storage;
 
@@ -586,6 +587,82 @@ public sealed class MailStore
         await using var cmd = db.CreateCommand();
         cmd.Transaction = tx;
         cmd.CommandText = sql;
+        await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+    }
+
+    // ------------------------------------------------------------------ outbox
+
+    public async Task<long> AddToOutboxAsync(OutboxItem item, CancellationToken ct = default)
+    {
+        await using var db = await OpenAsync(ct).ConfigureAwait(false);
+        await using var cmd = db.CreateCommand();
+        cmd.CommandText = """
+            INSERT INTO outbox (account_id, mime, send_at_utc, kind, original_message_id, last_error, created_utc)
+            VALUES ($account, $mime, $at, $kind, $original, NULL, $created);
+            SELECT last_insert_rowid();
+            """;
+        cmd.Parameters.AddWithValue("$account", item.AccountId.ToString());
+        cmd.Parameters.AddWithValue("$mime", item.Mime);
+        cmd.Parameters.AddWithValue("$at", item.SendAtUtc.ToUnixTimeMilliseconds());
+        cmd.Parameters.AddWithValue("$kind", (int)item.Kind);
+        cmd.Parameters.AddWithValue("$original", (object?)item.OriginalMessageId ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$created", item.CreatedUtc.ToUnixTimeMilliseconds());
+        return Convert.ToInt64(await cmd.ExecuteScalarAsync(ct).ConfigureAwait(false));
+    }
+
+    /// <summary>Everything waiting in the Outbox, soonest first.</summary>
+    public async Task<IReadOnlyList<OutboxItem>> GetOutboxAsync(CancellationToken ct = default)
+    {
+        await using var db = await OpenAsync(ct).ConfigureAwait(false);
+        await using var cmd = db.CreateCommand();
+        cmd.CommandText = "SELECT * FROM outbox ORDER BY send_at_utc, id;";
+        var list = new List<OutboxItem>();
+        await using var r = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        while (await r.ReadAsync(ct).ConfigureAwait(false))
+        {
+            list.Add(new OutboxItem
+            {
+                Id = r.GetInt64(r.GetOrdinal("id")),
+                AccountId = Guid.Parse(r.GetString(r.GetOrdinal("account_id"))),
+                Mime = (byte[])r["mime"],
+                SendAtUtc = DateTimeOffset.FromUnixTimeMilliseconds(r.GetInt64(r.GetOrdinal("send_at_utc"))),
+                Kind = (Sending.ComposeKind)r.GetInt32(r.GetOrdinal("kind")),
+                OriginalMessageId = r.IsDBNull(r.GetOrdinal("original_message_id")) ? null : r.GetInt64(r.GetOrdinal("original_message_id")),
+                LastError = r.IsDBNull(r.GetOrdinal("last_error")) ? null : r.GetString(r.GetOrdinal("last_error")),
+                CreatedUtc = DateTimeOffset.FromUnixTimeMilliseconds(r.GetInt64(r.GetOrdinal("created_utc"))),
+            });
+        }
+
+        return list;
+    }
+
+    /// <summary>Takes an item out of the Outbox. False if it was already gone (sent, or cancelled).</summary>
+    public async Task<bool> RemoveFromOutboxAsync(long id, CancellationToken ct = default)
+    {
+        await using var db = await OpenAsync(ct).ConfigureAwait(false);
+        await using var cmd = db.CreateCommand();
+        cmd.CommandText = "DELETE FROM outbox WHERE id = $id;";
+        cmd.Parameters.AddWithValue("$id", id);
+        return await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false) > 0;
+    }
+
+    public async Task SetOutboxErrorAsync(long id, string? error, CancellationToken ct = default)
+    {
+        await using var db = await OpenAsync(ct).ConfigureAwait(false);
+        await using var cmd = db.CreateCommand();
+        cmd.CommandText = "UPDATE outbox SET last_error = $error WHERE id = $id;";
+        cmd.Parameters.AddWithValue("$id", id);
+        cmd.Parameters.AddWithValue("$error", (object?)error ?? DBNull.Value);
+        await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+    }
+
+    public async Task SetOutboxSendAtAsync(long id, DateTimeOffset sendAtUtc, CancellationToken ct = default)
+    {
+        await using var db = await OpenAsync(ct).ConfigureAwait(false);
+        await using var cmd = db.CreateCommand();
+        cmd.CommandText = "UPDATE outbox SET send_at_utc = $at WHERE id = $id;";
+        cmd.Parameters.AddWithValue("$id", id);
+        cmd.Parameters.AddWithValue("$at", sendAtUtc.ToUnixTimeMilliseconds());
         await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
     }
 }

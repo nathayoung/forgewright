@@ -53,6 +53,9 @@ public partial class App : Application
 
             // Event reminders as Windows notifications, while Moth is open.
             Services.GetRequiredService<ReminderNotifier>().Start(MainWindow.DispatcherQueue);
+
+            // Sends what waits in the Outbox (undo send, Send later, or mail written offline).
+            Services.GetRequiredService<OutboxViewModel>().Start(MainWindow.DispatcherQueue);
         }
         catch (Exception ex)
         {
@@ -145,6 +148,7 @@ public partial class App : Application
         services.AddSingleton<ReadAloud>();
 
         services.AddSingleton<MailListViewModel>();
+        services.AddSingleton<OutboxViewModel>();
         services.AddSingleton<CalendarViewModel>();
         services.AddSingleton<PackagesViewModel>();
         services.AddSingleton(sp => new CalendarReminders(sp.GetRequiredService<CalendarStore>()));

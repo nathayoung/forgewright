@@ -142,8 +142,12 @@ public sealed class RecordingMailSender : Sending.IMailSender
 {
     public List<(MailAccount Account, MailCredential Credential, MimeMessage Message)> Sent { get; } = [];
 
+    /// <summary>When set, sending throws this (e.g. no connection).</summary>
+    public Exception? FailWith { get; set; }
+
     public Task SendAsync(MailAccount account, MailCredential credential, MimeMessage message, CancellationToken ct = default)
     {
+        if (FailWith is { } failure) throw failure;
         Sent.Add((account, credential, message));
         return Task.CompletedTask;
     }
