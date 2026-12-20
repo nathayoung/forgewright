@@ -148,21 +148,54 @@ if ($existing -and $Reinstall) {
     $existing = $null
 }
 
+# Windows keeps a registered development package at the folder it was first registered from:
+# registering the same package from another folder "succeeds" but goes on running the old files.
+# Visual Studio registers from the AppX subfolder, this script from the build folder itself. When
+# the installed copy lives in another folder of this build output, copy the fresh build into it
+# so the new build is what starts, and the app's data (accounts, cached mail) is kept.
+if ($existing -and $existing.InstallLocation -and (Test-Path $existing.InstallLocation)) {
+    $installDir = (Resolve-Path $existing.InstallLocation).Path.TrimEnd('\')
+    $buildDir = (Resolve-Path $layoutDir).Path.TrimEnd('\')
+    $outputDir = (Resolve-Path $outputRoot).Path.TrimEnd('\')
+    if ($installDir -ne $buildDir -and $installDir.StartsWith("$outputDir\", [StringComparison]::OrdinalIgnoreCase)) {
+        Write-Step "Copying the build into the installed folder $installDir"
+        $exclude = @()
+        if ($installDir.StartsWith("$buildDir\", [StringComparison]::OrdinalIgnoreCase)) {
+            $exclude = @('/XD', $installDir)
+        }
+        & robocopy $buildDir $installDir /MIR /NFL /NDL /NJH /NJS /NP @exclude | Out-Null
+        if ($LASTEXITCODE -ge 8) { Stop-WithError "Copying the build into $installDir failed (robocopy $LASTEXITCODE)." }
+        $manifest = Join-Path $installDir 'AppxManifest.xml'
+        $layoutDir = $installDir
+    }
+}
+
 Write-Step "Registering $manifest"
 try {
     Add-AppxPackage -Register $manifest -ForceApplicationShutdown
 }
 catch {
-    Write-Host $_.Exception.Message -ForegroundColor Red
-    if ($existing -and $existing.InstallLocation -and
-        ((Resolve-Path $existing.InstallLocation).Path.TrimEnd('\') -ne (Resolve-Path $layoutDir).Path.TrimEnd('\'))) {
-        Write-Host ''
-        Write-Host "Moth is already installed from another folder:" -ForegroundColor Yellow
-        Write-Host "  $($existing.InstallLocation)" -ForegroundColor Yellow
-        Write-Host 'Run again with -Reinstall to replace it. That deletes the app''s cached mail and' -ForegroundColor Yellow
-        Write-Host 'account list on this PC (saved passwords and the mail on the server are kept).' -ForegroundColor Yellow
+    $sameFolder = $existing -and $existing.InstallLocation -and
+        ((Resolve-Path $existing.InstallLocation).Path.TrimEnd('\') -eq (Resolve-Path $layoutDir).Path.TrimEnd('\'))
+    if ($sameFolder) {
+        # Windows refuses to register a development package again in place ("already installed",
+        # 0x80073CFB) even when nothing in its manifest changed. The new build's files are already
+        # in the installed folder, so starting the app runs them. A manifest change (new
+        # capability, new version) does need -Reinstall.
+        Write-Host ('Windows kept the existing registration; the new build''s files are in place. ' +
+            'If you changed Package.appxmanifest, run again with -Reinstall.') -ForegroundColor Yellow
     }
-    Stop-WithError 'Could not register the app.'
+    else {
+        Write-Host $_.Exception.Message -ForegroundColor Red
+        if ($existing -and $existing.InstallLocation) {
+            Write-Host ''
+            Write-Host "Moth is already installed from another folder:" -ForegroundColor Yellow
+            Write-Host "  $($existing.InstallLocation)" -ForegroundColor Yellow
+            Write-Host 'Run again with -Reinstall to replace it. That deletes the app''s cached mail and' -ForegroundColor Yellow
+            Write-Host 'account list on this PC (saved passwords and the mail on the server are kept).' -ForegroundColor Yellow
+        }
+        Stop-WithError 'Could not register the app.'
+    }
 }
 
 if ($NoLaunch) {
