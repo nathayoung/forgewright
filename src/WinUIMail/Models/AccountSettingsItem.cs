@@ -1,0 +1,29 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using Microsoft.UI.Xaml.Media;
+using WinUIMail.Core.Accounts;
+using WinUIMail.Core.Appearance;
+
+namespace WinUIMail.Models;
+
+/// <summary>One account row on the Settings page, with its color.</summary>
+public sealed partial class AccountSettingsItem(MailAccount account, string colorHex) : ObservableObject
+{
+    // Internal on purpose: XAML's generated type info would otherwise try to construct a
+    // MailAccount (a record with required members) and fail to compile.
+    internal MailAccount Account { get; } = account;
+
+    public string EmailAddress => Account.EmailAddress;
+
+    public string DisplayName => Account.DisplayName;
+
+    public string Host => Account.Imap.Host;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Brush))]
+    [NotifyPropertyChangedFor(nameof(ColorName))]
+    public partial string ColorHex { get; set; } = colorHex;
+
+    public SolidColorBrush Brush => AccountBrushes.For(ColorHex);
+
+    public string ColorName => AccountColors.FromHex(ColorHex).Name;
+}
