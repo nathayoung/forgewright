@@ -260,6 +260,74 @@ public sealed class MailService
     /// Sends a message over SMTP. Most providers (Gmail, iCloud, Fastmail) file a copy in Sent
     /// themselves; the next sync of the Sent folder picks it up.
     /// </summary>
+    /// <summary>
+    /// Sends a message written in the new mail window, then files it: a copy goes into the account's Sent folder
+    /// (unless the provider does that itself), and the message it answers is marked answered. Returns a problem with
+    /// the filing, if any; the mail itself was sent when this returns. Throws if sending failed.
+    /// </summary>
+    public async Task<string?> SendAndFileAsync(Guid accountId, OutgoingMessage message, ComposeKind kind = ComposeKind.New,
+        long? originalMessageId = null, CancellationToken ct = default)
+    {
+        var account = await RequireAccountAsync(accountId, ct).ConfigureAwait(false);
+        var credential = await GetCredentialAsync(account, ct).ConfigureAwait(false);
+        var mime = message.ToMimeMessage(account, _clock);
+        await _sender.SendAsync(account, credential, mime, ct).ConfigureAwait(false);
+
+        // Sent: from here on nothing may throw, or the window would offer to send it again.
+        try
+        {
+            var saveCopy = !ProviderPresets.ServerSavesSentMail(account);
+            var sent = saveCopy
+                ? (await _store.GetFoldersAsync(account.Id, ct).ConfigureAwait(false)).FirstOrDefault(f => f.Role == FolderRole.Sent)
+                : null;
+            var answered = kind is ComposeKind.Reply or ComposeKind.ReplyAll && originalMessageId is { } id
+                ? await _store.GetMessageAsync(id, ct).ConfigureAwait(false)
+                : null;
+            var answeredFolder = answered is null ? null : await _store.GetFolderAsync(answered.FolderId, ct).ConfigureAwait(false);
+            if (sent is null && answeredFolder is null) return saveCopy ? "Sent. This account has no Sent folder, so no copy was kept." : null;
+
+            await using var session = await ConnectAsync(account, ct).ConfigureAwait(false);
+            if (sent is not null)
+            {
+                // The SMTP client leaves the Bcc header out of what it sends; the saved copy keeps it, so you can see who got it.
+                await session.AppendAsync(sent.FullName, mime, MessageFlags.Seen, ct).ConfigureAwait(false);
+            }
+
+            if (answered is not null && answeredFolder is not null && answeredFolder.AccountId == account.Id)
+            {
+                await session.OpenFolderAsync(answeredFolder.FullName, ct).ConfigureAwait(false);
+                await session.AddFlagsAsync([answered.Uid], MessageFlags.Answered, ct).ConfigureAwait(false);
+                await _store.UpdateFlagsAsync(answeredFolder.Id,
+                    new Dictionary<uint, MessageFlags> { [answered.Uid] = answered.Flags | MessageFlags.Answered }, ct).ConfigureAwait(false);
+            }
+
+            return null;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return $"Sent, but a copy couldn't be put in Sent. {MailErrorMessages.Describe(ex)}";
+        }
+    }
+
+    /// <summary>The files attached to a message (not its inline pictures), to attach again when forwarding it.</summary>
+    public async Task<IReadOnlyList<OutgoingAttachment>> GetAttachmentsAsync(long messageId, CancellationToken ct = default)
+    {
+        var (summary, folder, account) = await ResolveAsync(messageId, ct).ConfigureAwait(false);
+        await using var session = await ConnectAsync(account, ct).ConfigureAwait(false);
+        await session.OpenFolderAsync(folder.FullName, ct).ConfigureAwait(false);
+        var mime = await session.FetchMessageAsync(summary.Uid, ct).ConfigureAwait(false);
+        var list = new List<OutgoingAttachment>();
+        foreach (var part in mime.Attachments.OfType<MimeKit.MimePart>())
+        {
+            if (part.Content is null) continue;
+            using var data = new MemoryStream();
+            await part.Content.DecodeToAsync(data, ct).ConfigureAwait(false);
+            list.Add(new OutgoingAttachment(part.FileName ?? "attachment", part.ContentType.MimeType, data.ToArray()));
+        }
+
+        return list;
+    }
+
     public async Task SendAsync(Guid accountId, OutgoingMessage message, CancellationToken ct = default)
     {
         var account = await RequireAccountAsync(accountId, ct).ConfigureAwait(false);

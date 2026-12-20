@@ -86,6 +86,58 @@ public class MailServiceTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task SendAndFile_keeps_a_copy_in_Sent_and_marks_the_original_answered()
+    {
+        _server.AddFolder("Sent", @"\Sent");
+        var m = await SyncAndGetSingleInboxMessageAfterAdding("Plans");
+        var body = await _service.GetBodyAsync(m.Id);
+        var start = ComposeStart.For(ComposeKind.Reply, _account.Id, _account.EmailAddress, m, body);
+        var message = MailComposer.Build(start, ComposedText.FromPlainText("Sure"), start.To, [], [new(null, "hidden@example.com")],
+            start.Subject, []);
+
+        var problem = await _service.SendAndFileAsync(_account.Id, message, start.Kind, start.OriginalMessageId);
+
+        Assert.Null(problem);
+        var sent = Assert.Single(_sender.Sent);
+        var copy = Assert.Single(_server.Folders["Sent"].Messages);
+        Assert.Equal(sent.Message.MessageId, copy.Mime.MessageId);
+        Assert.True(copy.Flags.HasFlag(MessageFlags.Seen));
+        Assert.Equal("hidden@example.com", copy.Mime.Bcc.Mailboxes.Single().Address);
+        Assert.True(_server.Folders["INBOX"].Messages.Single().Flags.HasFlag(MessageFlags.Answered));
+        Assert.True((await _temp.Store.GetMessageAsync(m.Id))!.Flags.HasFlag(MessageFlags.Answered));
+    }
+
+    [Fact]
+    public async Task SendAndFile_without_a_Sent_folder_still_sends_and_says_so()
+    {
+        var message = new OutgoingMessage { To = [new(null, "bob@example.com")], Subject = "Hi", TextBody = "Hi" };
+        var problem = await _service.SendAndFileAsync(_account.Id, message);
+        Assert.Single(_sender.Sent);
+        Assert.Contains("no Sent folder", problem);
+    }
+
+    [Fact]
+    public async Task GetAttachments_returns_attached_files_for_forwarding()
+    {
+        var mime = FakeMailServer.Message("With file");
+        var builder = new MimeKit.BodyBuilder { TextBody = "See attached" };
+        builder.Attachments.Add("notes.txt", "hello"u8.ToArray(), MimeKit.ContentType.Parse("text/plain"));
+        mime.Body = builder.ToMessageBody();
+        _server.Add("INBOX", mime);
+        var m = await SyncAndGetSingleInboxMessage();
+
+        var file = Assert.Single(await _service.GetAttachmentsAsync(m.Id));
+        Assert.Equal("notes.txt", file.FileName);
+        Assert.Equal("hello"u8.ToArray(), file.Content);
+    }
+
+    private async Task<MessageSummary> SyncAndGetSingleInboxMessageAfterAdding(string subject)
+    {
+        _server.Add("INBOX", subject, body: "Lunch?");
+        return await SyncAndGetSingleInboxMessage();
+    }
+
+    [Fact]
     public async Task SaveMessage_writes_the_full_message_as_eml()
     {
         _server.Add("INBOX", "Hello", body: "Body text here");

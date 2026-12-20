@@ -131,6 +131,7 @@ public sealed partial class MainWindow : Window
             if (ViewModel.Packages.IsEnabled) ShowPackages();
         });
         Add((Windows.System.VirtualKey)188 /* comma */, () => NavView.SelectedItem = NavView.SettingsItem);
+        Add(Windows.System.VirtualKey.N, NewMail);
 
         void Add(Windows.System.VirtualKey key, Action action)
         {
@@ -142,6 +143,17 @@ public sealed partial class MainWindow : Window
             };
             RootGrid.KeyboardAccelerators.Add(accelerator);
         }
+    }
+
+    private void NewMail_Click(object sender, RoutedEventArgs e) => NewMail();
+
+    /// <summary>A new mail window (Ctrl+N), sent from the account whose folder is open (or the first account).</summary>
+    private void NewMail()
+    {
+        if (!ViewModel.HasAccounts) return;
+        var folder = ViewModel.SelectedFolder;
+        var accountId = folder is { IsAllInboxes: false } ? folder.AccountId : ViewModel.Accounts[0].Id;
+        Views.ComposeWindow.Open(Core.Sending.ComposeStart.New(accountId));
     }
 
     /// <summary>Back to mail (Ctrl+1): the folder that was open last.</summary>

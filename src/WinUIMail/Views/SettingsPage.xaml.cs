@@ -85,6 +85,10 @@ public sealed partial class SettingsPage : Page
     /// <summary>The shortcuts listed under Keyboard. Keep in step with MainWindow and MailPage key handling.</summary>
     public IReadOnlyList<ShortcutItem> Shortcuts { get; } =
     [
+        new("New mail", "Ctrl+N"),
+        new("Reply / reply all", "Ctrl+R", "Ctrl+Shift+R"),
+        new("Forward", "Ctrl+Shift+F"),
+        new("Send (in the new mail window)", "Ctrl+Enter"),
         new("Search mail", "Ctrl+F", "Ctrl+E"),
         new("Mail, Calendar, Packages", "Ctrl+1", "Ctrl+2", "Ctrl+3"),
         new("Settings", "Ctrl+,"),

@@ -44,6 +44,17 @@ public static class ProviderPresets
     };
 
     /// <summary>
+    /// True when the provider files a copy of mail sent through its SMTP server into Sent by itself (Gmail and
+    /// Microsoft do). Moth then doesn't add its own copy, which would show up twice.
+    /// </summary>
+    public static bool ServerSavesSentMail(MailAccount account)
+    {
+        if (account.Auth is AuthMethod.Google or AuthMethod.Microsoft) return true;
+        var host = account.Smtp.Host.ToLowerInvariant();
+        return host is "smtp.gmail.com" or "smtp.googlemail.com" or "smtp.office365.com" or "smtp-mail.outlook.com";
+    }
+
+    /// <summary>
     /// True for providers that no longer accept a plain IMAP password (Outlook.com, Hotmail, MSN and
     /// Live need Sign in with Microsoft). <paramref name="reason"/> is a message for the user.
     /// </summary>

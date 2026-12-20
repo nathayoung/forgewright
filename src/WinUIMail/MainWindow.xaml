@@ -144,9 +144,10 @@
                 <Button
                     Margin="4,0,12,8"
                     HorizontalAlignment="Stretch"
-                    IsEnabled="False"
+                    Click="NewMail_Click"
+                    IsEnabled="{x:Bind ViewModel.HasAccounts, Mode=OneWay}"
                     Style="{StaticResource AccentButtonStyle}"
-                    ToolTipService.ToolTip="Writing mail comes in the next update">
+                    ToolTipService.ToolTip="Write a new message (Ctrl+N)">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <FontIcon FontSize="14" Glyph="&#xE710;" />
                         <TextBlock Text="New mail" />
