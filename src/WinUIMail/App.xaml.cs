@@ -126,6 +126,9 @@ public partial class App : Application
             sp.GetRequiredService<ICredentialStore>(),
             oauthProviders.OfType<ICalendarAccess>()));
 
+        // Theme, reading pane and account colors (Windows app settings store).
+        services.AddSingleton<AppSettings>();
+
         services.AddSingleton<MailListViewModel>();
         services.AddSingleton<CalendarViewModel>();
         services.AddSingleton<ShellViewModel>();

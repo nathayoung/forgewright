@@ -1,4 +1,5 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using Microsoft.UI.Xaml.Media;
 using WinUIMail.Core.Model;
 
 namespace WinUIMail.Models;
@@ -6,8 +7,9 @@ namespace WinUIMail.Models;
 /// <summary>One row of the message list. Read and flagged state can change while it is shown.</summary>
 public sealed partial class MessageItem : ObservableObject
 {
-    public MessageItem(MessageSummary summary)
+    public MessageItem(MessageSummary summary, SolidColorBrush accountBrush)
     {
+        AccountBrush = accountBrush;
         Summary = summary;
         IsRead = summary.IsRead;
         IsFlagged = summary.IsFlagged;
@@ -53,6 +55,10 @@ public sealed partial class MessageItem : ObservableObject
 
     [ObservableProperty]
     public partial string Preview { get; set; }
+
+    /// <summary>The account's color: the stripe at the left of the row.</summary>
+    [ObservableProperty]
+    public partial SolidColorBrush AccountBrush { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsUnread))]

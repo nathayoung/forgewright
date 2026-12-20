@@ -23,14 +23,24 @@
             <views:NavItemTemplateSelector x:Key="NavItemTemplateSelector">
                 <views:NavItemTemplateSelector.AccountTemplate>
                     <DataTemplate x:DataType="models:AccountHeaderItem">
-                        <NavigationViewItemHeader Content="{x:Bind Title}" />
+                        <NavigationViewItemHeader>
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Ellipse
+                                    Width="10"
+                                    Height="10"
+                                    VerticalAlignment="Center"
+                                    Fill="{x:Bind AccountBrush}" />
+                                <TextBlock Text="{x:Bind Title}" TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                        </NavigationViewItemHeader>
                     </DataTemplate>
                 </views:NavItemTemplateSelector.AccountTemplate>
                 <views:NavItemTemplateSelector.FolderTemplate>
                     <DataTemplate x:DataType="models:FolderItem">
                         <NavigationViewItem Content="{x:Bind Name}" ToolTipService.ToolTip="{x:Bind AccountEmail}">
                             <NavigationViewItem.Icon>
-                                <FontIcon Glyph="{x:Bind Glyph}" />
+                                <!-- Tinted with the account's color (Settings > Accounts). -->
+                                <FontIcon Foreground="{x:Bind AccountBrush}" Glyph="{x:Bind Glyph}" />
                             </NavigationViewItem.Icon>
                             <NavigationViewItem.InfoBadge>
                                 <InfoBadge Visibility="{x:Bind HasUnread, Mode=OneWay}" Value="{x:Bind UnreadCount, Mode=OneWay}" />

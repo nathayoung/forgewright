@@ -23,9 +23,30 @@ public sealed partial class MailListViewModel(MailService mail) : ObservableObje
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(FolderName))]
+    [NotifyPropertyChangedFor(nameof(AccountEmail))]
+    [NotifyPropertyChangedFor(nameof(AccountBrush))]
     public partial FolderItem? Folder { get; set; }
 
     public string FolderName => Folder?.Name ?? string.Empty;
+
+    /// <summary>The account the open folder belongs to, shown above the open message.</summary>
+    public string AccountEmail => Folder?.AccountEmail ?? string.Empty;
+
+    public Microsoft.UI.Xaml.Media.SolidColorBrush? AccountBrush => Folder?.AccountBrush;
+
+    /// <summary>
+    /// The folder pane was rebuilt (for example after an account's color changed) and this is the
+    /// new object for the open folder: take its color without reloading the list.
+    /// </summary>
+    public void FolderReplaced(FolderItem folder)
+    {
+        if (Folder?.Id != folder.Id || ReferenceEquals(Folder, folder)) return;
+        Folder = folder;
+        foreach (var message in Messages)
+        {
+            message.AccountBrush = folder.AccountBrush;
+        }
+    }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSelection))]
@@ -89,7 +110,7 @@ public sealed partial class MailListViewModel(MailService mail) : ObservableObje
 
         foreach (var summary in await mail.GetMessagesAsync(folder.Id, 0, PageSize))
         {
-            Messages.Add(new MessageItem(summary));
+            Messages.Add(new MessageItem(summary, folder.AccountBrush));
         }
 
         IsEmpty = Messages.Count == 0;
@@ -125,7 +146,7 @@ public sealed partial class MailListViewModel(MailService mail) : ObservableObje
             }
             else
             {
-                Messages.Insert(i, new MessageItem(fresh[i]));
+                Messages.Insert(i, new MessageItem(fresh[i], folder.AccountBrush));
             }
         }
 

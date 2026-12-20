@@ -1,8 +1,11 @@
 using System.ComponentModel;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.Web.WebView2.Core;
+using WinUIMail.Core.Appearance;
 using WinUIMail.Core.Rendering;
+using WinUIMail.Services;
 using WinUIMail.ViewModels;
 
 namespace WinUIMail.Views;
@@ -19,15 +22,25 @@ public sealed partial class MailPage : Page
     {
         ViewModel = App.Services.GetRequiredService<MailListViewModel>();
         Shell = App.Services.GetRequiredService<ShellViewModel>();
+        _settings = App.Services.GetRequiredService<AppSettings>();
         InitializeComponent();
+        ApplyLayout();
 
         Loaded += (_, _) =>
         {
             ViewModel.PropertyChanged += ViewModel_PropertyChanged;
+            _settings.ReadingPaneChanged += Settings_ReadingPaneChanged;
+            ApplyLayout();
             _ = ShowHtmlAsync(ViewModel.BodyHtml);
         };
-        Unloaded += (_, _) => ViewModel.PropertyChanged -= ViewModel_PropertyChanged;
+        Unloaded += (_, _) =>
+        {
+            ViewModel.PropertyChanged -= ViewModel_PropertyChanged;
+            _settings.ReadingPaneChanged -= Settings_ReadingPaneChanged;
+        };
     }
+
+    private readonly AppSettings _settings;
 
     public MailListViewModel ViewModel { get; }
 
@@ -39,6 +52,88 @@ public sealed partial class MailPage : Page
         {
             _ = ShowHtmlAsync(ViewModel.BodyHtml);
         }
+        else if (e.PropertyName == nameof(MailListViewModel.HasSelection) && _settings.ReadingPane == ReadingPanePosition.Off)
+        {
+            // With the reading pane off, opening a message swaps the list for the message.
+            ApplyLayout();
+        }
+    }
+
+    private void Settings_ReadingPaneChanged(object? sender, EventArgs e) => ApplyLayout();
+
+    /// <summary>
+    /// Arranges the list and the reading pane for the reading pane setting:
+    /// side by side (right), stacked (bottom), or one at a time (off).
+    /// </summary>
+    private void ApplyLayout()
+    {
+        var position = _settings.ReadingPane;
+        PaneGrid.RowDefinitions.Clear();
+        PaneGrid.ColumnDefinitions.Clear();
+
+        switch (position)
+        {
+            case ReadingPanePosition.Bottom:
+                PaneGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(2, GridUnitType.Star), MinHeight = 160 });
+                PaneGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                PaneGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(3, GridUnitType.Star), MinHeight = 200 });
+                Place(ListPane, 0, 0);
+                Place(PaneDivider, 1, 0);
+                Place(ReadingPane, 2, 0);
+                PaneDivider.Width = double.NaN;
+                PaneDivider.Height = 1;
+                break;
+
+            case ReadingPanePosition.Off:
+                Place(ListPane, 0, 0);
+                Place(PaneDivider, 0, 0);
+                Place(ReadingPane, 0, 0);
+                break;
+
+            default:
+                PaneGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(380), MinWidth = 280 });
+                PaneGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                PaneGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                Place(ListPane, 0, 0);
+                Place(PaneDivider, 0, 1);
+                Place(ReadingPane, 0, 2);
+                PaneDivider.Width = 1;
+                PaneDivider.Height = double.NaN;
+                break;
+        }
+
+        var off = position == ReadingPanePosition.Off;
+        var reading = ViewModel.HasSelection;
+        ListPane.Visibility = off && reading ? Visibility.Collapsed : Visibility.Visible;
+        ReadingPane.Visibility = off && !reading ? Visibility.Collapsed : Visibility.Visible;
+        PaneDivider.Visibility = off ? Visibility.Collapsed : Visibility.Visible;
+        BackButton.Visibility = off ? Visibility.Visible : Visibility.Collapsed;
+
+        PaneRightItem.IsChecked = position == ReadingPanePosition.Right;
+        PaneBottomItem.IsChecked = position == ReadingPanePosition.Bottom;
+        PaneOffItem.IsChecked = off;
+    }
+
+    private static void Place(FrameworkElement element, int row, int column)
+    {
+        Grid.SetRow(element, row);
+        Grid.SetColumn(element, column);
+    }
+
+    private void ReadingPaneItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: string tag } && Enum.TryParse<ReadingPanePosition>(tag, out var position))
+        {
+            _settings.ReadingPane = position;
+        }
+    }
+
+    /// <summary>Reading pane off: closes the message and shows the list again.</summary>
+    private void BackButton_Click(object sender, RoutedEventArgs e)
+    {
+        var message = ViewModel.SelectedMessage;
+        ViewModel.SelectedMessage = null;
+        if (message is not null) MessageList.ScrollIntoView(message);
     }
 
     private async Task ShowHtmlAsync(string? html)
