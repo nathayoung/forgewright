@@ -39,6 +39,10 @@ public sealed partial class SettingsPage : Page
         PackageAutoFindSwitch.IsOn = _settings.PackageAutoFind;
         PackageNotificationsSwitch.IsOn = _settings.PackageNotifications;
         PackageAutoFindCard.IsEnabled = PackageNotificationsCard.IsEnabled = _settings.PackageTracking;
+        ConversationSwitch.IsOn = _settings.ConversationView;
+        NewMailAlertsSwitch.IsOn = _settings.NewMailAlerts;
+        RunInBackgroundSwitch.IsOn = _settings.RunInBackground;
+        TaskbarBadgeSwitch.IsOn = _settings.TaskbarBadge;
 
         var v = Package.Current.Id.Version;
         // Builds made on a PC (not a tagged release) carry version 0.0.0.0.
@@ -51,6 +55,8 @@ public sealed partial class SettingsPage : Page
             Shell.Accounts.CollectionChanged += Accounts_CollectionChanged;
             _settings.AccountColorChanged += Settings_AccountColorChanged;
             RebuildAccountRows();
+            _ = ShowStartupStateAsync();
+            _ = LoadRulesAsync();
         };
         Unloaded += (_, _) =>
         {
@@ -100,6 +106,7 @@ public sealed partial class SettingsPage : Page
         new("Archive the open message", "Backspace"),
         new("Flag or unflag", "Insert"),
         new("Mark read / unread", "Ctrl+Q", "Ctrl+U"),
+        new("Pin or unpin", "Ctrl+Shift+P"),
         new("Back to the list (one pane at a time)", "Esc"),
         new("Bigger / smaller / normal message text", "Ctrl+Plus", "Ctrl+Minus", "Ctrl+0"),
     ];

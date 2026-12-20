@@ -135,6 +135,10 @@ public sealed partial class MailService
 
     public Task DeleteRuleAsync(long ruleId, CancellationToken ct = default) => _store.DeleteRuleAsync(ruleId, ct);
 
+    /// <summary>Saves the rules' running order: <paramref name="ruleIds"/> first to last.</summary>
+    public Task ReorderRulesAsync(IReadOnlyList<long> ruleIds, CancellationToken ct = default) =>
+        _store.ReorderRulesAsync(ruleIds, ct);
+
     // ------------------------------------------------------------ pin and snooze
 
     public Task<IReadOnlyList<MessageMark>> GetMarksAsync(CancellationToken ct = default) => _store.GetMarksAsync(null, ct);

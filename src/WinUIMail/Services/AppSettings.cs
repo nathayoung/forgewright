@@ -35,6 +35,11 @@ public sealed class AppSettings
     private const string SignaturePrefix = "Signature.";
     private const string SignatureOnRepliesKey = "SignatureOnReplies";
     private const string UndoSendKey = "UndoSendSeconds";
+    private const string ConversationViewKey = "ConversationView";
+    private const string NewMailAlertsKey = "NewMailAlerts";
+    private const string RunInBackgroundKey = "RunInBackground";
+    private const string BackgroundNoticeShownKey = "BackgroundNoticeShown";
+    private const string TaskbarBadgeKey = "TaskbarBadge";
 
     private readonly IPropertySet _values = ApplicationData.Current.LocalSettings.Values;
 
@@ -49,6 +54,12 @@ public sealed class AppSettings
 
     /// <summary>Raised after <see cref="PackageTracking"/> or <see cref="PackageAutoFind"/> changes.</summary>
     public event EventHandler? PackageTrackingChanged;
+
+    /// <summary>Raised after <see cref="ConversationView"/> changes.</summary>
+    public event EventHandler? ConversationViewChanged;
+
+    /// <summary>Raised after <see cref="TaskbarBadge"/> changes.</summary>
+    public event EventHandler? TaskbarBadgeChanged;
 
     /// <summary>Raised with the account's id after its color changes.</summary>
     public event EventHandler<Guid>? AccountColorChanged;
@@ -261,5 +272,53 @@ public sealed class AppSettings
     {
         if (expanded) _values.Remove(AccountCollapsedPrefix + accountId);
         else _values[AccountCollapsedPrefix + accountId] = true;
+    }
+
+    /// <summary>Whether the message list groups replies with what they answer, one row per conversation. On unless turned off.</summary>
+    public bool ConversationView
+    {
+        get => _values[ConversationViewKey] is not bool b || b;
+        set
+        {
+            if (value == ConversationView) return;
+            _values[ConversationViewKey] = value;
+            ConversationViewChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    /// <summary>Whether new mail in an Inbox shows a Windows notification. On unless turned off.</summary>
+    public bool NewMailAlerts
+    {
+        get => _values[NewMailAlertsKey] is not bool b || b;
+        set => _values[NewMailAlertsKey] = value;
+    }
+
+    /// <summary>
+    /// Whether closing the window keeps Moth running in the background (icon by the clock), so new-mail alerts,
+    /// reminders and Send later keep working. On unless turned off.
+    /// </summary>
+    public bool RunInBackground
+    {
+        get => _values[RunInBackgroundKey] is not bool b || b;
+        set => _values[RunInBackgroundKey] = value;
+    }
+
+    /// <summary>True once Moth has said (the first time the window was closed) that it keeps running.</summary>
+    public bool BackgroundNoticeShown
+    {
+        get => _values[BackgroundNoticeShownKey] is true;
+        set => _values[BackgroundNoticeShownKey] = value;
+    }
+
+    /// <summary>Whether the taskbar icon shows how many unread messages the inboxes hold. On unless turned off.</summary>
+    public bool TaskbarBadge
+    {
+        get => _values[TaskbarBadgeKey] is not bool b || b;
+        set
+        {
+            if (value == TaskbarBadge) return;
+            _values[TaskbarBadgeKey] = value;
+            TaskbarBadgeChanged?.Invoke(this, EventArgs.Empty);
+        }
     }
 }

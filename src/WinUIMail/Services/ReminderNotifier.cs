@@ -84,20 +84,21 @@ public sealed class ReminderNotifier(CalendarReminders reminders, AppSettings se
         AppNotificationManager.Default.Show(builder.BuildNotification());
     }
 
-    /// <summary>A click on a reminder or a package notification (arrives on a background thread).</summary>
+    /// <summary>A click on any Moth notification (arrives on a background thread): handled on the UI thread.</summary>
     private static void OnNotificationInvoked(AppNotificationManager sender, AppNotificationActivatedEventArgs args)
     {
         if (App.MainWindow is not { } window) return;
-        if (args.Arguments.ContainsKey(PackageNotifier.Argument))
+        var arguments = new Dictionary<string, string>(args.Arguments);
+        window.DispatcherQueue.TryEnqueue(async () =>
         {
-            window.DispatcherQueue.TryEnqueue(window.ShowPackages);
-            return;
-        }
-
-        DateOnly? day = args.Arguments.TryGetValue("calendarDay", out var text) &&
-                        DateOnly.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d)
-            ? d
-            : null;
-        window.DispatcherQueue.TryEnqueue(() => window.ShowCalendar(day));
+            try
+            {
+                await App.HandleNotificationAsync(arguments);
+            }
+            catch (Exception ex)
+            {
+                CrashReporter.Report(ex, "Notification click");
+            }
+        });
     }
 }

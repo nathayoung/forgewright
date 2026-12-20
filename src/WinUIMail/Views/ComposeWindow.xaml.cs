@@ -8,6 +8,7 @@ using Windows.System;
 using WinUIMail.Core;
 using WinUIMail.Core.Accounts;
 using WinUIMail.Core.Appearance;
+using WinUIMail.Core.Mail;
 using WinUIMail.Core.Rendering;
 using WinUIMail.Core.Sending;
 using WinUIMail.Services;
@@ -50,6 +51,22 @@ public sealed partial class ComposeWindow : Window
             if (e.PropertyName == nameof(ComposeViewModel.SelectedAccount)) SwapSignature(settings);
         };
         AppWindow.Closing += AppWindow_Closing;
+
+        // Address suggestions under To, Cc and Bcc, from the people in mail on this PC.
+        ContactSuggestions? contacts = null;
+        foreach (var box in new[] { ToBox, CcBox, BccBox }) AddressSuggester.Attach(box, () => contacts);
+        _ = LoadContactsAsync();
+        async Task LoadContactsAsync()
+        {
+            try
+            {
+                contacts = await App.Services.GetRequiredService<MailService>().GetContactSuggestionsAsync();
+            }
+            catch (Exception ex)
+            {
+                CrashReporter.Report(ex, "Loading address suggestions");
+            }
+        }
 
         // Saves a draft every minute while there is something new, so a crash or power cut loses little.
         _autosave = DispatcherQueue.CreateTimer();

@@ -40,6 +40,11 @@ public sealed partial class MailPage : Page
         Loaded += (_, _) =>
         {
             ViewModel.PropertyChanged += ViewModel_PropertyChanged;
+            ViewModel.BodyLoaded += ViewModel_ExtrasChanged;
+            ViewModel.ConversationChanged += ViewModel_ExtrasChanged;
+            _settings.ConversationViewChanged += Settings_ConversationViewChanged;
+            ConversationItem.IsChecked = _settings.ConversationView;
+            BuildExtras();
             _settings.ReadingPaneChanged += Settings_ReadingPaneChanged;
             _settings.ListDensityChanged += Settings_ListDensityChanged;
             _settings.ReadingTextSizeChanged += Settings_ReadingTextSizeChanged;
@@ -51,6 +56,9 @@ public sealed partial class MailPage : Page
         Unloaded += (_, _) =>
         {
             ViewModel.PropertyChanged -= ViewModel_PropertyChanged;
+            ViewModel.BodyLoaded -= ViewModel_ExtrasChanged;
+            ViewModel.ConversationChanged -= ViewModel_ExtrasChanged;
+            _settings.ConversationViewChanged -= Settings_ConversationViewChanged;
             _settings.ReadingPaneChanged -= Settings_ReadingPaneChanged;
             _settings.ListDensityChanged -= Settings_ListDensityChanged;
             _settings.ReadingTextSizeChanged -= Settings_ReadingTextSizeChanged;
@@ -75,7 +83,7 @@ public sealed partial class MailPage : Page
         {
             SyncFilterMenu();
         }
-        else if (e.PropertyName == nameof(MailListViewModel.SelectedMessage))
+        else if (e.PropertyName == nameof(MailListViewModel.ReadingMessage))
         {
             _readAloud.Stop(); // a new message was opened
         }
@@ -265,11 +273,11 @@ public sealed partial class MailPage : Page
 
     private async void DeleteRow_Click(object sender, RoutedEventArgs e) => await ViewModel.DeleteAsync(RowMessage(sender));
 
-    private async void Reply_Click(object sender, RoutedEventArgs e) => await ComposeAsync(ViewModel.SelectedMessage, ComposeKind.Reply);
+    private async void Reply_Click(object sender, RoutedEventArgs e) => await ComposeAsync(ViewModel.ReadingMessage, ComposeKind.Reply);
 
-    private async void ReplyAll_Click(object sender, RoutedEventArgs e) => await ComposeAsync(ViewModel.SelectedMessage, ComposeKind.ReplyAll);
+    private async void ReplyAll_Click(object sender, RoutedEventArgs e) => await ComposeAsync(ViewModel.ReadingMessage, ComposeKind.ReplyAll);
 
-    private async void Forward_Click(object sender, RoutedEventArgs e) => await ComposeAsync(ViewModel.SelectedMessage, ComposeKind.Forward);
+    private async void Forward_Click(object sender, RoutedEventArgs e) => await ComposeAsync(ViewModel.ReadingMessage, ComposeKind.Forward);
 
     private async void ReplyRow_Click(object sender, RoutedEventArgs e) => await ComposeAsync(RowMessage(sender), ComposeKind.Reply);
 
@@ -279,7 +287,7 @@ public sealed partial class MailPage : Page
 
     private async void EditDraft_Click(object sender, RoutedEventArgs e)
     {
-        if (ViewModel.SelectedMessage is { } m) await ComposeWindow.OpenDraftAsync(m.Id, error => ViewModel.ErrorMessage = error);
+        if (ViewModel.ReadingMessage is { } m) await ComposeWindow.OpenDraftAsync(m.Id, error => ViewModel.ErrorMessage = error);
     }
 
     /// <summary>Opens a new mail window replying to or forwarding the message.</summary>
@@ -290,7 +298,7 @@ public sealed partial class MailPage : Page
 
     private async void SaveRow_Click(object sender, RoutedEventArgs e) => await SaveMessageAsync(RowMessage(sender));
 
-    private async void SaveMessage_Click(object sender, RoutedEventArgs e) => await SaveMessageAsync(ViewModel.SelectedMessage);
+    private async void SaveMessage_Click(object sender, RoutedEventArgs e) => await SaveMessageAsync(ViewModel.ReadingMessage);
 
     /// <summary>Asks where to save the message, then downloads it whole into an .eml file there.</summary>
     private async Task SaveMessageAsync(MessageItem? message)
@@ -412,11 +420,12 @@ public sealed partial class MailPage : Page
         Add(VirtualKey.Subtract, VirtualKeyModifiers.Control, typing: true, () => StepTextSize(-1));
         Add(VirtualKey.Number0, VirtualKeyModifiers.Control, typing: true, () => StepTextSize(0));
         Add(VirtualKey.NumberPad0, VirtualKeyModifiers.Control, typing: true, () => StepTextSize(0));
-        Add(VirtualKey.R, VirtualKeyModifiers.Control, typing: false, () => ComposeAsync(ViewModel.SelectedMessage, ComposeKind.Reply));
+        Add(VirtualKey.R, VirtualKeyModifiers.Control, typing: false, () => ComposeAsync(ViewModel.ReadingMessage, ComposeKind.Reply));
         Add(VirtualKey.R, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, typing: false,
-            () => ComposeAsync(ViewModel.SelectedMessage, ComposeKind.ReplyAll));
+            () => ComposeAsync(ViewModel.ReadingMessage, ComposeKind.ReplyAll));
         Add(VirtualKey.F, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, typing: false,
-            () => ComposeAsync(ViewModel.SelectedMessage, ComposeKind.Forward));
+            () => ComposeAsync(ViewModel.ReadingMessage, ComposeKind.Forward));
+        Add(VirtualKey.P, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, typing: false, () => ViewModel.TogglePinAsync(ViewModel.SelectedMessage));
         Add(VirtualKey.F5, VirtualKeyModifiers.None, typing: true, () =>
         {
             if (Shell.SyncAllCommand.CanExecute(null)) Shell.SyncAllCommand.Execute(null);
@@ -508,7 +517,7 @@ public sealed partial class MailPage : Page
             return;
         }
 
-        if (ViewModel.SelectedMessage is not { } message) return;
+        if (ViewModel.ReadingMessage is not { } message) return;
         var body = _shownDocument is { } document
             ? SpokenText.FromDocument(document)
             : SpokenText.FromPlainText(ViewModel.BodyText ?? string.Empty);

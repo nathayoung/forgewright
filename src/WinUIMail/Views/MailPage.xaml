@@ -11,368 +11,498 @@
     <Page.Resources>
         <!-- Comfortable: sender picture, sender, subject and a preview line. -->
         <DataTemplate x:Key="ComfortableTemplate" x:DataType="models:MessageItem">
-            <Grid
-                Padding="0,10"
-                Background="Transparent"
-                ColumnSpacing="12"
-                PointerCanceled="Row_PointerExited"
-                PointerEntered="Row_PointerEntered"
-                PointerExited="Row_PointerExited">
-                <!-- Right-click: act on the message without opening it. -->
-                <Grid.ContextFlyout>
-                    <MenuFlyout>
-                        <MenuFlyoutItem Click="ReplyRow_Click" Tag="{x:Bind}" Text="Reply">
-                            <MenuFlyoutItem.Icon>
-                                <SymbolIcon Symbol="MailReply" />
-                            </MenuFlyoutItem.Icon>
-                        </MenuFlyoutItem>
-                        <MenuFlyoutItem Click="ReplyAllRow_Click" Tag="{x:Bind}" Text="Reply all">
-                            <MenuFlyoutItem.Icon>
-                                <SymbolIcon Symbol="MailReplyAll" />
-                            </MenuFlyoutItem.Icon>
-                        </MenuFlyoutItem>
-                        <MenuFlyoutItem Click="ForwardRow_Click" Tag="{x:Bind}" Text="Forward">
-                            <MenuFlyoutItem.Icon>
-                                <SymbolIcon Symbol="MailForward" />
-                            </MenuFlyoutItem.Icon>
-                        </MenuFlyoutItem>
-                        <MenuFlyoutSeparator />
-                        <MenuFlyoutItem Click="ArchiveRow_Click" Tag="{x:Bind}" Text="Archive">
-                            <MenuFlyoutItem.Icon>
-                                <FontIcon Glyph="&#xE7B8;" />
-                            </MenuFlyoutItem.Icon>
-                        </MenuFlyoutItem>
-                        <MenuFlyoutItem Click="DeleteRow_Click" Tag="{x:Bind}" Text="Delete">
-                            <MenuFlyoutItem.Icon>
-                                <FontIcon Glyph="&#xE74D;" />
-                            </MenuFlyoutItem.Icon>
-                        </MenuFlyoutItem>
-                        <MenuFlyoutSeparator />
-                        <MenuFlyoutItem Click="ReadRow_Click" Tag="{x:Bind}" Text="{x:Bind ReadLabel, Mode=OneWay}">
-                            <MenuFlyoutItem.Icon>
-                                <FontIcon Glyph="{x:Bind ReadGlyph, Mode=OneWay}" />
-                            </MenuFlyoutItem.Icon>
-                        </MenuFlyoutItem>
-                        <MenuFlyoutItem Click="FlagRow_Click" Tag="{x:Bind}" Text="{x:Bind FlagLabel, Mode=OneWay}">
-                            <MenuFlyoutItem.Icon>
-                                <FontIcon Glyph="&#xE7C1;" />
-                            </MenuFlyoutItem.Icon>
-                        </MenuFlyoutItem>
-                        <MenuFlyoutSeparator />
-                        <MenuFlyoutItem Click="SaveRow_Click" Tag="{x:Bind}" Text="Save as...">
-                            <MenuFlyoutItem.Icon>
-                                <FontIcon Glyph="&#xE792;" />
-                            </MenuFlyoutItem.Icon>
-                        </MenuFlyoutItem>
-                    </MenuFlyout>
-                </Grid.ContextFlyout>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
+            <!-- Touch: swipe right to archive, left to delete. -->
+            <SwipeControl>
+                <SwipeControl.LeftItems>
+                    <SwipeItems Mode="Execute">
+                        <SwipeItem
+                            Background="{ThemeResource SystemFillColorSuccessBrush}"
+                            Invoked="SwipeArchive_Invoked"
+                            Text="Archive">
+                            <SwipeItem.IconSource>
+                                <FontIconSource Glyph="&#xE7B8;" />
+                            </SwipeItem.IconSource>
+                        </SwipeItem>
+                    </SwipeItems>
+                </SwipeControl.LeftItems>
+                <SwipeControl.RightItems>
+                    <SwipeItems Mode="Execute">
+                        <SwipeItem
+                            Background="{ThemeResource SystemFillColorCriticalBrush}"
+                            Invoked="SwipeDelete_Invoked"
+                            Text="Delete">
+                            <SwipeItem.IconSource>
+                                <FontIconSource Glyph="&#xE74D;" />
+                            </SwipeItem.IconSource>
+                        </SwipeItem>
+                    </SwipeItems>
+                </SwipeControl.RightItems>
+                <Grid
+                    Padding="0,10"
+                    Background="Transparent"
+                    ColumnSpacing="12"
+                    PointerCanceled="Row_PointerExited"
+                    PointerEntered="Row_PointerEntered"
+                    PointerExited="Row_PointerExited">
+                    <!-- Right-click: act on the message without opening it. -->
+                    <Grid.ContextFlyout>
+                        <MenuFlyout>
+                            <MenuFlyoutItem Click="ReplyRow_Click" Tag="{x:Bind}" Text="Reply">
+                                <MenuFlyoutItem.Icon>
+                                    <SymbolIcon Symbol="MailReply" />
+                                </MenuFlyoutItem.Icon>
+                            </MenuFlyoutItem>
+                            <MenuFlyoutItem Click="ReplyAllRow_Click" Tag="{x:Bind}" Text="Reply all">
+                                <MenuFlyoutItem.Icon>
+                                    <SymbolIcon Symbol="MailReplyAll" />
+                                </MenuFlyoutItem.Icon>
+                            </MenuFlyoutItem>
+                            <MenuFlyoutItem Click="ForwardRow_Click" Tag="{x:Bind}" Text="Forward">
+                                <MenuFlyoutItem.Icon>
+                                    <SymbolIcon Symbol="MailForward" />
+                                </MenuFlyoutItem.Icon>
+                            </MenuFlyoutItem>
+                            <MenuFlyoutSeparator />
+                            <MenuFlyoutItem Click="ArchiveRow_Click" Tag="{x:Bind}" Text="Archive">
+                                <MenuFlyoutItem.Icon>
+                                    <FontIcon Glyph="&#xE7B8;" />
+                                </MenuFlyoutItem.Icon>
+                            </MenuFlyoutItem>
+                            <MenuFlyoutItem Click="DeleteRow_Click" Tag="{x:Bind}" Text="Delete">
+                                <MenuFlyoutItem.Icon>
+                                    <FontIcon Glyph="&#xE74D;" />
+                                </MenuFlyoutItem.Icon>
+                            </MenuFlyoutItem>
+                            <MenuFlyoutSeparator />
+                            <MenuFlyoutItem Click="ReadRow_Click" Tag="{x:Bind}" Text="{x:Bind ReadLabel, Mode=OneWay}">
+                                <MenuFlyoutItem.Icon>
+                                    <FontIcon Glyph="{x:Bind ReadGlyph, Mode=OneWay}" />
+                                </MenuFlyoutItem.Icon>
+                            </MenuFlyoutItem>
+                            <MenuFlyoutItem Click="FlagRow_Click" Tag="{x:Bind}" Text="{x:Bind FlagLabel, Mode=OneWay}">
+                                <MenuFlyoutItem.Icon>
+                                    <FontIcon Glyph="&#xE7C1;" />
+                                </MenuFlyoutItem.Icon>
+                            </MenuFlyoutItem>
+                            <MenuFlyoutItem Click="PinRow_Click" Tag="{x:Bind}" Text="{x:Bind PinLabel, Mode=OneWay}">
+                                <MenuFlyoutItem.Icon>
+                                    <FontIcon Glyph="&#xE718;" />
+                                </MenuFlyoutItem.Icon>
+                            </MenuFlyoutItem>
+                            <!-- Snooze: hidden until then, back at the top as unread. -->
+                            <MenuFlyoutSubItem Text="Snooze">
+                                <MenuFlyoutSubItem.Icon>
+                                    <FontIcon Glyph="&#xE823;" />
+                                </MenuFlyoutSubItem.Icon>
+                                <MenuFlyoutItem Click="SnoozeLaterToday_Click" Tag="{x:Bind}" Text="Later today" />
+                                <MenuFlyoutItem Click="SnoozeTomorrow_Click" Tag="{x:Bind}" Text="Tomorrow" />
+                                <MenuFlyoutItem Click="SnoozeWeekend_Click" Tag="{x:Bind}" Text="This weekend" />
+                                <MenuFlyoutItem Click="SnoozeNextWeek_Click" Tag="{x:Bind}" Text="Next week" />
+                                <MenuFlyoutSeparator />
+                                <MenuFlyoutItem Click="SnoozePick_Click" Tag="{x:Bind}" Text="Pick a date and time..." />
+                            </MenuFlyoutSubItem>
+                            <MenuFlyoutItem
+                                Click="UnsnoozeRow_Click"
+                                Tag="{x:Bind}"
+                                Text="Unsnooze"
+                                Visibility="{x:Bind IsSnoozed, Mode=OneWay}" />
+                            <MenuFlyoutSeparator />
+                            <MenuFlyoutItem Click="SaveRow_Click" Tag="{x:Bind}" Text="Save as...">
+                                <MenuFlyoutItem.Icon>
+                                    <FontIcon Glyph="&#xE792;" />
+                                </MenuFlyoutItem.Icon>
+                            </MenuFlyoutItem>
+                        </MenuFlyout>
+                    </Grid.ContextFlyout>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
 
-                <!-- The account's color (Settings > Accounts). -->
-                <Rectangle
-                    Width="4"
-                    Margin="-4,0,-6,0"
-                    Fill="{x:Bind AccountBrush, Mode=OneWay}"
-                    RadiusX="2"
-                    RadiusY="2" />
+                    <!-- The account's color (Settings > Accounts). -->
+                    <Rectangle
+                        Width="4"
+                        Margin="-4,0,-6,0"
+                        Fill="{x:Bind AccountBrush, Mode=OneWay}"
+                        RadiusX="2"
+                        RadiusY="2" />
 
-                <PersonPicture
-                    Grid.Column="1"
-                    Width="36"
-                    Height="36"
-                    VerticalAlignment="Top"
-                    DisplayName="{x:Bind FromName}" />
+                    <PersonPicture
+                        Grid.Column="1"
+                        Width="36"
+                        Height="36"
+                        VerticalAlignment="Top"
+                        DisplayName="{x:Bind FromName, Mode=OneWay}" />
 
-                <StackPanel Grid.Column="2" Spacing="2">
+                    <StackPanel Grid.Column="2" Spacing="2">
+                        <TextBlock
+                            Style="{StaticResource BodyStrongTextBlockStyle}"
+                            Text="{x:Bind FromName, Mode=OneWay}"
+                            TextTrimming="CharacterEllipsis" />
+                        <TextBlock
+                            Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                            Text="{x:Bind Subject, Mode=OneWay}"
+                            TextTrimming="CharacterEllipsis"
+                            Visibility="{x:Bind IsUnread, Mode=OneWay}" />
+                        <TextBlock
+                            Text="{x:Bind Subject, Mode=OneWay}"
+                            TextTrimming="CharacterEllipsis"
+                            Visibility="{x:Bind IsRead, Mode=OneWay}" />
+                        <TextBlock
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            MaxLines="1"
+                            Style="{StaticResource CaptionTextBlockStyle}"
+                            Text="{x:Bind Preview, Mode=OneWay}"
+                            TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+
+                    <StackPanel
+                        Grid.Column="3"
+                        HorizontalAlignment="Right"
+                        Spacing="6">
+                        <TextBlock
+                            HorizontalAlignment="Right"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Style="{StaticResource CaptionTextBlockStyle}"
+                            Text="{x:Bind ReceivedDisplay, Mode=OneWay}" />
+                        <TextBlock
+                            HorizontalAlignment="Right"
+                            Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                            Style="{StaticResource CaptionTextBlockStyle}"
+                            Text="{x:Bind SnoozeText, Mode=OneWay}"
+                            Visibility="{x:Bind IsSnoozed, Mode=OneWay}" />
+                        <StackPanel
+                            HorizontalAlignment="Right"
+                            Orientation="Horizontal"
+                            Spacing="6">
+                            <FontIcon
+                                FontSize="12"
+                                Glyph="&#xE723;"
+                                ToolTipService.ToolTip="Has attachments"
+                                Visibility="{x:Bind HasAttachments, Mode=OneWay}" />
+                            <FontIcon
+                                FontSize="12"
+                                Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                                Glyph="&#xE7C1;"
+                                ToolTipService.ToolTip="Flagged"
+                                Visibility="{x:Bind IsFlagged, Mode=OneWay}" />
+                            <FontIcon
+                                FontSize="12"
+                                Glyph="&#xE718;"
+                                ToolTipService.ToolTip="Pinned"
+                                Visibility="{x:Bind IsPinned, Mode=OneWay}" />
+                            <!-- How many messages the conversation holds. -->
+                            <Border
+                                Padding="5,0"
+                                Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                                CornerRadius="8"
+                                Visibility="{x:Bind IsConversation, Mode=OneWay}">
+                                <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Text="{x:Bind ConversationCountText, Mode=OneWay}" />
+                            </Border>
+                        </StackPanel>
+                    </StackPanel>
+
+                    <!-- Quick actions, shown while the mouse is over the row (Row_PointerEntered). -->
+                    <StackPanel
+                        x:Name="HoverActions"
+                        Grid.Column="3"
+                        Padding="2"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Center"
+                        Background="{ThemeResource SolidBackgroundFillColorTertiaryBrush}"
+                        CornerRadius="4"
+                        Orientation="Horizontal"
+                        Spacing="2"
+                        Visibility="Collapsed">
+                        <Button
+                            Width="30"
+                            Height="30"
+                            Padding="0"
+                            AutomationProperties.Name="Archive"
+                            Click="ArchiveRow_Click"
+                            Style="{StaticResource SubtleButtonStyle}"
+                            Tag="{x:Bind}"
+                            ToolTipService.ToolTip="Archive (Backspace)">
+                            <FontIcon FontSize="14" Glyph="&#xE7B8;" />
+                        </Button>
+                        <Button
+                            Width="30"
+                            Height="30"
+                            Padding="0"
+                            AutomationProperties.Name="Delete"
+                            Click="DeleteRow_Click"
+                            Style="{StaticResource SubtleButtonStyle}"
+                            Tag="{x:Bind}"
+                            ToolTipService.ToolTip="Delete (Delete)">
+                            <FontIcon FontSize="14" Glyph="&#xE74D;" />
+                        </Button>
+                        <Button
+                            Width="30"
+                            Height="30"
+                            Padding="0"
+                            AutomationProperties.Name="{x:Bind FlagLabel, Mode=OneWay}"
+                            Click="FlagRow_Click"
+                            Style="{StaticResource SubtleButtonStyle}"
+                            Tag="{x:Bind}"
+                            ToolTipService.ToolTip="{x:Bind FlagLabel, Mode=OneWay}">
+                            <FontIcon FontSize="14" Glyph="&#xE7C1;" />
+                        </Button>
+                        <Button
+                            Width="30"
+                            Height="30"
+                            Padding="0"
+                            AutomationProperties.Name="{x:Bind ReadLabel, Mode=OneWay}"
+                            Click="ReadRow_Click"
+                            Style="{StaticResource SubtleButtonStyle}"
+                            Tag="{x:Bind}"
+                            ToolTipService.ToolTip="{x:Bind ReadLabel, Mode=OneWay}">
+                            <FontIcon FontSize="14" Glyph="{x:Bind ReadGlyph, Mode=OneWay}" />
+                        </Button>
+                    </StackPanel>
+                </Grid>
+            </SwipeControl>
+        </DataTemplate>
+        <!-- Compact: two short lines, no picture or preview, so more messages fit. -->
+        <DataTemplate x:Key="CompactTemplate" x:DataType="models:MessageItem">
+            <!-- Touch: swipe right to archive, left to delete. -->
+            <SwipeControl>
+                <SwipeControl.LeftItems>
+                    <SwipeItems Mode="Execute">
+                        <SwipeItem
+                            Background="{ThemeResource SystemFillColorSuccessBrush}"
+                            Invoked="SwipeArchive_Invoked"
+                            Text="Archive">
+                            <SwipeItem.IconSource>
+                                <FontIconSource Glyph="&#xE7B8;" />
+                            </SwipeItem.IconSource>
+                        </SwipeItem>
+                    </SwipeItems>
+                </SwipeControl.LeftItems>
+                <SwipeControl.RightItems>
+                    <SwipeItems Mode="Execute">
+                        <SwipeItem
+                            Background="{ThemeResource SystemFillColorCriticalBrush}"
+                            Invoked="SwipeDelete_Invoked"
+                            Text="Delete">
+                            <SwipeItem.IconSource>
+                                <FontIconSource Glyph="&#xE74D;" />
+                            </SwipeItem.IconSource>
+                        </SwipeItem>
+                    </SwipeItems>
+                </SwipeControl.RightItems>
+                <Grid
+                    Padding="0,6"
+                    Background="Transparent"
+                    ColumnSpacing="8"
+                    PointerCanceled="Row_PointerExited"
+                    PointerEntered="Row_PointerEntered"
+                    PointerExited="Row_PointerExited">
+                    <!-- Right-click: act on the message without opening it. -->
+                    <Grid.ContextFlyout>
+                        <MenuFlyout>
+                            <MenuFlyoutItem Click="ReplyRow_Click" Tag="{x:Bind}" Text="Reply">
+                                <MenuFlyoutItem.Icon>
+                                    <SymbolIcon Symbol="MailReply" />
+                                </MenuFlyoutItem.Icon>
+                            </MenuFlyoutItem>
+                            <MenuFlyoutItem Click="ReplyAllRow_Click" Tag="{x:Bind}" Text="Reply all">
+                                <MenuFlyoutItem.Icon>
+                                    <SymbolIcon Symbol="MailReplyAll" />
+                                </MenuFlyoutItem.Icon>
+                            </MenuFlyoutItem>
+                            <MenuFlyoutItem Click="ForwardRow_Click" Tag="{x:Bind}" Text="Forward">
+                                <MenuFlyoutItem.Icon>
+                                    <SymbolIcon Symbol="MailForward" />
+                                </MenuFlyoutItem.Icon>
+                            </MenuFlyoutItem>
+                            <MenuFlyoutSeparator />
+                            <MenuFlyoutItem Click="ArchiveRow_Click" Tag="{x:Bind}" Text="Archive">
+                                <MenuFlyoutItem.Icon>
+                                    <FontIcon Glyph="&#xE7B8;" />
+                                </MenuFlyoutItem.Icon>
+                            </MenuFlyoutItem>
+                            <MenuFlyoutItem Click="DeleteRow_Click" Tag="{x:Bind}" Text="Delete">
+                                <MenuFlyoutItem.Icon>
+                                    <FontIcon Glyph="&#xE74D;" />
+                                </MenuFlyoutItem.Icon>
+                            </MenuFlyoutItem>
+                            <MenuFlyoutSeparator />
+                            <MenuFlyoutItem Click="ReadRow_Click" Tag="{x:Bind}" Text="{x:Bind ReadLabel, Mode=OneWay}">
+                                <MenuFlyoutItem.Icon>
+                                    <FontIcon Glyph="{x:Bind ReadGlyph, Mode=OneWay}" />
+                                </MenuFlyoutItem.Icon>
+                            </MenuFlyoutItem>
+                            <MenuFlyoutItem Click="FlagRow_Click" Tag="{x:Bind}" Text="{x:Bind FlagLabel, Mode=OneWay}">
+                                <MenuFlyoutItem.Icon>
+                                    <FontIcon Glyph="&#xE7C1;" />
+                                </MenuFlyoutItem.Icon>
+                            </MenuFlyoutItem>
+                            <MenuFlyoutItem Click="PinRow_Click" Tag="{x:Bind}" Text="{x:Bind PinLabel, Mode=OneWay}">
+                                <MenuFlyoutItem.Icon>
+                                    <FontIcon Glyph="&#xE718;" />
+                                </MenuFlyoutItem.Icon>
+                            </MenuFlyoutItem>
+                            <!-- Snooze: hidden until then, back at the top as unread. -->
+                            <MenuFlyoutSubItem Text="Snooze">
+                                <MenuFlyoutSubItem.Icon>
+                                    <FontIcon Glyph="&#xE823;" />
+                                </MenuFlyoutSubItem.Icon>
+                                <MenuFlyoutItem Click="SnoozeLaterToday_Click" Tag="{x:Bind}" Text="Later today" />
+                                <MenuFlyoutItem Click="SnoozeTomorrow_Click" Tag="{x:Bind}" Text="Tomorrow" />
+                                <MenuFlyoutItem Click="SnoozeWeekend_Click" Tag="{x:Bind}" Text="This weekend" />
+                                <MenuFlyoutItem Click="SnoozeNextWeek_Click" Tag="{x:Bind}" Text="Next week" />
+                                <MenuFlyoutSeparator />
+                                <MenuFlyoutItem Click="SnoozePick_Click" Tag="{x:Bind}" Text="Pick a date and time..." />
+                            </MenuFlyoutSubItem>
+                            <MenuFlyoutItem
+                                Click="UnsnoozeRow_Click"
+                                Tag="{x:Bind}"
+                                Text="Unsnooze"
+                                Visibility="{x:Bind IsSnoozed, Mode=OneWay}" />
+                            <MenuFlyoutSeparator />
+                            <MenuFlyoutItem Click="SaveRow_Click" Tag="{x:Bind}" Text="Save as...">
+                                <MenuFlyoutItem.Icon>
+                                    <FontIcon Glyph="&#xE792;" />
+                                </MenuFlyoutItem.Icon>
+                            </MenuFlyoutItem>
+                        </MenuFlyout>
+                    </Grid.ContextFlyout>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <Rectangle
+                        Grid.RowSpan="2"
+                        Width="4"
+                        Margin="-4,0,-2,0"
+                        Fill="{x:Bind AccountBrush, Mode=OneWay}"
+                        RadiusX="2"
+                        RadiusY="2" />
                     <TextBlock
+                        Grid.Column="1"
                         Style="{StaticResource BodyStrongTextBlockStyle}"
-                        Text="{x:Bind FromName}"
+                        Text="{x:Bind FromName, Mode=OneWay}"
                         TextTrimming="CharacterEllipsis" />
                     <TextBlock
+                        Grid.Column="2"
+                        VerticalAlignment="Center"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Style="{StaticResource CaptionTextBlockStyle}"
+                        Text="{x:Bind ReceivedDisplay, Mode=OneWay}" />
+                    <TextBlock
+                        Grid.Row="1"
+                        Grid.Column="1"
                         Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
-                        Text="{x:Bind Subject}"
+                        Text="{x:Bind Subject, Mode=OneWay}"
                         TextTrimming="CharacterEllipsis"
                         Visibility="{x:Bind IsUnread, Mode=OneWay}" />
                     <TextBlock
-                        Text="{x:Bind Subject}"
+                        Grid.Row="1"
+                        Grid.Column="1"
+                        Text="{x:Bind Subject, Mode=OneWay}"
                         TextTrimming="CharacterEllipsis"
                         Visibility="{x:Bind IsRead, Mode=OneWay}" />
-                    <TextBlock
-                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                        MaxLines="1"
-                        Style="{StaticResource CaptionTextBlockStyle}"
-                        Text="{x:Bind Preview, Mode=OneWay}"
-                        TextTrimming="CharacterEllipsis" />
-                </StackPanel>
-
-                <StackPanel
-                    Grid.Column="3"
-                    HorizontalAlignment="Right"
-                    Spacing="6">
-                    <TextBlock
-                        HorizontalAlignment="Right"
-                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                        Style="{StaticResource CaptionTextBlockStyle}"
-                        Text="{x:Bind ReceivedDisplay}" />
                     <StackPanel
+                        Grid.Row="1"
+                        Grid.Column="2"
                         HorizontalAlignment="Right"
+                        VerticalAlignment="Center"
                         Orientation="Horizontal"
                         Spacing="6">
                         <FontIcon
                             FontSize="12"
                             Glyph="&#xE723;"
                             ToolTipService.ToolTip="Has attachments"
-                            Visibility="{x:Bind HasAttachments}" />
+                            Visibility="{x:Bind HasAttachments, Mode=OneWay}" />
                         <FontIcon
                             FontSize="12"
                             Foreground="{ThemeResource SystemFillColorCriticalBrush}"
                             Glyph="&#xE7C1;"
                             ToolTipService.ToolTip="Flagged"
                             Visibility="{x:Bind IsFlagged, Mode=OneWay}" />
+                        <FontIcon
+                            FontSize="12"
+                            Glyph="&#xE718;"
+                            ToolTipService.ToolTip="Pinned"
+                            Visibility="{x:Bind IsPinned, Mode=OneWay}" />
+                        <!-- How many messages the conversation holds. -->
+                        <Border
+                            Padding="5,0"
+                            Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                            CornerRadius="8"
+                            Visibility="{x:Bind IsConversation, Mode=OneWay}">
+                            <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Text="{x:Bind ConversationCountText, Mode=OneWay}" />
+                        </Border>
                     </StackPanel>
-                </StackPanel>
 
-                <!-- Quick actions, shown while the mouse is over the row (Row_PointerEntered). -->
-                <StackPanel
-                    x:Name="HoverActions"
-                    Grid.Column="3"
-                    Padding="2"
-                    HorizontalAlignment="Right"
-                    VerticalAlignment="Center"
-                    Background="{ThemeResource SolidBackgroundFillColorTertiaryBrush}"
-                    CornerRadius="4"
-                    Orientation="Horizontal"
-                    Spacing="2"
-                    Visibility="Collapsed">
-                    <Button
-                        Width="30"
-                        Height="30"
-                        Padding="0"
-                        AutomationProperties.Name="Archive"
-                        Click="ArchiveRow_Click"
-                        Style="{StaticResource SubtleButtonStyle}"
-                        Tag="{x:Bind}"
-                        ToolTipService.ToolTip="Archive (Backspace)">
-                        <FontIcon FontSize="14" Glyph="&#xE7B8;" />
-                    </Button>
-                    <Button
-                        Width="30"
-                        Height="30"
-                        Padding="0"
-                        AutomationProperties.Name="Delete"
-                        Click="DeleteRow_Click"
-                        Style="{StaticResource SubtleButtonStyle}"
-                        Tag="{x:Bind}"
-                        ToolTipService.ToolTip="Delete (Delete)">
-                        <FontIcon FontSize="14" Glyph="&#xE74D;" />
-                    </Button>
-                    <Button
-                        Width="30"
-                        Height="30"
-                        Padding="0"
-                        AutomationProperties.Name="{x:Bind FlagLabel, Mode=OneWay}"
-                        Click="FlagRow_Click"
-                        Style="{StaticResource SubtleButtonStyle}"
-                        Tag="{x:Bind}"
-                        ToolTipService.ToolTip="{x:Bind FlagLabel, Mode=OneWay}">
-                        <FontIcon FontSize="14" Glyph="&#xE7C1;" />
-                    </Button>
-                    <Button
-                        Width="30"
-                        Height="30"
-                        Padding="0"
-                        AutomationProperties.Name="{x:Bind ReadLabel, Mode=OneWay}"
-                        Click="ReadRow_Click"
-                        Style="{StaticResource SubtleButtonStyle}"
-                        Tag="{x:Bind}"
-                        ToolTipService.ToolTip="{x:Bind ReadLabel, Mode=OneWay}">
-                        <FontIcon FontSize="14" Glyph="{x:Bind ReadGlyph, Mode=OneWay}" />
-                    </Button>
-                </StackPanel>
-            </Grid>
-        </DataTemplate>
-        <!-- Compact: two short lines, no picture or preview, so more messages fit. -->
-        <DataTemplate x:Key="CompactTemplate" x:DataType="models:MessageItem">
-            <Grid
-                Padding="0,6"
-                Background="Transparent"
-                ColumnSpacing="8"
-                PointerCanceled="Row_PointerExited"
-                PointerEntered="Row_PointerEntered"
-                PointerExited="Row_PointerExited">
-                <!-- Right-click: act on the message without opening it. -->
-                <Grid.ContextFlyout>
-                    <MenuFlyout>
-                        <MenuFlyoutItem Click="ReplyRow_Click" Tag="{x:Bind}" Text="Reply">
-                            <MenuFlyoutItem.Icon>
-                                <SymbolIcon Symbol="MailReply" />
-                            </MenuFlyoutItem.Icon>
-                        </MenuFlyoutItem>
-                        <MenuFlyoutItem Click="ReplyAllRow_Click" Tag="{x:Bind}" Text="Reply all">
-                            <MenuFlyoutItem.Icon>
-                                <SymbolIcon Symbol="MailReplyAll" />
-                            </MenuFlyoutItem.Icon>
-                        </MenuFlyoutItem>
-                        <MenuFlyoutItem Click="ForwardRow_Click" Tag="{x:Bind}" Text="Forward">
-                            <MenuFlyoutItem.Icon>
-                                <SymbolIcon Symbol="MailForward" />
-                            </MenuFlyoutItem.Icon>
-                        </MenuFlyoutItem>
-                        <MenuFlyoutSeparator />
-                        <MenuFlyoutItem Click="ArchiveRow_Click" Tag="{x:Bind}" Text="Archive">
-                            <MenuFlyoutItem.Icon>
-                                <FontIcon Glyph="&#xE7B8;" />
-                            </MenuFlyoutItem.Icon>
-                        </MenuFlyoutItem>
-                        <MenuFlyoutItem Click="DeleteRow_Click" Tag="{x:Bind}" Text="Delete">
-                            <MenuFlyoutItem.Icon>
-                                <FontIcon Glyph="&#xE74D;" />
-                            </MenuFlyoutItem.Icon>
-                        </MenuFlyoutItem>
-                        <MenuFlyoutSeparator />
-                        <MenuFlyoutItem Click="ReadRow_Click" Tag="{x:Bind}" Text="{x:Bind ReadLabel, Mode=OneWay}">
-                            <MenuFlyoutItem.Icon>
-                                <FontIcon Glyph="{x:Bind ReadGlyph, Mode=OneWay}" />
-                            </MenuFlyoutItem.Icon>
-                        </MenuFlyoutItem>
-                        <MenuFlyoutItem Click="FlagRow_Click" Tag="{x:Bind}" Text="{x:Bind FlagLabel, Mode=OneWay}">
-                            <MenuFlyoutItem.Icon>
-                                <FontIcon Glyph="&#xE7C1;" />
-                            </MenuFlyoutItem.Icon>
-                        </MenuFlyoutItem>
-                        <MenuFlyoutSeparator />
-                        <MenuFlyoutItem Click="SaveRow_Click" Tag="{x:Bind}" Text="Save as...">
-                            <MenuFlyoutItem.Icon>
-                                <FontIcon Glyph="&#xE792;" />
-                            </MenuFlyoutItem.Icon>
-                        </MenuFlyoutItem>
-                    </MenuFlyout>
-                </Grid.ContextFlyout>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
-
-                <Rectangle
-                    Grid.RowSpan="2"
-                    Width="4"
-                    Margin="-4,0,-2,0"
-                    Fill="{x:Bind AccountBrush, Mode=OneWay}"
-                    RadiusX="2"
-                    RadiusY="2" />
-                <TextBlock
-                    Grid.Column="1"
-                    Style="{StaticResource BodyStrongTextBlockStyle}"
-                    Text="{x:Bind FromName}"
-                    TextTrimming="CharacterEllipsis" />
-                <TextBlock
-                    Grid.Column="2"
-                    VerticalAlignment="Center"
-                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                    Style="{StaticResource CaptionTextBlockStyle}"
-                    Text="{x:Bind ReceivedDisplay}" />
-                <TextBlock
-                    Grid.Row="1"
-                    Grid.Column="1"
-                    Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
-                    Text="{x:Bind Subject}"
-                    TextTrimming="CharacterEllipsis"
-                    Visibility="{x:Bind IsUnread, Mode=OneWay}" />
-                <TextBlock
-                    Grid.Row="1"
-                    Grid.Column="1"
-                    Text="{x:Bind Subject}"
-                    TextTrimming="CharacterEllipsis"
-                    Visibility="{x:Bind IsRead, Mode=OneWay}" />
-                <StackPanel
-                    Grid.Row="1"
-                    Grid.Column="2"
-                    HorizontalAlignment="Right"
-                    VerticalAlignment="Center"
-                    Orientation="Horizontal"
-                    Spacing="6">
-                    <FontIcon
-                        FontSize="12"
-                        Glyph="&#xE723;"
-                        ToolTipService.ToolTip="Has attachments"
-                        Visibility="{x:Bind HasAttachments}" />
-                    <FontIcon
-                        FontSize="12"
-                        Foreground="{ThemeResource SystemFillColorCriticalBrush}"
-                        Glyph="&#xE7C1;"
-                        ToolTipService.ToolTip="Flagged"
-                        Visibility="{x:Bind IsFlagged, Mode=OneWay}" />
-                </StackPanel>
-
-                <!-- Quick actions, shown while the mouse is over the row (Row_PointerEntered). -->
-                <StackPanel
-                    x:Name="HoverActions"
-                    Grid.RowSpan="2"
-                    Grid.Column="2"
-                    Padding="2"
-                    HorizontalAlignment="Right"
-                    VerticalAlignment="Center"
-                    Background="{ThemeResource SolidBackgroundFillColorTertiaryBrush}"
-                    CornerRadius="4"
-                    Orientation="Horizontal"
-                    Spacing="2"
-                    Visibility="Collapsed">
-                    <Button
-                        Width="30"
-                        Height="30"
-                        Padding="0"
-                        AutomationProperties.Name="Archive"
-                        Click="ArchiveRow_Click"
-                        Style="{StaticResource SubtleButtonStyle}"
-                        Tag="{x:Bind}"
-                        ToolTipService.ToolTip="Archive (Backspace)">
-                        <FontIcon FontSize="14" Glyph="&#xE7B8;" />
-                    </Button>
-                    <Button
-                        Width="30"
-                        Height="30"
-                        Padding="0"
-                        AutomationProperties.Name="Delete"
-                        Click="DeleteRow_Click"
-                        Style="{StaticResource SubtleButtonStyle}"
-                        Tag="{x:Bind}"
-                        ToolTipService.ToolTip="Delete (Delete)">
-                        <FontIcon FontSize="14" Glyph="&#xE74D;" />
-                    </Button>
-                    <Button
-                        Width="30"
-                        Height="30"
-                        Padding="0"
-                        AutomationProperties.Name="{x:Bind FlagLabel, Mode=OneWay}"
-                        Click="FlagRow_Click"
-                        Style="{StaticResource SubtleButtonStyle}"
-                        Tag="{x:Bind}"
-                        ToolTipService.ToolTip="{x:Bind FlagLabel, Mode=OneWay}">
-                        <FontIcon FontSize="14" Glyph="&#xE7C1;" />
-                    </Button>
-                    <Button
-                        Width="30"
-                        Height="30"
-                        Padding="0"
-                        AutomationProperties.Name="{x:Bind ReadLabel, Mode=OneWay}"
-                        Click="ReadRow_Click"
-                        Style="{StaticResource SubtleButtonStyle}"
-                        Tag="{x:Bind}"
-                        ToolTipService.ToolTip="{x:Bind ReadLabel, Mode=OneWay}">
-                        <FontIcon FontSize="14" Glyph="{x:Bind ReadGlyph, Mode=OneWay}" />
-                    </Button>
-                </StackPanel>
-            </Grid>
+                    <!-- Quick actions, shown while the mouse is over the row (Row_PointerEntered). -->
+                    <StackPanel
+                        x:Name="HoverActions"
+                        Grid.RowSpan="2"
+                        Grid.Column="2"
+                        Padding="2"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Center"
+                        Background="{ThemeResource SolidBackgroundFillColorTertiaryBrush}"
+                        CornerRadius="4"
+                        Orientation="Horizontal"
+                        Spacing="2"
+                        Visibility="Collapsed">
+                        <Button
+                            Width="30"
+                            Height="30"
+                            Padding="0"
+                            AutomationProperties.Name="Archive"
+                            Click="ArchiveRow_Click"
+                            Style="{StaticResource SubtleButtonStyle}"
+                            Tag="{x:Bind}"
+                            ToolTipService.ToolTip="Archive (Backspace)">
+                            <FontIcon FontSize="14" Glyph="&#xE7B8;" />
+                        </Button>
+                        <Button
+                            Width="30"
+                            Height="30"
+                            Padding="0"
+                            AutomationProperties.Name="Delete"
+                            Click="DeleteRow_Click"
+                            Style="{StaticResource SubtleButtonStyle}"
+                            Tag="{x:Bind}"
+                            ToolTipService.ToolTip="Delete (Delete)">
+                            <FontIcon FontSize="14" Glyph="&#xE74D;" />
+                        </Button>
+                        <Button
+                            Width="30"
+                            Height="30"
+                            Padding="0"
+                            AutomationProperties.Name="{x:Bind FlagLabel, Mode=OneWay}"
+                            Click="FlagRow_Click"
+                            Style="{StaticResource SubtleButtonStyle}"
+                            Tag="{x:Bind}"
+                            ToolTipService.ToolTip="{x:Bind FlagLabel, Mode=OneWay}">
+                            <FontIcon FontSize="14" Glyph="&#xE7C1;" />
+                        </Button>
+                        <Button
+                            Width="30"
+                            Height="30"
+                            Padding="0"
+                            AutomationProperties.Name="{x:Bind ReadLabel, Mode=OneWay}"
+                            Click="ReadRow_Click"
+                            Style="{StaticResource SubtleButtonStyle}"
+                            Tag="{x:Bind}"
+                            ToolTipService.ToolTip="{x:Bind ReadLabel, Mode=OneWay}">
+                            <FontIcon FontSize="14" Glyph="{x:Bind ReadGlyph, Mode=OneWay}" />
+                        </Button>
+                    </StackPanel>
+                </Grid>
+            </SwipeControl>
         </DataTemplate>
     </Page.Resources>
 
@@ -390,6 +520,7 @@
         <!-- Message list -->
         <Grid x:Name="ListPane">
             <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
@@ -496,13 +627,43 @@
                                 GroupName="Density"
                                 Tag="Compact"
                                 Text="Compact list" />
+                            <MenuFlyoutSeparator />
+                            <ToggleMenuFlyoutItem
+                                x:Name="ConversationItem"
+                                Click="ConversationItem_Click"
+                                Text="Group by conversation" />
                         </MenuFlyout>
                     </DropDownButton.Flyout>
                 </DropDownButton>
             </Grid>
 
-            <TextBlock
+            <!-- While searching: also look on the mail servers, for mail that was never downloaded. -->
+            <StackPanel
                 Grid.Row="1"
+                Padding="16,0,16,8"
+                Orientation="Horizontal"
+                Spacing="8"
+                Visibility="{x:Bind ViewModel.IsSearching, Mode=OneWay}">
+                <Button Command="{x:Bind ViewModel.SearchServerCommand}" Style="{StaticResource SubtleButtonStyle}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <FontIcon FontSize="14" Glyph="&#xE753;" />
+                        <TextBlock Text="Search older mail on the server" />
+                    </StackPanel>
+                </Button>
+                <ProgressRing
+                    Width="16"
+                    Height="16"
+                    IsActive="{x:Bind ViewModel.IsSearchingServer, Mode=OneWay}" />
+                <TextBlock
+                    VerticalAlignment="Center"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Style="{StaticResource CaptionTextBlockStyle}"
+                    Text="{x:Bind ViewModel.ServerSearchStatus, Mode=OneWay}"
+                    TextWrapping="Wrap" />
+            </StackPanel>
+
+            <TextBlock
+                Grid.Row="2"
                 Margin="16,24"
                 HorizontalAlignment="Center"
                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
@@ -513,7 +674,7 @@
 
             <ListView
                 x:Name="MessageList"
-                Grid.Row="1"
+                Grid.Row="2"
                 Padding="4,0,4,8"
                 ItemsSource="{x:Bind ViewModel.Messages}"
                 ItemTemplate="{StaticResource ComfortableTemplate}"
@@ -589,6 +750,26 @@
                         Command="{x:Bind ViewModel.ToggleFlagCommand}"
                         Icon="Flag"
                         Label="{x:Bind ViewModel.SelectedMessage.FlagLabel, Mode=OneWay, FallbackValue='Flag'}" />
+                    <AppBarButton Command="{x:Bind ViewModel.TogglePinCommand}" Label="{x:Bind ViewModel.SelectedMessage.PinLabel, Mode=OneWay, FallbackValue='Pin'}">
+                        <AppBarButton.Icon>
+                            <FontIcon Glyph="&#xE718;" />
+                        </AppBarButton.Icon>
+                    </AppBarButton>
+                    <AppBarButton IsEnabled="{x:Bind ViewModel.HasSelection, Mode=OneWay}" Label="Snooze">
+                        <AppBarButton.Icon>
+                            <FontIcon Glyph="&#xE823;" />
+                        </AppBarButton.Icon>
+                        <AppBarButton.Flyout>
+                            <MenuFlyout>
+                                <MenuFlyoutItem Click="SnoozeOpenLaterToday_Click" Text="Later today" />
+                                <MenuFlyoutItem Click="SnoozeOpenTomorrow_Click" Text="Tomorrow" />
+                                <MenuFlyoutItem Click="SnoozeOpenWeekend_Click" Text="This weekend" />
+                                <MenuFlyoutItem Click="SnoozeOpenNextWeek_Click" Text="Next week" />
+                                <MenuFlyoutSeparator />
+                                <MenuFlyoutItem Click="SnoozeOpenPick_Click" Text="Pick a date and time..." />
+                            </MenuFlyout>
+                        </AppBarButton.Flyout>
+                    </AppBarButton>
                     <AppBarButton Command="{x:Bind ViewModel.ToggleReadCommand}" Label="{x:Bind ViewModel.SelectedMessage.ReadLabel, Mode=OneWay, FallbackValue='Mark unread'}">
                         <AppBarButton.Icon>
                             <FontIcon Glyph="{x:Bind ViewModel.SelectedMessage.ReadGlyph, Mode=OneWay, FallbackValue='&#xE715;'}" />
@@ -657,7 +838,7 @@
                     <TextBlock
                         IsTextSelectionEnabled="True"
                         Style="{StaticResource TitleTextBlockStyle}"
-                        Text="{x:Bind ViewModel.SelectedMessage.Subject, Mode=OneWay, FallbackValue=''}"
+                        Text="{x:Bind ViewModel.ReadingMessage.Subject, Mode=OneWay, FallbackValue=''}"
                         TextWrapping="WrapWholeWords" />
                     <Grid ColumnSpacing="12">
                         <Grid.ColumnDefinitions>
@@ -668,11 +849,11 @@
                             Width="40"
                             Height="40"
                             VerticalAlignment="Top"
-                            DisplayName="{x:Bind ViewModel.SelectedMessage.FromName, Mode=OneWay, FallbackValue=''}" />
+                            DisplayName="{x:Bind ViewModel.ReadingMessage.FromName, Mode=OneWay, FallbackValue=''}" />
                         <StackPanel Grid.Column="1" VerticalAlignment="Center">
                             <TextBlock IsTextSelectionEnabled="True" TextTrimming="CharacterEllipsis">
-                                <Run FontWeight="SemiBold" Text="{x:Bind ViewModel.SelectedMessage.FromName, Mode=OneWay, FallbackValue=''}" />
-                                <Run Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{x:Bind ViewModel.SelectedMessage.FromAddress, Mode=OneWay, FallbackValue=''}" />
+                                <Run FontWeight="SemiBold" Text="{x:Bind ViewModel.ReadingMessage.FromName, Mode=OneWay, FallbackValue=''}" />
+                                <Run Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{x:Bind ViewModel.ReadingMessage.FromAddress, Mode=OneWay, FallbackValue=''}" />
                             </TextBlock>
                             <TextBlock
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
@@ -680,33 +861,28 @@
                                 Style="{StaticResource CaptionTextBlockStyle}"
                                 TextTrimming="CharacterEllipsis">
                                 <Run Text="To:" />
-                                <Run Text="{x:Bind ViewModel.SelectedMessage.To, Mode=OneWay, FallbackValue=''}" />
+                                <Run Text="{x:Bind ViewModel.ReadingMessage.To, Mode=OneWay, FallbackValue=''}" />
                             </TextBlock>
                             <TextBlock
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                 IsTextSelectionEnabled="True"
                                 Style="{StaticResource CaptionTextBlockStyle}"
                                 TextTrimming="CharacterEllipsis"
-                                Visibility="{x:Bind ViewModel.SelectedMessage.HasCc, Mode=OneWay}">
+                                Visibility="{x:Bind ViewModel.ReadingMessage.HasCc, Mode=OneWay}">
                                 <Run Text="Cc:" />
-                                <Run Text="{x:Bind ViewModel.SelectedMessage.Cc, Mode=OneWay, FallbackValue=''}" />
+                                <Run Text="{x:Bind ViewModel.ReadingMessage.Cc, Mode=OneWay, FallbackValue=''}" />
                             </TextBlock>
                             <TextBlock
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                 Style="{StaticResource CaptionTextBlockStyle}"
-                                Text="{x:Bind ViewModel.SelectedMessage.ReceivedLong, Mode=OneWay, FallbackValue=''}" />
+                                Text="{x:Bind ViewModel.ReadingMessage.ReceivedLong, Mode=OneWay, FallbackValue=''}" />
                         </StackPanel>
                     </Grid>
-                    <StackPanel
-                        Orientation="Horizontal"
-                        Spacing="6"
-                        Visibility="{x:Bind ViewModel.HasAttachmentNames, Mode=OneWay}">
-                        <FontIcon FontSize="14" Glyph="&#xE723;" />
-                        <TextBlock
-                            IsTextSelectionEnabled="True"
-                            Text="{x:Bind ViewModel.AttachmentNames, Mode=OneWay}"
-                            TextWrapping="Wrap" />
-                    </StackPanel>
+                    <!--
+                        Filled in code (MailPage.Extras.cs): the conversation's other messages, a meeting invitation
+                        with Accept / Maybe / Decline, the mailing list's Unsubscribe, and the attachments.
+                    -->
+                    <StackPanel x:Name="MessageExtras" Spacing="12" />
                 </StackPanel>
 
                 <!--

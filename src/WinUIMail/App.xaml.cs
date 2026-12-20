@@ -48,14 +48,35 @@ public partial class App : Application
             await Services.GetRequiredService<CalendarStore>().InitializeAsync();
             await Services.GetRequiredService<PackageStore>().InitializeAsync();
 
+            var settings = Services.GetRequiredService<AppSettings>();
+            var activation = Microsoft.Windows.AppLifecycle.AppInstance.GetCurrent().GetActivatedEventArgs();
             MainWindow = new MainWindow();
-            MainWindow.Activate();
+            if (StartsHidden(activation, settings))
+            {
+                // Started at sign-in (or for a notification button): run in the background, no window yet.
+                MainWindow.EnsureLoaded();
+            }
+            else
+            {
+                MainWindow.Activate();
+            }
 
-            // Event reminders as Windows notifications, while Moth is open.
+            // Event reminders as Windows notifications, while Moth runs.
             Services.GetRequiredService<ReminderNotifier>().Start(MainWindow.DispatcherQueue);
 
             // Sends what waits in the Outbox (undo send, Send later, or mail written offline).
             Services.GetRequiredService<OutboxViewModel>().Start(MainWindow.DispatcherQueue);
+
+            // The icon by the clock, the taskbar badge and menu, and the Windows widget.
+            SetUpTrayIcon(settings);
+            var shell = Services.GetRequiredService<ShellViewModel>();
+            shell.InboxUnreadChanged += (_, unread) => OnInboxUnreadChanged(unread, settings);
+            settings.TaskbarBadgeChanged += (_, _) => OnInboxUnreadChanged(shell.InboxUnread, settings);
+            _ = WindowsShell.SetUpJumpListAsync(settings.PackageTracking);
+            Widgets.WidgetComServer.RegisterInProcess();
+
+            HandleActivation(activation, firstStart: true);
+            RunPendingActivations();
         }
         catch (Exception ex)
         {
