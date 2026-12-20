@@ -11,7 +11,7 @@ public sealed class GraphCalendarApi(HttpClient? http = null) : CalendarApiBase(
 
     private const string EventFields =
         "id,subject,location,body,start,end,isAllDay,organizer,responseStatus,showAs,seriesMasterId," +
-        "onlineMeeting,webLink,changeKey,isCancelled";
+        "onlineMeeting,webLink,changeKey,isCancelled,isReminderOn,reminderMinutesBeforeStart";
 
     public AuthMethod Method => AuthMethod.Microsoft;
     protected override string ProviderName => "Microsoft";
@@ -111,6 +111,8 @@ public sealed class GraphCalendarApi(HttpClient? http = null) : CalendarApiBase(
             ["body"] = new Dictionary<string, object?> { ["contentType"] = "text", ["content"] = d.Description ?? "" },
             ["location"] = new Dictionary<string, object?> { ["displayName"] = d.Location ?? "" },
             ["isAllDay"] = d.IsAllDay,
+            ["isReminderOn"] = d.ReminderMinutes is not null,
+            ["reminderMinutesBeforeStart"] = d.ReminderMinutes ?? 0,
             ["start"] = new Dictionary<string, object?> { ["dateTime"] = times.Start, ["timeZone"] = zone },
             ["end"] = new Dictionary<string, object?> { ["dateTime"] = times.End, ["timeZone"] = zone },
         };
@@ -158,6 +160,8 @@ public sealed class GraphCalendarApi(HttpClient? http = null) : CalendarApiBase(
             OnlineMeetingUrl = NullIfBlank(Str(Obj(e, "onlineMeeting"), "joinUrl")),
             WebLink = NullIfBlank(Str(e, "webLink")),
             ETag = Str(e, "changeKey"),
+            ReminderMinutes = Bool(e, "isReminderOn") && e.TryGetProperty("reminderMinutesBeforeStart", out var m) &&
+                              m.ValueKind == JsonValueKind.Number ? m.GetInt32() : null,
         };
     }
 

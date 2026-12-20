@@ -54,8 +54,10 @@ public sealed partial class GoogleCalendarApi(HttpClient? http = null) : Calenda
                 $"&timeMax={Uri.EscapeDataString(window.EndUtc.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture))}" +
                 (pageToken is null ? "" : $"&pageToken={Uri.EscapeDataString(pageToken)}");
             var page = await GetJsonAsync(url, accessToken, ct).ConfigureAwait(false);
+            // "Use the calendar's default reminder" events need the calendar's defaults, which come with each page.
+            var defaults = PopupMinutes(Items(page, "defaultReminders"));
             foreach (var e in Items(page, "items"))
-                if (ReadEvent(e) is { } ev) list.Add(ev);
+                if (ReadEvent(e, defaults) is { } ev) list.Add(ev);
             pageToken = Str(page, "nextPageToken");
         } while (pageToken is not null);
         return list;
@@ -151,10 +153,18 @@ public sealed partial class GoogleCalendarApi(HttpClient? http = null) : Calenda
             ["description"] = d.Description ?? "",
             ["start"] = start,
             ["end"] = end,
+            ["reminders"] = new Dictionary<string, object?>
+            {
+                ["useDefault"] = false,
+                ["overrides"] = d.ReminderMinutes is { } minutes
+                    ? new object[] { new Dictionary<string, object?> { ["method"] = "popup", ["minutes"] = minutes } }
+                    : Array.Empty<object>(),
+            },
         };
     }
 
-    internal static CalendarEvent? ReadEvent(JsonElement e)
+    // defaultReminder: the calendar's default reminder, for events that use it.
+    internal static CalendarEvent? ReadEvent(JsonElement e, int? defaultReminder = null)
     {
         var id = Str(e, "id");
         // Cancelled occurrences and "working location" markers aren't events to show.
@@ -201,7 +211,24 @@ public sealed partial class GoogleCalendarApi(HttpClient? http = null) : Calenda
             OnlineMeetingUrl = NullIfBlank(Str(video, "uri")) ?? NullIfBlank(Str(e, "hangoutLink")),
             WebLink = NullIfBlank(Str(e, "htmlLink")),
             ETag = Str(e, "etag"),
+            ReminderMinutes = Obj(e, "reminders") is { ValueKind: JsonValueKind.Object } r
+                ? (Bool(r, "useDefault") ? defaultReminder : PopupMinutes(Items(r, "overrides")))
+                : defaultReminder,
         };
+    }
+
+    /// <summary>The soonest pop-up reminder among Google's reminders (email reminders don't show on the PC).</summary>
+    private static int? PopupMinutes(IEnumerable<JsonElement> reminders)
+    {
+        int? best = null;
+        foreach (var r in reminders)
+        {
+            if (Str(r, "method") != "popup" || !r.TryGetProperty("minutes", out var m) || m.ValueKind != JsonValueKind.Number)
+                continue;
+            var minutes = m.GetInt32();
+            if (best is null || minutes < best) best = minutes;
+        }
+        return best;
     }
 
     /// <summary>Google gives all-day events a "date" (yyyy-MM-dd) and timed ones a "dateTime" with an offset.</summary>

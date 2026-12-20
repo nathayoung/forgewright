@@ -50,6 +50,12 @@ public sealed class CalendarStore
         CREATE INDEX ix_events_start ON events(start_utc);
         CREATE INDEX ix_events_end ON events(end_utc);
         """,
+
+        // 2: the user's own color for a calendar (null = the provider's), and each event's reminder
+        """
+        ALTER TABLE calendars ADD COLUMN custom_color TEXT;
+        ALTER TABLE events ADD COLUMN reminder_minutes INTEGER;
+        """,
     ];
 
     private readonly string _connectionString;
@@ -168,6 +174,17 @@ public sealed class CalendarStore
         await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
     }
 
+    /// <summary>Sets the user's own color for a calendar (#RRGGBB), or null to go back to the provider's color.</summary>
+    public async Task SetCalendarColorAsync(long calendarId, string? hex, CancellationToken ct = default)
+    {
+        await using var db = await OpenAsync(ct).ConfigureAwait(false);
+        await using var cmd = db.CreateCommand();
+        cmd.CommandText = "UPDATE calendars SET custom_color = $c WHERE id = $id;";
+        cmd.Parameters.AddWithValue("$c", (object?)hex ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$id", calendarId);
+        await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+    }
+
     /// <summary>Deletes everything stored for an account (when the account is removed).</summary>
     public async Task DeleteAccountAsync(Guid accountId, CancellationToken ct = default)
     {
@@ -188,6 +205,7 @@ public sealed class CalendarStore
         IsDefault = r.GetInt32(r.GetOrdinal("is_default")) != 0,
         CanEdit = r.GetInt32(r.GetOrdinal("can_edit")) != 0,
         IsVisible = r.GetInt32(r.GetOrdinal("is_visible")) != 0,
+        CustomColor = r.IsDBNull(r.GetOrdinal("custom_color")) ? null : r.GetString(r.GetOrdinal("custom_color")),
         LastSyncedUtc = r.IsDBNull(r.GetOrdinal("last_synced_utc"))
             ? null
             : DateTimeOffset.FromUnixTimeMilliseconds(r.GetInt64(r.GetOrdinal("last_synced_utc"))),
@@ -253,27 +271,29 @@ public sealed class CalendarStore
     }
 
     private const string UpsertEventSql = """
-                INSERT INTO events (calendar_id, remote_id, title, location, description, start_utc, end_utc, is_all_day,
-                    organizer_name, organizer_email, my_response, show_as, series_id, online_meeting_url, web_link, etag)
-                VALUES ($c, $r, $t, $l, $d, $s, $e, $ad, $on, $oe, $resp, $show, $series, $meet, $web, $etag)
-                ON CONFLICT(calendar_id, remote_id) DO UPDATE SET
-                    title = excluded.title, location = excluded.location, description = excluded.description,
-                    start_utc = excluded.start_utc, end_utc = excluded.end_utc, is_all_day = excluded.is_all_day,
-                    organizer_name = excluded.organizer_name, organizer_email = excluded.organizer_email,
-                    my_response = excluded.my_response, show_as = excluded.show_as, series_id = excluded.series_id,
-                    online_meeting_url = excluded.online_meeting_url, web_link = excluded.web_link, etag = excluded.etag;
-                """;
+        INSERT INTO events (calendar_id, remote_id, title, location, description, start_utc, end_utc, is_all_day,
+            organizer_name, organizer_email, my_response, show_as, series_id, online_meeting_url, web_link, etag,
+            reminder_minutes)
+        VALUES ($c, $r, $t, $l, $d, $s, $e, $ad, $on, $oe, $resp, $show, $series, $meet, $web, $etag, $rem)
+        ON CONFLICT(calendar_id, remote_id) DO UPDATE SET
+            title = excluded.title, location = excluded.location, description = excluded.description,
+            start_utc = excluded.start_utc, end_utc = excluded.end_utc, is_all_day = excluded.is_all_day,
+            organizer_name = excluded.organizer_name, organizer_email = excluded.organizer_email,
+            my_response = excluded.my_response, show_as = excluded.show_as, series_id = excluded.series_id,
+            online_meeting_url = excluded.online_meeting_url, web_link = excluded.web_link, etag = excluded.etag,
+            reminder_minutes = excluded.reminder_minutes;
+        """;
 
     private static object?[] EventValues(long calendarId, CalendarEvent e) =>
     [
         calendarId, e.RemoteId, e.Title, e.Location, e.Description,
         e.StartUtc.ToUnixTimeMilliseconds(), e.EndUtc.ToUnixTimeMilliseconds(), e.IsAllDay ? 1 : 0,
         e.OrganizerName, e.OrganizerEmail, (int)e.MyResponse, (int)e.ShowAs, e.SeriesId,
-        e.OnlineMeetingUrl, e.WebLink, e.ETag,
+        e.OnlineMeetingUrl, e.WebLink, e.ETag, e.ReminderMinutes,
     ];
 
     private static readonly string[] EventParameterNames =
-        ["$c", "$r", "$t", "$l", "$d", "$s", "$e", "$ad", "$on", "$oe", "$resp", "$show", "$series", "$meet", "$web", "$etag"];
+        ["$c", "$r", "$t", "$l", "$d", "$s", "$e", "$ad", "$on", "$oe", "$resp", "$show", "$series", "$meet", "$web", "$etag", "$rem"];
 
     /// <summary>Adds or replaces one event (after Moth created or changed it on the server). Returns it with its local ID.</summary>
     public async Task<CalendarEvent> UpsertEventAsync(long calendarId, CalendarEvent e, CancellationToken ct = default)
@@ -383,6 +403,7 @@ public sealed class CalendarStore
             OnlineMeetingUrl = Str("online_meeting_url"),
             WebLink = Str("web_link"),
             ETag = Str("etag"),
+            ReminderMinutes = r.IsDBNull(r.GetOrdinal("reminder_minutes")) ? null : r.GetInt32(r.GetOrdinal("reminder_minutes")),
         };
     }
 

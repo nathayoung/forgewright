@@ -24,14 +24,16 @@ public sealed partial class CalendarViewModel : ObservableObject
 
     private readonly CalendarService _calendar;
     private readonly MailService _mail;
+    private readonly Services.AppSettings _settings;
     private bool _loaded;
     private List<MailAccount> _accounts = [];
     private Dictionary<long, (CalendarInfo Info, Windows.UI.Color Color, string Email)> _calendars = [];
 
-    public CalendarViewModel(CalendarService calendar, MailService mail)
+    public CalendarViewModel(CalendarService calendar, MailService mail, Services.AppSettings settings)
     {
         _calendar = calendar;
         _mail = mail;
+        _settings = settings;
         var today = Today;
         SelectedDay = today;
         VisibleMonth = new DateOnly(today.Year, today.Month, 1);
@@ -302,7 +304,7 @@ public sealed partial class CalendarViewModel : ObservableObject
                 var toggles = new List<CalendarToggleItem>();
                 foreach (var c in calendars.Where(c => c.AccountId == account.Id))
                 {
-                    var color = ParseColor(c.Color) ?? ParseColor(FallbackColors[colorIndex++ % FallbackColors.Length])!.Value;
+                    var color = ParseColor(c.DisplayColor) ?? ParseColor(FallbackColors[colorIndex++ % FallbackColors.Length])!.Value;
                     _calendars[c.Id] = (c, color, account.EmailAddress);
                     toggles.Add(new CalendarToggleItem(c, color, OnCalendarToggledAsync));
                 }
@@ -355,6 +357,25 @@ public sealed partial class CalendarViewModel : ObservableObject
         var found = _calendars.TryGetValue(e.CalendarId, out var c);
         return new CalendarEventItem(e, found ? c.Info : null, found ? c.Email : "",
             found ? c.Color : ParseColor(FallbackColors[0])!.Value);
+    }
+
+    /// <summary>Sets a calendar's color (#RRGGBB), or null to use the provider's color again.</summary>
+    public async Task SetCalendarColorAsync(CalendarToggleItem item, string? hex)
+    {
+        await _calendar.SetCalendarColorAsync(item.Calendar.Id, hex);
+        await ReloadAsync();
+    }
+
+    /// <summary>Whether event reminders pop up as Windows notifications (saved in the app settings).</summary>
+    public bool RemindersOn
+    {
+        get => _settings.CalendarReminders;
+        set
+        {
+            if (value == _settings.CalendarReminders) return;
+            _settings.CalendarReminders = value;
+            OnPropertyChanged();
+        }
     }
 
     private async Task OnCalendarToggledAsync(CalendarToggleItem item)

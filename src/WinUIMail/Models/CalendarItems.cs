@@ -72,6 +72,8 @@ public sealed class CalendarEventItem(CalendarEvent e, CalendarInfo? calendar, s
     public bool HasResponse => ResponseText.Length > 0;
 
     public string RepeatText => Event.IsRecurring ? "Repeats" : "";
+
+    public string ReminderText => Event.ReminderMinutes is { } m ? $"Reminder: {ReminderChoice.Describe(m)}" : "No reminder";
     public bool IsRecurring => Event.IsRecurring;
 
     public Uri? JoinUri => Uri.TryCreate(Event.OnlineMeetingUrl, UriKind.Absolute, out var u) && u.Scheme == "https" ? u : null;
@@ -153,4 +155,26 @@ public sealed class CalendarAccountItem(MailAccount account, CalendarAccountStat
 public sealed record CalendarChoice(CalendarInfo Calendar, string AccountEmail)
 {
     public string Label => $"{Calendar.Name} ({AccountEmail})";
+}
+
+/// <summary>A choice in the event editor's Reminder box.</summary>
+public sealed record ReminderChoice(int? Minutes)
+{
+    public string Label => Minutes is { } m ? Describe(m) : "None";
+
+    public static IReadOnlyList<ReminderChoice> Standard { get; } =
+        [new((int?)null), new(0), new(5), new(10), new(15), new(30), new(60), new(120), new(1440), new(10080)];
+
+    /// <summary>"15 minutes before", "1 day before", "At start".</summary>
+    public static string Describe(int minutes) => minutes switch
+    {
+        0 => "At start",
+        < 60 => $"{minutes} minute{(minutes == 1 ? "" : "s")} before",
+        _ when minutes % 10080 == 0 => Plural(minutes / 10080, "week"),
+        _ when minutes % 1440 == 0 => Plural(minutes / 1440, "day"),
+        _ when minutes % 60 == 0 => Plural(minutes / 60, "hour"),
+        _ => $"{minutes} minutes before",
+    };
+
+    private static string Plural(int n, string unit) => $"{n} {unit}{(n == 1 ? "" : "s")} before";
 }

@@ -238,6 +238,13 @@ public sealed class CalendarService
         return events.Where(e => !e.IsAllDay || (e.StartDate <= last && e.LastDate >= first)).ToList();
     }
 
+    /// <summary>Sets the user's own color for a calendar (#RRGGBB), or null for the provider's color.</summary>
+    public async Task SetCalendarColorAsync(long calendarId, string? hex, CancellationToken ct = default)
+    {
+        await _store.SetCalendarColorAsync(calendarId, hex, ct).ConfigureAwait(false);
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
     /// <summary>Forgets an account's calendars (when the account is removed).</summary>
     public async Task RemoveAccountAsync(Guid accountId, CancellationToken ct = default)
     {
