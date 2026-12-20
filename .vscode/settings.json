@@ -1,0 +1,8 @@
+{
+  // Open this solution automatically in C# Dev Kit's Solution Explorer.
+  "dotnet.defaultSolution": "WinUIMail.slnx",
+  "files.exclude": {
+    "**/bin": true,
+    "**/obj": true
+  }
+}
