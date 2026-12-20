@@ -514,6 +514,13 @@ public sealed partial class MainWindow : Window
 
     private void Tasks_Click(object sender, RoutedEventArgs e) => ShowTasks();
 
+    /// <summary>Brings Moth to the front on Settings (from a "Change templates…" menu item, for one).</summary>
+    public void ShowSettings()
+    {
+        NavView.SelectedItem = NavView.SettingsItem;
+        Activate();
+    }
+
     /// <summary>Brings Moth to the front on the Tasks page.</summary>
     public void ShowTasks()
     {

@@ -280,6 +280,40 @@
                     </ComboBox>
                 </toolkit:SettingsCard>
 
+                <toolkit:SettingsExpander
+                    Description="Text you send often. Templates go in from the new mail window's Templates button; quick replies answer an open message from its Quick reply button."
+                    Header="Templates and quick replies">
+                    <toolkit:SettingsExpander.HeaderIcon>
+                        <FontIcon Glyph="&#xE8A5;" />
+                    </toolkit:SettingsExpander.HeaderIcon>
+                    <toolkit:SettingsExpander.Items>
+                        <toolkit:SettingsCard Header="Templates button in the new mail window">
+                            <ToggleSwitch x:Name="TemplatesInComposeSwitch" Toggled="TemplatesInComposeSwitch_Toggled" />
+                        </toolkit:SettingsCard>
+                        <toolkit:SettingsCard HorizontalContentAlignment="Stretch" ContentAlignment="Left">
+                            <StackPanel Spacing="8">
+                                <Grid>
+                                    <TextBlock VerticalAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}" Text="Templates" />
+                                    <Button HorizontalAlignment="Right" Click="AddTemplate_Click" Content="Add template" />
+                                </Grid>
+                                <StackPanel x:Name="TemplatesList" Spacing="4" />
+                            </StackPanel>
+                        </toolkit:SettingsCard>
+                        <toolkit:SettingsCard Description="Starts a reply with the text you pick, ready to change or send" Header="Quick reply button on open messages">
+                            <ToggleSwitch x:Name="QuickRepliesSwitch" Toggled="QuickRepliesSwitch_Toggled" />
+                        </toolkit:SettingsCard>
+                        <toolkit:SettingsCard HorizontalContentAlignment="Stretch" ContentAlignment="Left">
+                            <StackPanel Spacing="8">
+                                <Grid>
+                                    <TextBlock VerticalAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}" Text="Quick replies" />
+                                    <Button HorizontalAlignment="Right" Click="AddQuickReply_Click" Content="Add quick reply" />
+                                </Grid>
+                                <StackPanel x:Name="QuickRepliesList" Spacing="4" />
+                            </StackPanel>
+                        </toolkit:SettingsCard>
+                    </toolkit:SettingsExpander.Items>
+                </toolkit:SettingsExpander>
+
                 <!-- ===== Notifications and background ===== -->
                 <TextBlock Style="{StaticResource SectionHeaderStyle}" Text="Notifications and background" />
                 <toolkit:SettingsCard Description="A notification for each new Inbox message, with Mark as read and Archive buttons" Header="Notify me about new mail">

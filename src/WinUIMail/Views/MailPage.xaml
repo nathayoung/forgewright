@@ -750,6 +750,19 @@
                         IsEnabled="{x:Bind ViewModel.HasSelection, Mode=OneWay}"
                         Label="Forward"
                         ToolTipService.ToolTip="Forward (Ctrl+Shift+F)" />
+                    <!-- Quick replies from Settings > Writing; hidden when turned off there. -->
+                    <AppBarButton
+                        x:Name="QuickReplyButton"
+                        IsEnabled="{x:Bind ViewModel.HasSelection, Mode=OneWay}"
+                        Label="Quick reply"
+                        ToolTipService.ToolTip="Reply with saved text">
+                        <AppBarButton.Icon>
+                            <FontIcon Glyph="&#xE8BD;" />
+                        </AppBarButton.Icon>
+                        <AppBarButton.Flyout>
+                            <MenuFlyout x:Name="QuickReplyMenu" Opening="QuickReplyMenu_Opening" />
+                        </AppBarButton.Flyout>
+                    </AppBarButton>
                     <AppBarSeparator />
                     <AppBarButton Command="{x:Bind ViewModel.ArchiveCommand}" Label="Archive">
                         <AppBarButton.Icon>
