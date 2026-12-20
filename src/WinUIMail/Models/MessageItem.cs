@@ -66,8 +66,14 @@ public sealed partial class MessageItem : ObservableObject
     public partial SolidColorBrush AccountBrush { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsUnread))]
+    [NotifyPropertyChangedFor(nameof(IsUnread), nameof(ReadLabel), nameof(ReadGlyph))]
     public partial bool IsRead { get; set; }
+
+    /// <summary>The read/unread button's label.</summary>
+    public string ReadLabel => IsRead ? "Mark unread" : "Mark read";
+
+    /// <summary>Closed envelope to mark unread, open one to mark read.</summary>
+    public string ReadGlyph => IsRead ? "\uE715" : "\uE8C3";
 
     public bool IsUnread => !IsRead;
 

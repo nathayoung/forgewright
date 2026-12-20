@@ -17,6 +17,7 @@ public sealed class AppSettings
     private const string ReadingPaneKey = "ReadingPane";
     private const string AccountColorPrefix = "AccountColor.";
     private const string CalendarRemindersKey = "CalendarReminders";
+    private const string MarkReadKey = "MarkReadOnOpen";
     private const string ListDensityKey = "MessageListDensity";
     private const string ListWidthKey = "MessageListWidth";
     private const string ListFractionKey = "MessageListFraction";
@@ -71,6 +72,13 @@ public sealed class AppSettings
             _values[ReadingPaneKey] = (int)value;
             ReadingPaneChanged?.Invoke(this, EventArgs.Empty);
         }
+    }
+
+    /// <summary>Whether opening a message marks it read. On unless turned off.</summary>
+    public bool MarkReadOnOpen
+    {
+        get => _values[MarkReadKey] is not bool b || b;
+        set => _values[MarkReadKey] = value;
     }
 
     /// <summary>Comfortable (picture and preview) or compact message list rows.</summary>
