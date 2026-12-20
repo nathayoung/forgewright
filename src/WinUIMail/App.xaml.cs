@@ -69,13 +69,13 @@ public partial class App : Application
     /// <summary>A bare window with the error text, for failures before the main window exists.</summary>
     private static void ShowStartupError(string text)
     {
-        var window = new Window { Title = "WinUI Mail couldn't start" };
+        var window = new Window { Title = "Moth couldn't start" };
         window.Content = new Microsoft.UI.Xaml.Controls.ScrollViewer
         {
             Padding = new Thickness(24),
             Content = new Microsoft.UI.Xaml.Controls.TextBlock
             {
-                Text = $"WinUI Mail couldn't start. This text is also saved in {CrashReporter.LogPath}{Environment.NewLine}{Environment.NewLine}{text}",
+                Text = $"Moth couldn't start. This text is also saved in {CrashReporter.LogPath}{Environment.NewLine}{Environment.NewLine}{text}",
                 IsTextSelectionEnabled = true,
                 TextWrapping = TextWrapping.Wrap,
                 FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Consolas"),
