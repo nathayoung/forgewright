@@ -26,6 +26,7 @@ public sealed partial class MainWindow : Window
         RestoreWindowSize();
         Closed += (_, _) => SaveWindowSize();
         NavView.IsPaneOpen = _settings.FolderPaneOpen;
+        AddShortcuts();
 
         // The theme picked in Settings (light, dark, or follow Windows).
         _settings.ApplyTheme(this);
@@ -116,6 +117,39 @@ public sealed partial class MainWindow : Window
     }
 
     private bool _switchingPaneMode;
+
+    /// <summary>App-wide shortcuts (listed in Settings): search, mail, calendar, settings.</summary>
+    private void AddShortcuts()
+    {
+        RootGrid.KeyboardAcceleratorPlacementMode = Microsoft.UI.Xaml.Input.KeyboardAcceleratorPlacementMode.Hidden;
+        Add(Windows.System.VirtualKey.F, () => SearchBox.Focus(FocusState.Keyboard));
+        Add(Windows.System.VirtualKey.E, () => SearchBox.Focus(FocusState.Keyboard));
+        Add(Windows.System.VirtualKey.Number1, ShowMail);
+        Add(Windows.System.VirtualKey.Number2, () => ShowCalendar(null));
+        Add((Windows.System.VirtualKey)188 /* comma */, () => NavView.SelectedItem = NavView.SettingsItem);
+
+        void Add(Windows.System.VirtualKey key, Action action)
+        {
+            var accelerator = new Microsoft.UI.Xaml.Input.KeyboardAccelerator { Key = key, Modifiers = Windows.System.VirtualKeyModifiers.Control };
+            accelerator.Invoked += (_, args) =>
+            {
+                args.Handled = true;
+                action();
+            };
+            RootGrid.KeyboardAccelerators.Add(accelerator);
+        }
+    }
+
+    /// <summary>Back to mail (Ctrl+1): the folder that was open last.</summary>
+    private void ShowMail()
+    {
+        if (!ViewModel.HasAccounts) return;
+        NavView.SelectedItem = ViewModel.SelectedFolder;
+        if (ContentFrame.CurrentSourcePageType != typeof(MailPage))
+        {
+            ContentFrame.Navigate(typeof(MailPage), null, new EntranceNavigationTransitionInfo());
+        }
+    }
 
     /// <summary>Remembers whether the person keeps the folder pane open in wide windows.</summary>
     private void NavView_PaneChanged(NavigationView sender, object args)

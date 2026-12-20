@@ -2,6 +2,10 @@ using System.ComponentModel;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Windows.System;
+using WinUIMail.Core.Model;
+using WinUIMail.Models;
 using WinUIMail.Core.Appearance;
 using WinUIMail.Core.Rendering;
 using WinUIMail.Services;
@@ -26,6 +30,8 @@ public sealed partial class MailPage : Page
         PaneDivider.Dragging += Divider_Dragging;
         PaneDivider.DragCompleted += Divider_DragCompleted;
         PaneDivider.ResetRequested += Divider_ResetRequested;
+        AddShortcuts();
+        SyncFilterMenu();
 
         Loaded += (_, _) =>
         {
@@ -52,7 +58,11 @@ public sealed partial class MailPage : Page
 
     private void ViewModel_PropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(MailListViewModel.BodyHtml))
+        if (e.PropertyName == nameof(MailListViewModel.Filter))
+        {
+            SyncFilterMenu();
+        }
+        else if (e.PropertyName == nameof(MailListViewModel.BodyHtml))
         {
             _ = ShowHtmlAsync(ViewModel.BodyHtml);
         }
@@ -215,6 +225,91 @@ public sealed partial class MailPage : Page
             _settings.ListDensity = density;
         }
     }
+
+    // ------------------------------------------------------------ quick actions
+
+    private static MessageItem? RowMessage(object sender) => (sender as FrameworkElement)?.Tag as MessageItem;
+
+    private async void ArchiveRow_Click(object sender, RoutedEventArgs e) => await ViewModel.ArchiveAsync(RowMessage(sender));
+
+    private async void DeleteRow_Click(object sender, RoutedEventArgs e) => await ViewModel.DeleteAsync(RowMessage(sender));
+
+    private async void FlagRow_Click(object sender, RoutedEventArgs e) => await ViewModel.ToggleFlagAsync(RowMessage(sender));
+
+    private async void ReadRow_Click(object sender, RoutedEventArgs e)
+    {
+        if (RowMessage(sender) is { } m) await ViewModel.SetReadAsync(m, !m.IsRead);
+    }
+
+    /// <summary>Mouse over a row: show its archive, delete, flag and read buttons.</summary>
+    private void Row_PointerEntered(object sender, PointerRoutedEventArgs e)
+    {
+        // Mouse only: touch and pen use the right-click (press and hold) menu.
+        if (e.Pointer.PointerDeviceType != Microsoft.UI.Input.PointerDeviceType.Mouse) return;
+        SetHoverActions(sender, Visibility.Visible);
+    }
+
+    private void Row_PointerExited(object sender, PointerRoutedEventArgs e) => SetHoverActions(sender, Visibility.Collapsed);
+
+    private static void SetHoverActions(object row, Visibility visibility)
+    {
+        if (row is FrameworkElement element && element.FindName("HoverActions") is UIElement actions)
+            actions.Visibility = visibility;
+    }
+
+    // ------------------------------------------------------------ filter
+
+    private void FilterItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: string tag } && Enum.TryParse<MessageFilter>(tag, out var filter))
+        {
+            ViewModel.Filter = filter;
+        }
+    }
+
+    private void SyncFilterMenu()
+    {
+        FilterAllItem.IsChecked = ViewModel.Filter == MessageFilter.All;
+        FilterUnreadItem.IsChecked = ViewModel.Filter == MessageFilter.Unread;
+        FilterFlaggedItem.IsChecked = ViewModel.Filter == MessageFilter.Flagged;
+    }
+
+    // ------------------------------------------------------------ keyboard shortcuts
+
+    /// <summary>
+    /// Mail shortcuts (listed in Settings). The single keys (Delete, Backspace, Insert) do nothing
+    /// while typing in a text box, so they never act on a message by accident.
+    /// </summary>
+    private void AddShortcuts()
+    {
+        KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
+        Add(VirtualKey.Delete, VirtualKeyModifiers.None, typing: false, () => ViewModel.DeleteAsync(ViewModel.SelectedMessage));
+        Add(VirtualKey.Back, VirtualKeyModifiers.None, typing: false, () => ViewModel.ArchiveAsync(ViewModel.SelectedMessage));
+        Add(VirtualKey.Insert, VirtualKeyModifiers.None, typing: false, () => ViewModel.ToggleFlagAsync(ViewModel.SelectedMessage));
+        Add(VirtualKey.Q, VirtualKeyModifiers.Control, typing: true, () => ViewModel.SetReadAsync(ViewModel.SelectedMessage, true));
+        Add(VirtualKey.U, VirtualKeyModifiers.Control, typing: true, () => ViewModel.SetReadAsync(ViewModel.SelectedMessage, false));
+        Add(VirtualKey.F5, VirtualKeyModifiers.None, typing: true, () =>
+        {
+            if (Shell.SyncAllCommand.CanExecute(null)) Shell.SyncAllCommand.Execute(null);
+            return Task.CompletedTask;
+        });
+
+        void Add(VirtualKey key, VirtualKeyModifiers modifiers, bool typing, Func<Task> action)
+        {
+            var accelerator = new KeyboardAccelerator { Key = key, Modifiers = modifiers };
+            accelerator.Invoked += async (_, args) =>
+            {
+                if (!typing && IsTyping()) return; // leave the key to the text box
+                args.Handled = true;
+                await action();
+            };
+            KeyboardAccelerators.Add(accelerator);
+        }
+    }
+
+    /// <summary>True while the keyboard is in a text box (search, a dialog), where Delete and Backspace edit text.</summary>
+    private bool IsTyping() =>
+        XamlRoot is not null && FocusManager.GetFocusedElement(XamlRoot) is TextBox or PasswordBox or RichEditBox or AutoSuggestBox;
 
     private static void Place(FrameworkElement element, int row, int column)
     {

@@ -50,6 +50,55 @@
                     Text="Moth remembers its window size and where you drag the line between the message list and the message (double-click the line to reset it). In small windows the folder pane tucks behind the menu button, messages open one at a time, and the calendar switches to a view that fits."
                     TextWrapping="Wrap" />
 
+                <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="Reading" />
+                <ToggleSwitch
+                    x:Name="MarkReadSwitch"
+                    Header="Mark messages as read when I open them"
+                    OffContent="Off: use Mark read (Ctrl+Q) yourself"
+                    OnContent="On"
+                    Toggled="MarkReadSwitch_Toggled" />
+
+                <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="Keyboard shortcuts" />
+                <Grid ColumnSpacing="24" RowSpacing="6">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <TextBlock Grid.Row="0" FontFamily="Consolas" Text="Ctrl+F or Ctrl+E" />
+                    <TextBlock Grid.Row="0" Grid.Column="1" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="Search mail" />
+                    <TextBlock Grid.Row="1" FontFamily="Consolas" Text="Ctrl+1 / Ctrl+2" />
+                    <TextBlock Grid.Row="1" Grid.Column="1" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="Mail / Calendar" />
+                    <TextBlock Grid.Row="2" FontFamily="Consolas" Text="Ctrl+," />
+                    <TextBlock Grid.Row="2" Grid.Column="1" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="Settings" />
+                    <TextBlock Grid.Row="3" FontFamily="Consolas" Text="F5" />
+                    <TextBlock Grid.Row="3" Grid.Column="1" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="Sync mail" />
+                    <TextBlock Grid.Row="4" FontFamily="Consolas" Text="Delete" />
+                    <TextBlock Grid.Row="4" Grid.Column="1" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="Delete the open message" />
+                    <TextBlock Grid.Row="5" FontFamily="Consolas" Text="Backspace" />
+                    <TextBlock Grid.Row="5" Grid.Column="1" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="Archive the open message" />
+                    <TextBlock Grid.Row="6" FontFamily="Consolas" Text="Insert" />
+                    <TextBlock Grid.Row="6" Grid.Column="1" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="Flag or unflag" />
+                    <TextBlock Grid.Row="7" FontFamily="Consolas" Text="Ctrl+Q / Ctrl+U" />
+                    <TextBlock Grid.Row="7" Grid.Column="1" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="Mark read / unread" />
+                    <TextBlock Grid.Row="8" FontFamily="Consolas" Text="Esc" />
+                    <TextBlock Grid.Row="8" Grid.Column="1" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="Back to the list (one pane at a time)" />
+                </Grid>
+                <TextBlock
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Text="Right-click a message, or point at it with the mouse, to archive, delete, flag or mark it without opening it."
+                    TextWrapping="Wrap" />
+
                 <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="Accounts" />
                 <TextBlock
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"

@@ -31,6 +31,7 @@ public sealed partial class SettingsPage : Page
         };
         ReadingPaneRadioButtons.SelectedIndex = (int)_settings.ReadingPane;
         DensityRadioButtons.SelectedIndex = (int)_settings.ListDensity;
+        MarkReadSwitch.IsOn = _settings.MarkReadOnOpen;
 
         var v = Package.Current.Id.Version;
         // Builds made on a PC (not a tagged release) carry version 0.0.0.0.
@@ -103,6 +104,8 @@ public sealed partial class SettingsPage : Page
             _settings.ReadingPane = (ReadingPanePosition)ReadingPaneRadioButtons.SelectedIndex;
         }
     }
+
+    private void MarkReadSwitch_Toggled(object sender, RoutedEventArgs e) => _settings.MarkReadOnOpen = MarkReadSwitch.IsOn;
 
     private void DensityRadioButtons_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {

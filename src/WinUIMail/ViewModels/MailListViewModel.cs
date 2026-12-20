@@ -9,7 +9,7 @@ using WinUIMail.Models;
 namespace WinUIMail.ViewModels;
 
 /// <summary>Drives the message list and reading pane for one folder.</summary>
-public sealed partial class MailListViewModel(MailService mail) : ObservableObject
+public sealed partial class MailListViewModel(MailService mail, Services.AppSettings settings) : ObservableObject
 {
     /// <summary>How many of the newest messages to show. Paging further back comes later.</summary>
     private const int PageSize = 300;
@@ -46,8 +46,22 @@ public sealed partial class MailListViewModel(MailService mail) : ObservableObje
 
     /// <summary>Shown when the list is empty.</summary>
     public string EmptyText => IsSearching
-        ? "No downloaded mail matches. Only mail already on this PC is searched."
-        : "Nothing in this folder";
+        ? Filter == MessageFilter.All
+            ? "No downloaded mail matches. Only mail already on this PC is searched."
+            : $"No {Filter.ToString().ToLowerInvariant()} mail matches."
+        : Filter.EmptyText();
+
+    /// <summary>All, unread only, or flagged only (the filter menu above the list).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(EmptyText), nameof(IsFiltered), nameof(FilterLabel))]
+    public partial MessageFilter Filter { get; set; }
+
+    public bool IsFiltered => Filter != MessageFilter.All;
+
+    /// <summary>"All", "Unread" or "Flagged", next to the filter button.</summary>
+    public string FilterLabel => Filter.ToString();
+
+    partial void OnFilterChanged(MessageFilter value) => _ = RefreshAsync();
 
     /// <summary>The account the open message belongs to, shown above it.</summary>
     public string AccountEmail => SelectedMessage?.AccountEmail ?? Folder?.AccountEmail ?? string.Empty;
@@ -75,7 +89,7 @@ public sealed partial class MailListViewModel(MailService mail) : ObservableObje
     [NotifyPropertyChangedFor(nameof(AccountEmail))]
     [NotifyPropertyChangedFor(nameof(AccountBrush))]
     [NotifyCanExecuteChangedFor(nameof(ToggleFlagCommand))]
-    [NotifyCanExecuteChangedFor(nameof(MarkUnreadCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ToggleReadCommand))]
     [NotifyCanExecuteChangedFor(nameof(DeleteCommand))]
     [NotifyCanExecuteChangedFor(nameof(ArchiveCommand))]
     public partial MessageItem? SelectedMessage { get; set; }
@@ -183,6 +197,7 @@ public sealed partial class MailListViewModel(MailService mail) : ObservableObje
             {
                 // Hidden folders (not in the pane) are left out.
                 if (!folders.TryGetValue(summary.FolderId, out var folder)) continue;
+                if (!Filter.Matches(summary)) continue;
                 if (summary.MessageId is { Length: > 0 } id)
                 {
                     var key = (folder.AccountId, id);
@@ -205,7 +220,10 @@ public sealed partial class MailListViewModel(MailService mail) : ObservableObje
 
         if (Folder is { } open)
         {
-            return (await mail.GetMessagesAsync(open.Id, 0, PageSize)).Select(s => (s, open)).ToList();
+            return (await mail.GetMessagesAsync(open.Id, 0, PageSize))
+                .Where(s => Filter.Matches(s))
+                .Select(s => (s, open))
+                .ToList();
         }
 
         return [];
@@ -285,7 +303,8 @@ public sealed partial class MailListViewModel(MailService mail) : ObservableObje
                 message.Preview = Core.Sync.Previews.Clean(preview);
             }
 
-            if (!message.IsRead)
+            // Marked read on opening, unless the person turned that off (Settings).
+            if (!message.IsRead && settings.MarkReadOnOpen)
             {
                 await mail.SetReadAsync(message.Id, true);
                 message.IsRead = true;
@@ -309,32 +328,45 @@ public sealed partial class MailListViewModel(MailService mail) : ObservableObje
         }
     }
 
+    // ------------------------------------------------------------ message actions
+    // The commands act on the open message; the list's right-click menu, hover buttons and
+    // keyboard shortcuts call the methods below with any message, without opening it.
+
     [RelayCommand(CanExecute = nameof(HasSelection))]
-    private Task ToggleFlagAsync() => RunAsync(async m =>
+    private Task ToggleFlagAsync() => ToggleFlagAsync(SelectedMessage);
+
+    [RelayCommand(CanExecute = nameof(HasSelection))]
+    private Task ToggleReadAsync() => SelectedMessage is { } m ? SetReadAsync(m, !m.IsRead) : Task.CompletedTask;
+
+    /// <summary>Moves the message to Trash (or deletes it for good when it is already in Trash).</summary>
+    [RelayCommand(CanExecute = nameof(HasSelection))]
+    private Task DeleteAsync() => DeleteAsync(SelectedMessage);
+
+    /// <summary>Moves the message to the account's Archive folder, if the server has one.</summary>
+    [RelayCommand(CanExecute = nameof(HasSelection))]
+    private Task ArchiveAsync() => ArchiveAsync(SelectedMessage);
+
+    public Task ToggleFlagAsync(MessageItem? message) => RunAsync(message, async m =>
     {
         await mail.SetFlaggedAsync(m.Id, !m.IsFlagged);
         m.IsFlagged = !m.IsFlagged;
     });
 
-    [RelayCommand(CanExecute = nameof(HasSelection))]
-    private Task MarkUnreadAsync() => RunAsync(async m =>
+    public Task SetReadAsync(MessageItem? message, bool read) => RunAsync(message, async m =>
     {
-        await mail.SetReadAsync(m.Id, false);
-        m.IsRead = false;
+        if (m.IsRead == read) return;
+        await mail.SetReadAsync(m.Id, read);
+        m.IsRead = read;
         FolderChanged?.Invoke(this, m.FolderId);
     });
 
-    /// <summary>Moves the message to Trash (or deletes it for good when it is already in Trash).</summary>
-    [RelayCommand(CanExecute = nameof(HasSelection))]
-    private Task DeleteAsync() => RunAsync(async m =>
+    public Task DeleteAsync(MessageItem? message) => RunAsync(message, async m =>
     {
         await mail.DeleteAsync(m.Id);
-        RemoveAndSelectNext(m);
+        Remove(m);
     });
 
-    /// <summary>Moves the message to the account's Archive folder, if the server has one.</summary>
-    [RelayCommand(CanExecute = nameof(HasSelection))]
-    private Task ArchiveAsync() => RunAsync(async m =>
+    public Task ArchiveAsync(MessageItem? message) => RunAsync(message, async m =>
     {
         // The message's own folder: in search results that need not be the folder open in the pane.
         if (await mail.Store.GetFolderAsync(m.FolderId) is not { } folder) return;
@@ -348,22 +380,24 @@ public sealed partial class MailListViewModel(MailService mail) : ObservableObje
 
         if (archive.Id == folder.Id) return;
         await mail.MoveAsync(m.Id, archive.Id);
-        RemoveAndSelectNext(m);
+        Remove(m);
     });
 
-    private void RemoveAndSelectNext(MessageItem message)
+    /// <summary>Takes a message out of the list; if it was open, the next one opens.</summary>
+    private void Remove(MessageItem message)
     {
         var index = Messages.IndexOf(message);
         if (index < 0) return;
+        var wasOpen = ReferenceEquals(message, SelectedMessage);
         Messages.RemoveAt(index);
-        SelectedMessage = Messages.Count == 0 ? null : Messages[Math.Min(index, Messages.Count - 1)];
+        if (wasOpen) SelectedMessage = Messages.Count == 0 ? null : Messages[Math.Min(index, Messages.Count - 1)];
         IsEmpty = Messages.Count == 0;
         FolderChanged?.Invoke(this, message.FolderId);
     }
 
-    private async Task RunAsync(Func<MessageItem, Task> action)
+    private async Task RunAsync(MessageItem? message, Func<MessageItem, Task> action)
     {
-        if (SelectedMessage is not { } message) return;
+        if (message is null) return;
         ErrorMessage = null;
         try
         {
