@@ -58,6 +58,13 @@ public interface IImapSession : IAsyncDisposable
     /// </summary>
     Task<string> RenameFolderAsync(string fullName, string? newParentFullName, CancellationToken ct = default);
 
+    /// <summary>
+    /// Waits until the open folder changes on the server (mail arrives, is removed, or its flags change), or until
+    /// <paramref name="maxWait"/> passes. Uses IMAP IDLE (instant) when the server has it, otherwise asks again
+    /// after a short pause. True when something changed.
+    /// </summary>
+    Task<bool> WaitForChangeAsync(TimeSpan maxWait, CancellationToken ct = default);
+
     /// <summary>Copies messages from the open folder to <paramref name="destinationFullName"/>.</summary>
     Task CopyAsync(IReadOnlyList<uint> uids, string destinationFullName, CancellationToken ct = default);
 

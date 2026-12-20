@@ -249,6 +249,28 @@
                     </toolkit:SettingsCard.HeaderIcon>
                     <ToggleSwitch x:Name="NewMailAlertsSwitch" Toggled="NewMailAlertsSwitch_Toggled" />
                 </toolkit:SettingsCard>
+                <toolkit:SettingsCard Description="Keeps a connection open to each Inbox, so new mail shows up and notifies within seconds (on servers that support it; others are asked every minute)" Header="Get new Inbox mail right away">
+                    <toolkit:SettingsCard.HeaderIcon>
+                        <FontIcon Glyph="&#xE895;" />
+                    </toolkit:SettingsCard.HeaderIcon>
+                    <ToggleSwitch x:Name="LiveInboxSwitch" Toggled="LiveInboxSwitch_Toggled" />
+                </toolkit:SettingsCard>
+                <toolkit:SettingsCard Description="Every folder of every account, including anything the live connection missed" Header="Check all folders">
+                    <toolkit:SettingsCard.HeaderIcon>
+                        <FontIcon Glyph="&#xE72C;" />
+                    </toolkit:SettingsCard.HeaderIcon>
+                    <!-- Same order as AppSettings.SyncIntervalChoices. -->
+                    <ComboBox x:Name="SyncIntervalCombo" SelectionChanged="SyncIntervalCombo_SelectionChanged">
+                        <x:String>Only when I press Sync</x:String>
+                        <x:String>Every minute</x:String>
+                        <x:String>Every 2 minutes</x:String>
+                        <x:String>Every 5 minutes</x:String>
+                        <x:String>Every 10 minutes</x:String>
+                        <x:String>Every 15 minutes</x:String>
+                        <x:String>Every 30 minutes</x:String>
+                        <x:String>Every hour</x:String>
+                    </ComboBox>
+                </toolkit:SettingsCard>
                 <toolkit:SettingsCard Description="Closing the window leaves Moth by the clock, still checking mail and sending reminders. Right-click its icon there to quit." Header="Keep Moth running when I close the window">
                     <toolkit:SettingsCard.HeaderIcon>
                         <FontIcon Glyph="&#xE9F5;" />

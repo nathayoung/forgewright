@@ -25,6 +25,14 @@ public sealed partial class SettingsPage
         App.RunInBackgroundChanged(RunInBackgroundSwitch.IsOn);
     }
 
+    private void LiveInboxSwitch_Toggled(object sender, RoutedEventArgs e) => _settings.LiveInbox = LiveInboxSwitch.IsOn;
+
+    private void SyncIntervalCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (SyncIntervalCombo.SelectedIndex >= 0)
+            _settings.SyncIntervalMinutes = AppSettings.SyncIntervalChoices[SyncIntervalCombo.SelectedIndex];
+    }
+
     private void SwipeSwitch_Toggled(object sender, RoutedEventArgs e)
     {
         _settings.SwipeEnabled = SwipeSwitch.IsOn;

@@ -98,6 +98,21 @@ public sealed class FakeImapSession(FakeMailServer server) : IImapSession
         return Task.FromResult(to);
     }
 
+    /// <summary>Notices new or removed messages in the open folder by checking every few milliseconds.</summary>
+    public async Task<bool> WaitForChangeAsync(TimeSpan maxWait, CancellationToken ct = default)
+    {
+        var folder = Open;
+        var count = folder.Messages.Count;
+        var until = DateTime.UtcNow + maxWait;
+        while (DateTime.UtcNow < until)
+        {
+            if (server.Failing) throw new IOException("Connection lost");
+            if (folder.Messages.Count != count) return true;
+            await Task.Delay(5, ct);
+        }
+        return false;
+    }
+
     public Task CopyAsync(IReadOnlyList<uint> uids, string destinationFullName, CancellationToken ct = default)
     {
         foreach (var m in Open.Messages.Where(m => uids.Contains(m.Uid)).ToList())

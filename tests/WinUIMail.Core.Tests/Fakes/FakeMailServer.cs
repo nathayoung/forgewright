@@ -13,6 +13,9 @@ public sealed class FakeMailServer
     public string Password { get; set; } = "secret";
     public Dictionary<string, FakeFolder> Folders { get; } = new(StringComparer.Ordinal);
 
+    /// <summary>When true, waiting sessions lose their connection (for reconnect tests).</summary>
+    public volatile bool Failing;
+
     public FakeMailServer()
     {
         AddFolder("INBOX");

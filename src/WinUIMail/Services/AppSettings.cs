@@ -41,6 +41,8 @@ public sealed class AppSettings
     private const string BackgroundNoticeShownKey = "BackgroundNoticeShown";
     private const string TaskbarBadgeKey = "TaskbarBadge";
     private const string SwipeEnabledKey = "SwipeEnabled";
+    private const string LiveInboxKey = "LiveInbox";
+    private const string SyncIntervalKey = "SyncIntervalMinutes";
     private const string SwipeRightKey = "SwipeRight";
     private const string SwipeLeftKey = "SwipeLeft";
 
@@ -63,6 +65,39 @@ public sealed class AppSettings
 
     /// <summary>Raised after <see cref="TaskbarBadge"/> changes.</summary>
     public event EventHandler? TaskbarBadgeChanged;
+
+    /// <summary>Raised after <see cref="LiveInbox"/> or <see cref="SyncIntervalMinutes"/> changes.</summary>
+    public event EventHandler? MailCheckingChanged;
+
+    /// <summary>The choices for <see cref="SyncIntervalMinutes"/>, in Settings order; 0 = only when Sync is pressed.</summary>
+    public static IReadOnlyList<int> SyncIntervalChoices { get; } = [0, 1, 2, 5, 10, 15, 30, 60];
+
+    /// <summary>
+    /// Whether Moth keeps a live connection to each Inbox (IMAP IDLE) so new mail arrives and notifies within
+    /// seconds. On unless turned off.
+    /// </summary>
+    public bool LiveInbox
+    {
+        get => _values[LiveInboxKey] is not bool b || b;
+        set
+        {
+            if (value == LiveInbox) return;
+            _values[LiveInboxKey] = value;
+            MailCheckingChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    /// <summary>Minutes between checks of every folder of every account; 0 = only when Sync is pressed. 5 unless changed.</summary>
+    public int SyncIntervalMinutes
+    {
+        get => _values[SyncIntervalKey] is int i && SyncIntervalChoices.Contains(i) ? i : 5;
+        set
+        {
+            if (value == SyncIntervalMinutes || !SyncIntervalChoices.Contains(value)) return;
+            _values[SyncIntervalKey] = value;
+            MailCheckingChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
 
     /// <summary>Raised after <see cref="SwipeEnabled"/>, <see cref="SwipeRight"/> or <see cref="SwipeLeft"/> changes.</summary>
     public event EventHandler? SwipeChanged;

@@ -44,6 +44,8 @@ public sealed partial class SettingsPage : Page
         RunInBackgroundSwitch.IsOn = _settings.RunInBackground;
         TaskbarBadgeSwitch.IsOn = _settings.TaskbarBadge;
         SwipeSwitch.IsOn = _settings.SwipeEnabled;
+        LiveInboxSwitch.IsOn = _settings.LiveInbox;
+        SyncIntervalCombo.SelectedIndex = AppSettings.SyncIntervalChoices.ToList().IndexOf(_settings.SyncIntervalMinutes);
         SwipeRightCombo.SelectedIndex = (int)_settings.SwipeRight;
         SwipeLeftCombo.SelectedIndex = (int)_settings.SwipeLeft;
         SwipeRightCard.IsEnabled = SwipeLeftCard.IsEnabled = _settings.SwipeEnabled;

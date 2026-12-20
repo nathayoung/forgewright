@@ -172,6 +172,51 @@ public sealed class MailKitImapSession : IImapSession
         await Open.MoveToAsync(ToUids(uids), dest, ct).ConfigureAwait(false);
     }
 
+    /// <summary>How long to wait between checks on servers without IDLE.</summary>
+    public static TimeSpan PollInterval { get; set; } = TimeSpan.FromMinutes(1);
+
+    public async Task<bool> WaitForChangeAsync(TimeSpan maxWait, CancellationToken ct = default)
+    {
+        var folder = Open;
+        var changed = false;
+        using var done = new CancellationTokenSource(maxWait);
+        void OnChange(object? sender, EventArgs e)
+        {
+            changed = true;
+            try
+            {
+                done.Cancel(); // ends IDLE so the change can be fetched
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+        }
+
+        folder.CountChanged += OnChange;
+        folder.MessageFlagsChanged += OnChange;
+        folder.MessageExpunged += OnChange;
+        try
+        {
+            if (_client.Capabilities.Contains(ImapCapability.Idle))
+            {
+                await _client.IdleAsync(done.Token, ct).ConfigureAwait(false);
+            }
+            else
+            {
+                var pause = maxWait < PollInterval ? maxWait : PollInterval;
+                await Task.Delay(pause, ct).ConfigureAwait(false);
+                await _client.NoOpAsync(ct).ConfigureAwait(false); // the server reports changes in its reply
+            }
+        }
+        finally
+        {
+            folder.CountChanged -= OnChange;
+            folder.MessageFlagsChanged -= OnChange;
+            folder.MessageExpunged -= OnChange;
+        }
+        return changed;
+    }
+
     public async Task CopyAsync(IReadOnlyList<uint> uids, string destinationFullName, CancellationToken ct = default)
     {
         if (uids.Count == 0) return;
