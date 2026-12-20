@@ -15,7 +15,7 @@ namespace WinUIMail.Views;
 /// plain WinUI controls: RichTextBlock for text, links and pictures, Grid for tables. Text uses
 /// the app's theme colors, so mail follows light and dark mode.
 /// </summary>
-internal sealed class MailBodyRenderer(Func<string, Task> openLink)
+internal sealed class MailBodyRenderer(Func<string, Task> openLink, double textScale = 1.0)
 {
     private const double IndentStep = 24;
     private const double QuoteStep = 14;
@@ -131,7 +131,8 @@ internal sealed class MailBodyRenderer(Func<string, Task> openLink)
 
         if (p.Heading > 0)
         {
-            paragraph.FontSize = p.Heading switch { 1 => 26, 2 => 21, 3 => 18, _ => 15 };
+            // Headings keep their size relative to the body text (Settings > Reading text size).
+            paragraph.FontSize = Math.Round(textScale * (p.Heading switch { 1 => 26, 2 => 21, 3 => 18, _ => 15 }));
             paragraph.FontWeight = FontWeights.SemiBold;
             paragraph.Margin = new Thickness(paragraph.Margin.Left, 4, 0, paragraph.Margin.Bottom);
         }

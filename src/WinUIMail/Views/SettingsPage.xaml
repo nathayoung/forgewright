@@ -51,6 +51,16 @@
                     TextWrapping="Wrap" />
 
                 <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="Reading" />
+                <RadioButtons
+                    x:Name="TextSizeRadioButtons"
+                    Header="Text size of messages (Ctrl+Plus and Ctrl+Minus while reading)"
+                    MaxColumns="4"
+                    SelectionChanged="TextSizeRadioButtons_SelectionChanged">
+                    <x:String>Small</x:String>
+                    <x:String>Normal</x:String>
+                    <x:String>Large</x:String>
+                    <x:String>Larger</x:String>
+                </RadioButtons>
                 <ToggleSwitch
                     x:Name="MarkReadSwitch"
                     Header="Mark messages as read when I open them"
@@ -65,6 +75,7 @@
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
                     <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
@@ -93,6 +104,8 @@
                     <TextBlock Grid.Row="7" Grid.Column="1" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="Mark read / unread" />
                     <TextBlock Grid.Row="8" FontFamily="Consolas" Text="Esc" />
                     <TextBlock Grid.Row="8" Grid.Column="1" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="Back to the list (one pane at a time)" />
+                    <TextBlock Grid.Row="9" FontFamily="Consolas" Text="Ctrl+Plus / Ctrl+Minus / Ctrl+0" />
+                    <TextBlock Grid.Row="9" Grid.Column="1" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="Bigger / smaller / normal message text" />
                 </Grid>
                 <TextBlock
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"

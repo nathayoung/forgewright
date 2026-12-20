@@ -18,6 +18,7 @@ public sealed class AppSettings
     private const string AccountColorPrefix = "AccountColor.";
     private const string CalendarRemindersKey = "CalendarReminders";
     private const string MarkReadKey = "MarkReadOnOpen";
+    private const string ReadingTextSizeKey = "ReadingTextSize";
     private const string ListDensityKey = "MessageListDensity";
     private const string ListWidthKey = "MessageListWidth";
     private const string ListFractionKey = "MessageListFraction";
@@ -31,6 +32,9 @@ public sealed class AppSettings
 
     /// <summary>Raised after <see cref="ReadingPane"/> changes.</summary>
     public event EventHandler? ReadingPaneChanged;
+
+    /// <summary>Raised after <see cref="ReadingTextSize"/> changes.</summary>
+    public event EventHandler? ReadingTextSizeChanged;
 
     /// <summary>Raised after <see cref="ListDensity"/> changes.</summary>
     public event EventHandler? ListDensityChanged;
@@ -71,6 +75,18 @@ public sealed class AppSettings
             if (value == ReadingPane) return;
             _values[ReadingPaneKey] = (int)value;
             ReadingPaneChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    /// <summary>Text size of the open message.</summary>
+    public ReadingTextSize ReadingTextSize
+    {
+        get => _values[ReadingTextSizeKey] is int i && Enum.IsDefined((ReadingTextSize)i) ? (ReadingTextSize)i : ReadingTextSize.Normal;
+        set
+        {
+            if (value == ReadingTextSize) return;
+            _values[ReadingTextSizeKey] = (int)value;
+            ReadingTextSizeChanged?.Invoke(this, EventArgs.Empty);
         }
     }
 
