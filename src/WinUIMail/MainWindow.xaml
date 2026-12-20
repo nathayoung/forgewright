@@ -71,7 +71,7 @@
                             Tag="{x:Bind}"
                             ToolTipService.ToolTip="{x:Bind AccountEmail}">
                             <NavigationViewItem.ContextFlyout>
-                                <MenuFlyout>
+                                <MenuFlyout Opening="FolderMenu_Opening">
                                     <MenuFlyoutItem
                                         Click="MarkFolderRead_Click"
                                         IsEnabled="{x:Bind IsReal}"
@@ -134,6 +134,28 @@
                                         Text="Delete folder">
                                         <MenuFlyoutItem.Icon>
                                             <FontIcon Glyph="&#xE74D;" />
+                                        </MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                    <!-- Hidden when Settings > Import and export is off (FolderMenu_Opening). -->
+                                    <MenuFlyoutSeparator AutomationProperties.AutomationId="TransferSeparator" />
+                                    <MenuFlyoutItem
+                                        AutomationProperties.AutomationId="ImportMail"
+                                        Click="ImportMail_Click"
+                                        IsEnabled="{x:Bind IsReal}"
+                                        Tag="{x:Bind}"
+                                        Text="Import mail...">
+                                        <MenuFlyoutItem.Icon>
+                                            <FontIcon Glyph="&#xE8B5;" />
+                                        </MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                    <MenuFlyoutItem
+                                        AutomationProperties.AutomationId="ExportFolder"
+                                        Click="ExportFolder_Click"
+                                        IsEnabled="{x:Bind IsReal}"
+                                        Tag="{x:Bind}"
+                                        Text="Export folder...">
+                                        <MenuFlyoutItem.Icon>
+                                            <FontIcon Glyph="&#xEDE1;" />
                                         </MenuFlyoutItem.Icon>
                                     </MenuFlyoutItem>
                                 </MenuFlyout>

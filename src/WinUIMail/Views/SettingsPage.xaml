@@ -529,6 +529,35 @@
                     </toolkit:SettingsExpander.Items>
                 </toolkit:SettingsExpander>
 
+                <!-- ===== Import and export ===== -->
+                <TextBlock Style="{StaticResource SectionHeaderStyle}" Text="Import and export" />
+                <toolkit:SettingsExpander
+                    Description="Right-click a folder to import .eml or .mbox files into it, or to export all its mail to files on this PC"
+                    Header="Import and export mail">
+                    <toolkit:SettingsExpander.HeaderIcon>
+                        <FontIcon Glyph="&#xE8B5;" />
+                    </toolkit:SettingsExpander.HeaderIcon>
+                    <ToggleSwitch x:Name="ImportExportSwitch" Toggled="ImportExportSwitch_Toggled" />
+                    <toolkit:SettingsExpander.Items>
+                        <!-- Same order as Core ExportFormat; the index is the value. -->
+                        <toolkit:SettingsCard
+                            x:Name="ExportFormatCard"
+                            Description="What Export folder picks first. You can still choose the other each time."
+                            Header="Export as">
+                            <ComboBox x:Name="ExportFormatCombo" SelectionChanged="ExportFormatCombo_SelectionChanged">
+                                <ComboBoxItem Content="One .mbox file (Thunderbird, Apple Mail)" />
+                                <ComboBoxItem Content="A folder of .eml files (Outlook, Windows)" />
+                            </ComboBox>
+                        </toolkit:SettingsCard>
+                        <toolkit:SettingsCard
+                            x:Name="ImportMarkReadCard"
+                            Description="When off, imported mail keeps the read state saved in its file, else comes in unread"
+                            Header="Mark imported mail as read">
+                            <ToggleSwitch x:Name="ImportMarkReadSwitch" Toggled="ImportMarkReadSwitch_Toggled" />
+                        </toolkit:SettingsCard>
+                    </toolkit:SettingsExpander.Items>
+                </toolkit:SettingsExpander>
+
                 <!-- ===== Keyboard ===== -->
                 <TextBlock Style="{StaticResource SectionHeaderStyle}" Text="Keyboard" />
                 <toolkit:SettingsExpander
