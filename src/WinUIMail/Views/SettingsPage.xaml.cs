@@ -52,6 +52,17 @@ public sealed partial class SettingsPage : Page
 
     public ShellViewModel Shell { get; }
 
+    /// <summary>Widest the settings column gets; it stays centered in wider windows.</summary>
+    private const double MaxContentWidth = 1000;
+
+    /// <summary>Space kept on each side of the column.</summary>
+    private const double SideMargin = 36;
+
+    private void PageScroller_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        ContentColumn.Width = Math.Max(0, Math.Min(MaxContentWidth, e.NewSize.Width - 2 * SideMargin));
+    }
+
     /// <summary>The accounts, each with its color.</summary>
     public ObservableCollection<AccountSettingsItem> AccountRows { get; } = [];
 

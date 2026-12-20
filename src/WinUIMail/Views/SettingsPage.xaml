@@ -11,8 +11,14 @@
         BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
         BorderThickness="1,1,0,0"
         CornerRadius="8,0,0,0">
-        <ScrollViewer Padding="36,24">
-            <StackPanel MaxWidth="1000" Spacing="16">
+        <!-- The column is at most 1000 px wide and centered; its width follows the window
+             (set in SizeChanged in the code-behind, so it is centered at every size). -->
+        <ScrollViewer x:Name="PageScroller" SizeChanged="PageScroller_SizeChanged">
+            <StackPanel
+                x:Name="ContentColumn"
+                Margin="0,24"
+                HorizontalAlignment="Center"
+                Spacing="16">
                 <TextBlock Style="{StaticResource TitleTextBlockStyle}" Text="Settings" />
 
                 <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="Appearance" />

@@ -89,8 +89,17 @@
                     </StackPanel>
                     <DropDownButton.Flyout>
                         <Flyout Placement="BottomEdgeAlignedRight">
-                            <ScrollViewer MaxHeight="480">
-                                <StackPanel MinWidth="260" Spacing="4">
+                            <!-- Fixed width: otherwise long calendar names widen the content past the
+                                 flyout's edge and the color dots on the right get cut off. The right
+                                 padding keeps the dots clear of the scroll bar. -->
+                            <ScrollViewer
+                                MaxHeight="480"
+                                HorizontalScrollBarVisibility="Disabled"
+                                HorizontalScrollMode="Disabled">
+                                <StackPanel
+                                    Width="300"
+                                    Padding="0,0,12,0"
+                                    Spacing="4">
                                     <ToggleSwitch
                                         Header="Event reminders"
                                         IsOn="{x:Bind ViewModel.RemindersOn, Mode=TwoWay}"
@@ -116,14 +125,24 @@
                                                                 <Grid ColumnSpacing="4">
                                                                     <Grid.ColumnDefinitions>
                                                                         <ColumnDefinition Width="*" />
-                                                                        <ColumnDefinition Width="Auto" />
+                                                                        <ColumnDefinition Width="32" />
                                                                     </Grid.ColumnDefinitions>
-                                                                    <CheckBox Content="{x:Bind Name}" IsChecked="{x:Bind IsShown, Mode=TwoWay}" />
+                                                                    <CheckBox
+                                                                        MinWidth="0"
+                                                                        HorizontalAlignment="Stretch"
+                                                                        IsChecked="{x:Bind IsShown, Mode=TwoWay}"
+                                                                        ToolTipService.ToolTip="{x:Bind Name}">
+                                                                        <TextBlock Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" />
+                                                                    </CheckBox>
                                                                     <!-- The calendar's color; click to pick another. -->
                                                                     <Button
                                                                         Grid.Column="1"
-                                                                        Padding="6"
+                                                                        Width="32"
+                                                                        Height="32"
+                                                                        Padding="0"
+                                                                        HorizontalContentAlignment="Center"
                                                                         VerticalAlignment="Center"
+                                                                        VerticalContentAlignment="Center"
                                                                         AutomationProperties.Name="Change color"
                                                                         Click="CalendarColor_Click"
                                                                         Style="{StaticResource SubtleButtonStyle}"
