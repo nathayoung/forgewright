@@ -3,18 +3,18 @@
   "version": "0.2.0",
   "configurations": [
     {
-      // Builds, installs and starts the app (task "Run WinUI Mail"), then attaches the debugger.
+      // Builds, installs and starts the app (task "Run Moth"), then attaches the debugger.
       // The debugger joins a moment after the app opens, so breakpoints in very early
       // startup code (App's constructor) can be missed. Everything after that works.
-      "name": "WinUI Mail",
+      "name": "Moth",
       "type": "coreclr",
       "request": "attach",
       "processName": "WinUIMail.exe",
-      "preLaunchTask": "Run WinUI Mail"
+      "preLaunchTask": "Run Moth"
     },
     {
       // Attach to a copy that's already running, chosen from a list.
-      "name": "Attach to running WinUI Mail",
+      "name": "Attach to running Moth",
       "type": "coreclr",
       "request": "attach",
       "processId": "${command:pickProcess}"

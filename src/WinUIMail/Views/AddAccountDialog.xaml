@@ -9,14 +9,52 @@
     DefaultButton="Primary"
     IsPrimaryButtonEnabled="{x:Bind ViewModel.IsNotBusy, Mode=OneWay}"
     PrimaryButtonClick="OnSignInClick"
-    PrimaryButtonText="Sign in"
+    PrimaryButtonText="Add with password"
     Style="{StaticResource DefaultContentDialogStyle}">
 
     <ScrollViewer MaxHeight="560" VerticalScrollBarVisibility="Auto">
         <StackPanel Width="420" Spacing="12">
+            <!--  The quick way: sign in with the provider. Nothing to type here.  -->
+            <Button
+                HorizontalAlignment="Stretch"
+                HorizontalContentAlignment="Left"
+                Click="OnMicrosoftClick"
+                IsEnabled="{x:Bind ViewModel.MicrosoftButtonEnabled, Mode=OneWay}">
+                <StackPanel Padding="4,6" Spacing="2">
+                    <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="Sign in with Microsoft" />
+                    <TextBlock
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Style="{StaticResource CaptionTextBlockStyle}"
+                        Text="Outlook.com, Hotmail, MSN, Live and Microsoft 365" />
+                </StackPanel>
+            </Button>
+            <Button
+                HorizontalAlignment="Stretch"
+                HorizontalContentAlignment="Left"
+                Click="OnGoogleClick"
+                IsEnabled="{x:Bind ViewModel.GoogleButtonEnabled, Mode=OneWay}">
+                <StackPanel Padding="4,6" Spacing="2">
+                    <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="Sign in with Google" />
+                    <TextBlock
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Style="{StaticResource CaptionTextBlockStyle}"
+                        Text="Gmail and Google Workspace. Opens your browser." />
+                </StackPanel>
+            </Button>
+            <InfoBar
+                IsClosable="False"
+                IsOpen="{x:Bind ViewModel.SignInNeedsSetup}"
+                Message="A sign-in button is off because this copy of Moth doesn't have its Microsoft or Google app ID yet. See docs/sign-in-setup.md."
+                Severity="Informational" />
+
+            <!--  The password way, for any other IMAP provider.  -->
+            <TextBlock
+                Margin="0,12,0,0"
+                Style="{StaticResource BodyStrongTextBlockStyle}"
+                Text="Or add with a password" />
             <TextBlock
                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                Text="Works with any provider that offers IMAP, such as Gmail, iCloud, Yahoo and Fastmail. Your password is kept in Windows Credential Manager."
+                Text="Works with any provider that offers IMAP, such as iCloud, Yahoo and Fastmail. Your password is kept in Windows Credential Manager."
                 TextWrapping="Wrap" />
 
             <TextBox
@@ -100,7 +138,7 @@
                 Spacing="8"
                 Visibility="{x:Bind ViewModel.IsBusy, Mode=OneWay}">
                 <ProgressRing Width="16" Height="16" IsActive="{x:Bind ViewModel.IsBusy, Mode=OneWay}" />
-                <TextBlock Text="Checking your sign-in with the server..." />
+                <TextBlock Text="{x:Bind ViewModel.BusyText, Mode=OneWay}" TextWrapping="Wrap" />
             </StackPanel>
         </StackPanel>
     </ScrollViewer>

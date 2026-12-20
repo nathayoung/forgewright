@@ -23,7 +23,7 @@
             <TextBlock
                 HorizontalAlignment="Center"
                 Style="{StaticResource TitleTextBlockStyle}"
-                Text="Welcome to WinUI Mail" />
+                Text="Welcome to Moth" />
             <TextBlock
                 HorizontalAlignment="Center"
                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"

@@ -1,8 +1,8 @@
-# WinUI Mail
+# Moth
 
-A native Windows 11 mail app built with **WinUI 3** on the **Windows App SDK**, written in C# with MVVM.
+Named after the moth Gandalf sends as his messenger. A native Windows 11 mail app built with **WinUI 3** on the **Windows App SDK**, written in C# with MVVM.
 
-> Status: reads real mail. Add an IMAP account (Gmail, iCloud, Yahoo, Fastmail or any IMAP host) and the app shows its folders and messages. Writing and sending mail comes next.
+> Status: reads real mail. Sign in with Microsoft or Google, or add any IMAP account with a password, and the app shows its folders and messages. Writing and sending mail comes next.
 
 ## What's here
 
@@ -14,13 +14,22 @@ A native Windows 11 mail app built with **WinUI 3** on the **Windows App SDK**, 
 
 ## Adding an account
 
-Open the app and choose **Add account** (on the welcome screen, at the bottom of the folder pane, or in Settings). Enter your email address and password; server settings fill in by themselves for known providers and are guessed for others (open **Server settings** to change them).
+Open the app and choose **Add account** (on the welcome screen, at the bottom of the folder pane, or in Settings).
 
-Gmail, iCloud, Yahoo and Fastmail don't accept your normal password over IMAP. Create an **app password** in the provider's security settings and use that. Outlook.com / Hotmail need Microsoft sign-in, which isn't supported yet.
+- **Sign in with Microsoft**: Outlook.com, Hotmail, MSN, Live and Microsoft 365. Uses the Windows account picker.
+- **Sign in with Google**: Gmail and Google Workspace. Opens Google's sign-in page in your browser; works with your passkey.
+- **Add with a password**: any other IMAP provider. Server settings fill in by themselves for known providers and are guessed for others (open **Server settings** to change them). iCloud, Yahoo and Fastmail need an **app password** from the provider's security settings, not your normal password.
+
+The two sign-in buttons need a one-time setup: registering Moth with Microsoft and Google and putting the IDs in `src/WinUIMail/oauth-clients.json`. Steps: [docs/sign-in-setup.md](docs/sign-in-setup.md). Until then the buttons are greyed out.
+
+If an account's access runs out (for example, Google asks again every 7 days while the Google app is in Testing mode), sync shows a message; choose **Add account** and sign in with the same account again to renew it.
+
+The code, the Windows package and the saved-password entry keep the internal name `WinUIMail`; renaming those would make Windows treat Moth as a different app and forget saved accounts.
 
 Where things are kept:
 
-- **Password**: Windows Credential Manager (Control Panel > Credential Manager > Web Credentials, listed as `WinUIMail`). Never in the database.
+- **Password** (password accounts) and **Google sign-in token**: Windows Credential Manager (Control Panel > Credential Manager > Web Credentials, listed as `WinUIMail`). Never in the database.
+- **Microsoft sign-in tokens**: Windows' own account broker, plus an encrypted cache file (`msal-cache.bin`) in the app's data folder.
 - **Mail cache**: a SQLite file, `mail.db`, in the app's private data folder (`%LOCALAPPDATA%\Packages\WinUIMail_...\LocalState`). Removing an account deletes its cached mail; nothing changes on the server.
 
 The app shows the cache straight away, then checks the servers at startup, every 5 minutes, and when you press **Sync**. Message bodies download the first time you open them. HTML mail is shown with scripts and remote images blocked, and links open in your browser.
@@ -54,10 +63,10 @@ Then:
 
 | To | Do this |
 | --- | --- |
-| Run the app with the debugger | Press **F5** (configuration **WinUI Mail**). |
+| Run the app with the debugger | Press **F5** (configuration **Moth**). |
 | Run the tests | **Terminal > Run Task > Run tests**, or the Testing panel (flask icon). |
 | Build everything | **Ctrl+Shift+B**. |
-| Attach to a copy that's already running | Run and Debug > **Attach to running WinUI Mail**. |
+| Attach to a copy that's already running | Run and Debug > **Attach to running Moth**. |
 
 F5 runs [`scripts/run-app.ps1`](scripts/run-app.ps1), which builds the app for your PC's processor, installs that build for development, starts it, and then VS Code attaches the debugger. The app is a packaged Windows app, so Windows has to install it before it can start; running the `.exe` directly doesn't work. Your accounts and cached mail are kept between runs.
 

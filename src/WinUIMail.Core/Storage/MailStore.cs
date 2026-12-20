@@ -55,12 +55,13 @@ public sealed class MailStore
         await using var cmd = db.CreateCommand();
         cmd.CommandText = """
             INSERT INTO accounts (id, display_name, email, user_name,
-                imap_host, imap_port, imap_security, smtp_host, smtp_port, smtp_security, created_utc)
-            VALUES ($id, $name, $email, $user, $ih, $ip, $is, $sh, $sp, $ss, $created)
+                imap_host, imap_port, imap_security, smtp_host, smtp_port, smtp_security, created_utc, auth_method)
+            VALUES ($id, $name, $email, $user, $ih, $ip, $is, $sh, $sp, $ss, $created, $auth)
             ON CONFLICT(id) DO UPDATE SET
                 display_name = excluded.display_name, email = excluded.email, user_name = excluded.user_name,
                 imap_host = excluded.imap_host, imap_port = excluded.imap_port, imap_security = excluded.imap_security,
-                smtp_host = excluded.smtp_host, smtp_port = excluded.smtp_port, smtp_security = excluded.smtp_security;
+                smtp_host = excluded.smtp_host, smtp_port = excluded.smtp_port, smtp_security = excluded.smtp_security,
+                auth_method = excluded.auth_method;
             """;
         cmd.Parameters.AddWithValue("$id", account.Id.ToString());
         cmd.Parameters.AddWithValue("$name", account.DisplayName);
@@ -73,6 +74,7 @@ public sealed class MailStore
         cmd.Parameters.AddWithValue("$sp", account.Smtp.Port);
         cmd.Parameters.AddWithValue("$ss", (int)account.Smtp.Security);
         cmd.Parameters.AddWithValue("$created", account.CreatedUtc.ToUnixTimeMilliseconds());
+        cmd.Parameters.AddWithValue("$auth", (int)account.Auth);
         await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
     }
 
@@ -118,6 +120,7 @@ public sealed class MailStore
         Smtp = new ServerEndpoint(r.GetString(r.GetOrdinal("smtp_host")), r.GetInt32(r.GetOrdinal("smtp_port")),
             (ConnectionSecurity)r.GetInt32(r.GetOrdinal("smtp_security"))),
         CreatedUtc = DateTimeOffset.FromUnixTimeMilliseconds(r.GetInt64(r.GetOrdinal("created_utc"))),
+        Auth = (AuthMethod)r.GetInt32(r.GetOrdinal("auth_method")),
     };
 
     // ----------------------------------------------------------------- folders

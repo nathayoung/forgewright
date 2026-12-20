@@ -1,3 +1,4 @@
+using WinUIMail.Core.Security;
 using MimeKit;
 using WinUIMail.Core.Accounts;
 using WinUIMail.Core.Model;
@@ -100,9 +101,15 @@ public sealed class FakeImapSessionFactory(FakeMailServer server) : IImapSession
 {
     public List<FakeImapSession> Sessions { get; } = [];
 
-    public Task<IImapSession> ConnectAsync(MailAccount account, string password, CancellationToken ct = default)
+    /// <summary>The OAuth access token this server accepts.</summary>
+    public string AccessToken { get; set; } = "good-token";
+
+    public List<MailCredential> Credentials { get; } = [];
+
+    public Task<IImapSession> ConnectAsync(MailAccount account, MailCredential credential, CancellationToken ct = default)
     {
-        if (password != server.Password)
+        Credentials.Add(credential);
+        if (credential.Secret != (credential.IsOAuthToken ? AccessToken : server.Password))
             throw new MailKit.Security.AuthenticationException("Invalid credentials");
         var s = new FakeImapSession(server);
         Sessions.Add(s);
@@ -112,11 +119,11 @@ public sealed class FakeImapSessionFactory(FakeMailServer server) : IImapSession
 
 public sealed class RecordingMailSender : Sending.IMailSender
 {
-    public List<(MailAccount Account, string Password, MimeMessage Message)> Sent { get; } = [];
+    public List<(MailAccount Account, MailCredential Credential, MimeMessage Message)> Sent { get; } = [];
 
-    public Task SendAsync(MailAccount account, string password, MimeMessage message, CancellationToken ct = default)
+    public Task SendAsync(MailAccount account, MailCredential credential, MimeMessage message, CancellationToken ct = default)
     {
-        Sent.Add((account, password, message));
+        Sent.Add((account, credential, message));
         return Task.CompletedTask;
     }
 }

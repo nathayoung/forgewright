@@ -96,9 +96,26 @@ public partial class App : Application
         // Passwords: Windows Credential Manager.
         services.AddSingleton<ICredentialStore, PasswordVaultCredentialStore>();
 
+        // "Sign in with Microsoft/Google": only the ones set up in oauth-clients.json (docs/sign-in-setup.md).
+        var oauth = OAuthClientSettings.Load(AppContext.BaseDirectory);
+        var oauthProviders = new List<IOAuthProvider>();
+        if (oauth.MicrosoftClientId is { } msClient)
+        {
+            oauthProviders.Add(new MicrosoftOAuthProvider(msClient,
+                () => MainWindow is { } w ? WinRT.Interop.WindowNative.GetWindowHandle(w) : IntPtr.Zero,
+                ApplicationData.Current.LocalFolder.Path));
+        }
+        if (oauth is { GoogleClientId: { } gId, GoogleClientSecret: { } gSecret })
+        {
+            oauthProviders.Add(new GoogleOAuthProvider(
+                new GoogleOAuthOptions { ClientId = gId, ClientSecret = gSecret },
+                async uri => await Windows.System.Launcher.LaunchUriAsync(uri)));
+        }
+
         services.AddSingleton(sp => new MailService(
             sp.GetRequiredService<MailStore>(),
-            sp.GetRequiredService<ICredentialStore>()));
+            sp.GetRequiredService<ICredentialStore>(),
+            oauthProviders: oauthProviders));
 
         services.AddSingleton<MailListViewModel>();
         services.AddSingleton<ShellViewModel>();

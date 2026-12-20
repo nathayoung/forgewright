@@ -23,7 +23,7 @@ public sealed partial class SettingsPage : Page
         };
 
         var v = Package.Current.Id.Version;
-        VersionText.Text = $"WinUI Mail {v.Major}.{v.Minor}.{v.Build}.{v.Revision}";
+        VersionText.Text = $"Moth {v.Major}.{v.Minor}.{v.Build}.{v.Revision}";
     }
 
     private void ThemeRadioButtons_SelectionChanged(object sender, SelectionChangedEventArgs e)
