@@ -1,0 +1,122 @@
+using MimeKit;
+using WinUIMail.Core.Accounts;
+using WinUIMail.Core.Model;
+using WinUIMail.Core.Sync;
+
+namespace WinUIMail.Core.Tests.Fakes;
+
+/// <summary>In-process <see cref="IImapSession"/> over a <see cref="FakeMailServer"/>.</summary>
+public sealed class FakeImapSession(FakeMailServer server) : IImapSession
+{
+    private FakeFolder? _open;
+    public int SummaryFetches { get; private set; }
+    public int MessageFetches { get; private set; }
+    public bool Disposed { get; private set; }
+
+    private FakeFolder Open => _open ?? throw new InvalidOperationException("No folder open");
+
+    public Task<IReadOnlyList<RemoteFolder>> ListFoldersAsync(CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyList<RemoteFolder>>(server.Folders.Values.Select(f =>
+        {
+            var name = f.Name.Split(FakeMailServer.Delimiter)[^1];
+            var role = f.Name == "INBOX" ? FolderRole.Inbox : f.SpecialUse switch
+            {
+                @"\Trash" => FolderRole.Trash,
+                @"\Sent" => FolderRole.Sent,
+                _ => FolderRole.Other,
+            };
+            return new RemoteFolder(f.Name, role == FolderRole.Inbox ? "Inbox" : name, FakeMailServer.Delimiter, role, true);
+        }).ToList());
+
+    public Task<RemoteFolderStatus> OpenFolderAsync(string fullName, CancellationToken ct = default)
+    {
+        _open = server.Folders[fullName];
+        return Task.FromResult(new RemoteFolderStatus(_open.UidValidity, _open.NextUid, _open.Messages.Count));
+    }
+
+    public Task<IReadOnlyList<uint>> GetAllUidsAsync(CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyList<uint>>(Open.Messages.Select(m => m.Uid).Order().ToList());
+
+    public Task<IReadOnlyList<RemoteMessage>> FetchSummariesAsync(IReadOnlyList<uint> uids, CancellationToken ct = default)
+    {
+        SummaryFetches++;
+        var set = uids.ToHashSet();
+        return Task.FromResult<IReadOnlyList<RemoteMessage>>(Open.Messages.Where(m => set.Contains(m.Uid)).Select(m =>
+        {
+            var from = m.Mime.From.Mailboxes.FirstOrDefault();
+            return new RemoteMessage(m.Uid, m.Mime.MessageId, m.Mime.Subject ?? "",
+                from is null ? null : new EmailAddress(from.Name, from.Address),
+                m.Mime.To.Mailboxes.Select(a => new EmailAddress(a.Name, a.Address)).ToList(),
+                m.Mime.Cc.Mailboxes.Select(a => new EmailAddress(a.Name, a.Address)).ToList(),
+                m.Mime.Date, m.Flags, m.Raw().Length, m.Mime.Attachments.Any());
+        }).ToList());
+    }
+
+    public Task<IReadOnlyDictionary<uint, MessageFlags>> FetchFlagsAsync(IReadOnlyList<uint> uids, CancellationToken ct = default)
+    {
+        var set = uids.ToHashSet();
+        return Task.FromResult<IReadOnlyDictionary<uint, MessageFlags>>(
+            Open.Messages.Where(m => set.Contains(m.Uid)).ToDictionary(m => m.Uid, m => m.Flags));
+    }
+
+    public Task<MimeMessage> FetchMessageAsync(uint uid, CancellationToken ct = default)
+    {
+        MessageFetches++;
+        return Task.FromResult(Open.Messages.Single(m => m.Uid == uid).Mime);
+    }
+
+    public Task AddFlagsAsync(IReadOnlyList<uint> uids, MessageFlags flags, CancellationToken ct = default)
+    {
+        foreach (var m in Open.Messages.Where(m => uids.Contains(m.Uid))) m.Flags |= flags;
+        return Task.CompletedTask;
+    }
+
+    public Task RemoveFlagsAsync(IReadOnlyList<uint> uids, MessageFlags flags, CancellationToken ct = default)
+    {
+        foreach (var m in Open.Messages.Where(m => uids.Contains(m.Uid))) m.Flags &= ~flags;
+        return Task.CompletedTask;
+    }
+
+    public Task MoveAsync(IReadOnlyList<uint> uids, string destinationFullName, CancellationToken ct = default)
+    {
+        server.Move(Open.Name, uids, destinationFullName);
+        return Task.CompletedTask;
+    }
+
+    public Task DeleteAsync(IReadOnlyList<uint> uids, CancellationToken ct = default)
+    {
+        Open.Messages.RemoveAll(m => uids.Contains(m.Uid));
+        return Task.CompletedTask;
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        Disposed = true;
+        return ValueTask.CompletedTask;
+    }
+}
+
+public sealed class FakeImapSessionFactory(FakeMailServer server) : IImapSessionFactory
+{
+    public List<FakeImapSession> Sessions { get; } = [];
+
+    public Task<IImapSession> ConnectAsync(MailAccount account, string password, CancellationToken ct = default)
+    {
+        if (password != server.Password)
+            throw new MailKit.Security.AuthenticationException("Invalid credentials");
+        var s = new FakeImapSession(server);
+        Sessions.Add(s);
+        return Task.FromResult<IImapSession>(s);
+    }
+}
+
+public sealed class RecordingMailSender : Sending.IMailSender
+{
+    public List<(MailAccount Account, string Password, MimeMessage Message)> Sent { get; } = [];
+
+    public Task SendAsync(MailAccount account, string password, MimeMessage message, CancellationToken ct = default)
+    {
+        Sent.Add((account, password, message));
+        return Task.CompletedTask;
+    }
+}

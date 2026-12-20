@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="WinUIMail.Views.SettingsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:accounts="using:WinUIMail.Core.Accounts"
+    Background="Transparent">
+
+    <Grid
+        Background="{ThemeResource LayerFillColorDefaultBrush}"
+        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+        BorderThickness="1,1,0,0"
+        CornerRadius="8,0,0,0">
+        <ScrollViewer Padding="36,24">
+            <StackPanel MaxWidth="1000" Spacing="16">
+                <TextBlock Style="{StaticResource TitleTextBlockStyle}" Text="Settings" />
+
+                <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="Appearance" />
+                <RadioButtons
+                    x:Name="ThemeRadioButtons"
+                    Header="App theme"
+                    SelectionChanged="ThemeRadioButtons_SelectionChanged">
+                    <x:String>Use system setting</x:String>
+                    <x:String>Light</x:String>
+                    <x:String>Dark</x:String>
+                </RadioButtons>
+
+                <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="Accounts" />
+                <ItemsControl ItemsSource="{x:Bind Shell.Accounts}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="accounts:MailAccount">
+                            <Grid
+                                Margin="0,0,0,4"
+                                Padding="16,12"
+                                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                BorderThickness="1"
+                                ColumnSpacing="12"
+                                CornerRadius="4">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <PersonPicture
+                                    Width="32"
+                                    Height="32"
+                                    DisplayName="{x:Bind DisplayName}" />
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                    <TextBlock Text="{x:Bind EmailAddress}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                        Style="{StaticResource CaptionTextBlockStyle}"
+                                        Text="{x:Bind Imap.Host}" />
+                                </StackPanel>
+                                <Button
+                                    Grid.Column="2"
+                                    Click="RemoveAccount_Click"
+                                    Content="Remove"
+                                    Tag="{x:Bind}" />
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <Button Click="AddAccount_Click">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon FontSize="14" Glyph="&#xE710;" />
+                        <TextBlock Text="Add account" />
+                    </StackPanel>
+                </Button>
+
+                <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="About" />
+                <TextBlock x:Name="VersionText" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</Page>

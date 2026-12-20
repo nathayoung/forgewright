@@ -1,0 +1,296 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="WinUIMail.Views.MailPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:models="using:WinUIMail.Models"
+    Background="Transparent">
+
+    <!-- Panes 2 and 3: message list and reading pane, sitting on a layer over Mica. -->
+    <Grid
+        Background="{ThemeResource LayerFillColorDefaultBrush}"
+        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+        BorderThickness="1,1,0,0"
+        CornerRadius="8,0,0,0">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="380" MinWidth="280" />
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <!-- Message list -->
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <Grid Padding="16,12,8,8" ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock
+                    VerticalAlignment="Center"
+                    Style="{StaticResource SubtitleTextBlockStyle}"
+                    Text="{x:Bind ViewModel.FolderName, Mode=OneWay}"
+                    TextTrimming="CharacterEllipsis" />
+                <ProgressRing
+                    Grid.Column="1"
+                    Width="20"
+                    Height="20"
+                    IsActive="{x:Bind Shell.IsSyncing, Mode=OneWay}" />
+                <Button
+                    Grid.Column="2"
+                    Command="{x:Bind Shell.SyncAllCommand}"
+                    Style="{StaticResource SubtleButtonStyle}"
+                    ToolTipService.ToolTip="{x:Bind Shell.StatusText, Mode=OneWay}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <FontIcon FontSize="14" Glyph="&#xE72C;" />
+                        <TextBlock Text="Sync" />
+                    </StackPanel>
+                </Button>
+            </Grid>
+
+            <TextBlock
+                Grid.Row="1"
+                Margin="16,24"
+                HorizontalAlignment="Center"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                Text="Nothing in this folder"
+                Visibility="{x:Bind ViewModel.IsEmpty, Mode=OneWay}" />
+
+            <ListView
+                x:Name="MessageList"
+                Grid.Row="1"
+                Padding="4,0,4,8"
+                ItemsSource="{x:Bind ViewModel.Messages}"
+                SelectedItem="{x:Bind ViewModel.SelectedMessage, Mode=TwoWay}"
+                SelectionMode="Single">
+                <ListView.ItemTemplate>
+                    <DataTemplate x:DataType="models:MessageItem">
+                        <Grid Padding="0,10" ColumnSpacing="12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+
+                            <PersonPicture
+                                Width="36"
+                                Height="36"
+                                VerticalAlignment="Top"
+                                DisplayName="{x:Bind FromName}" />
+
+                            <StackPanel Grid.Column="1" Spacing="2">
+                                <TextBlock
+                                    Style="{StaticResource BodyStrongTextBlockStyle}"
+                                    Text="{x:Bind FromName}"
+                                    TextTrimming="CharacterEllipsis" />
+                                <TextBlock
+                                    Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                    Text="{x:Bind Subject}"
+                                    TextTrimming="CharacterEllipsis"
+                                    Visibility="{x:Bind IsUnread, Mode=OneWay}" />
+                                <TextBlock
+                                    Text="{x:Bind Subject}"
+                                    TextTrimming="CharacterEllipsis"
+                                    Visibility="{x:Bind IsRead, Mode=OneWay}" />
+                                <TextBlock
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    MaxLines="1"
+                                    Style="{StaticResource CaptionTextBlockStyle}"
+                                    Text="{x:Bind Preview, Mode=OneWay}"
+                                    TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+
+                            <StackPanel
+                                Grid.Column="2"
+                                HorizontalAlignment="Right"
+                                Spacing="6">
+                                <TextBlock
+                                    HorizontalAlignment="Right"
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    Style="{StaticResource CaptionTextBlockStyle}"
+                                    Text="{x:Bind ReceivedDisplay}" />
+                                <StackPanel
+                                    HorizontalAlignment="Right"
+                                    Orientation="Horizontal"
+                                    Spacing="6">
+                                    <FontIcon
+                                        FontSize="12"
+                                        Glyph="&#xE723;"
+                                        ToolTipService.ToolTip="Has attachments"
+                                        Visibility="{x:Bind HasAttachments}" />
+                                    <FontIcon
+                                        FontSize="12"
+                                        Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                                        Glyph="&#xE7C1;"
+                                        ToolTipService.ToolTip="Flagged"
+                                        Visibility="{x:Bind IsFlagged, Mode=OneWay}" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Grid>
+                    </DataTemplate>
+                </ListView.ItemTemplate>
+            </ListView>
+        </Grid>
+
+        <Rectangle
+            Grid.Column="1"
+            Width="1"
+            Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
+
+        <!-- Reading pane -->
+        <Grid Grid.Column="2">
+            <Grid Visibility="{x:Bind ViewModel.HasSelection, Mode=OneWay}">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <CommandBar
+                    HorizontalAlignment="Left"
+                    Background="Transparent"
+                    DefaultLabelPosition="Right"
+                    IsOpen="False">
+                    <!-- Reply and forward arrive with the compose window in the next update. -->
+                    <AppBarButton
+                        Icon="MailReply"
+                        IsEnabled="False"
+                        Label="Reply" />
+                    <AppBarButton
+                        Icon="MailReplyAll"
+                        IsEnabled="False"
+                        Label="Reply all" />
+                    <AppBarButton
+                        Icon="MailForward"
+                        IsEnabled="False"
+                        Label="Forward" />
+                    <AppBarSeparator />
+                    <AppBarButton Command="{x:Bind ViewModel.ArchiveCommand}" Label="Archive">
+                        <AppBarButton.Icon>
+                            <FontIcon Glyph="&#xE7B8;" />
+                        </AppBarButton.Icon>
+                    </AppBarButton>
+                    <AppBarButton
+                        Command="{x:Bind ViewModel.DeleteCommand}"
+                        Icon="Delete"
+                        Label="Delete" />
+                    <AppBarButton
+                        Command="{x:Bind ViewModel.ToggleFlagCommand}"
+                        Icon="Flag"
+                        Label="{x:Bind ViewModel.SelectedMessage.FlagLabel, Mode=OneWay, FallbackValue='Flag'}" />
+                    <AppBarButton Command="{x:Bind ViewModel.MarkUnreadCommand}" Label="Mark unread">
+                        <AppBarButton.Icon>
+                            <FontIcon Glyph="&#xE715;" />
+                        </AppBarButton.Icon>
+                    </AppBarButton>
+                </CommandBar>
+
+                <InfoBar
+                    Grid.Row="1"
+                    Margin="24,0,24,8"
+                    IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}"
+                    Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
+                    Severity="Error" />
+
+                <StackPanel
+                    Grid.Row="2"
+                    Padding="24,8,24,16"
+                    Spacing="12">
+                    <TextBlock
+                        IsTextSelectionEnabled="True"
+                        Style="{StaticResource TitleTextBlockStyle}"
+                        Text="{x:Bind ViewModel.SelectedMessage.Subject, Mode=OneWay, FallbackValue=''}"
+                        TextWrapping="WrapWholeWords" />
+                    <Grid ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <PersonPicture
+                            Width="40"
+                            Height="40"
+                            VerticalAlignment="Top"
+                            DisplayName="{x:Bind ViewModel.SelectedMessage.FromName, Mode=OneWay, FallbackValue=''}" />
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                            <TextBlock IsTextSelectionEnabled="True" TextTrimming="CharacterEllipsis">
+                                <Run FontWeight="SemiBold" Text="{x:Bind ViewModel.SelectedMessage.FromName, Mode=OneWay, FallbackValue=''}" />
+                                <Run Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{x:Bind ViewModel.SelectedMessage.FromAddress, Mode=OneWay, FallbackValue=''}" />
+                            </TextBlock>
+                            <TextBlock
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                IsTextSelectionEnabled="True"
+                                Style="{StaticResource CaptionTextBlockStyle}"
+                                TextTrimming="CharacterEllipsis">
+                                <Run Text="To:" />
+                                <Run Text="{x:Bind ViewModel.SelectedMessage.To, Mode=OneWay, FallbackValue=''}" />
+                            </TextBlock>
+                            <TextBlock
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                IsTextSelectionEnabled="True"
+                                Style="{StaticResource CaptionTextBlockStyle}"
+                                TextTrimming="CharacterEllipsis"
+                                Visibility="{x:Bind ViewModel.SelectedMessage.HasCc, Mode=OneWay}">
+                                <Run Text="Cc:" />
+                                <Run Text="{x:Bind ViewModel.SelectedMessage.Cc, Mode=OneWay, FallbackValue=''}" />
+                            </TextBlock>
+                            <TextBlock
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Style="{StaticResource CaptionTextBlockStyle}"
+                                Text="{x:Bind ViewModel.SelectedMessage.ReceivedLong, Mode=OneWay, FallbackValue=''}" />
+                        </StackPanel>
+                    </Grid>
+                    <StackPanel
+                        Orientation="Horizontal"
+                        Spacing="6"
+                        Visibility="{x:Bind ViewModel.HasAttachmentNames, Mode=OneWay}">
+                        <FontIcon FontSize="14" Glyph="&#xE723;" />
+                        <TextBlock
+                            IsTextSelectionEnabled="True"
+                            Text="{x:Bind ViewModel.AttachmentNames, Mode=OneWay}"
+                            TextWrapping="Wrap" />
+                    </StackPanel>
+                </StackPanel>
+
+                <!-- Body: HTML in a locked-down web view (no scripts, no remote content), otherwise plain text. -->
+                <Grid Grid.Row="3">
+                    <ScrollViewer Padding="24,0,24,24" Visibility="{x:Bind ViewModel.ShowText, Mode=OneWay}">
+                        <TextBlock
+                            IsTextSelectionEnabled="True"
+                            Text="{x:Bind ViewModel.BodyText, Mode=OneWay, FallbackValue=''}"
+                            TextWrapping="Wrap" />
+                    </ScrollViewer>
+                    <WebView2
+                        x:Name="BodyWebView"
+                        Margin="20,0,20,20"
+                        Visibility="{x:Bind ViewModel.ShowHtml, Mode=OneWay}" />
+                    <ProgressRing
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        IsActive="{x:Bind ViewModel.IsLoadingBody, Mode=OneWay}" />
+                </Grid>
+            </Grid>
+
+            <!-- Empty state -->
+            <StackPanel
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                Spacing="8"
+                Visibility="{x:Bind ViewModel.HasNoSelection, Mode=OneWay}">
+                <FontIcon
+                    FontSize="48"
+                    Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                    Glyph="&#xE715;" />
+                <TextBlock
+                    HorizontalAlignment="Center"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Text="Select a message to read" />
+            </StackPanel>
+        </Grid>
+    </Grid>
+</Page>

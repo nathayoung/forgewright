@@ -1,0 +1,121 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [master, develop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+  CONFIGURATION: Release
+  # Used only when the repository has no global.json.
+  DEFAULT_DOTNET_VERSION: 10.0.x
+
+jobs:
+  build:
+    name: Build and test (${{ matrix.platform }})
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # WinUI 3 apps need a concrete platform; "Any CPU" does not build.
+        # Tests run only on x64 because the hosted runner is x64.
+        platform: [x64, ARM64]
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Find solution
+        id: sln
+        shell: pwsh
+        run: |
+          $sln = Get-ChildItem -Path . -Recurse -File -Include *.slnx, *.sln |
+            Where-Object { $_.FullName -notmatch '[\\/](bin|obj|node_modules|\.git)[\\/]' } |
+            Sort-Object { $_.FullName.Split([IO.Path]::DirectorySeparatorChar).Count }, { $_.Extension -ne '.slnx' } |
+            Select-Object -First 1
+          if (-not $sln) {
+            Write-Output "::notice::No .sln or .slnx found yet, so there is nothing to build."
+            "found=false" >> $env:GITHUB_OUTPUT
+            exit 0
+          }
+          $rel = Resolve-Path -Relative $sln.FullName
+          Write-Output "Using solution $rel"
+          "found=true" >> $env:GITHUB_OUTPUT
+          "path=$rel" >> $env:GITHUB_OUTPUT
+
+          # Microsoft.Testing.Platform mode changes the dotnet test command line.
+          $mtp = (Test-Path global.json) -and ((Get-Content global.json -Raw) -match 'Microsoft\.Testing\.Platform')
+          "mtp=$($mtp.ToString().ToLower())" >> $env:GITHUB_OUTPUT
+
+      - name: Set up .NET (from global.json)
+        if: steps.sln.outputs.found == 'true' && hashFiles('global.json') != ''
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Set up .NET (default version)
+        if: steps.sln.outputs.found == 'true' && hashFiles('global.json') == ''
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: ${{ env.DEFAULT_DOTNET_VERSION }}
+
+      - name: Show .NET info
+        if: steps.sln.outputs.found == 'true'
+        run: dotnet --info
+
+      - name: Restore
+        if: steps.sln.outputs.found == 'true'
+        run: dotnet restore "${{ steps.sln.outputs.path }}" -p:Platform=${{ matrix.platform }}
+
+      - name: Build
+        if: steps.sln.outputs.found == 'true'
+        # No signing certificate lives in the repo, so CI builds the app
+        # without producing a signed MSIX package.
+        run: >
+          dotnet build "${{ steps.sln.outputs.path }}"
+          --no-restore
+          --configuration ${{ env.CONFIGURATION }}
+          -p:Platform=${{ matrix.platform }}
+          -p:GenerateAppxPackageOnBuild=false
+          -p:AppxPackageSigningEnabled=false
+
+      - name: Test (VSTest)
+        if: steps.sln.outputs.found == 'true' && matrix.platform == 'x64' && steps.sln.outputs.mtp != 'true'
+        run: >
+          dotnet test "${{ steps.sln.outputs.path }}"
+          --no-build
+          --configuration ${{ env.CONFIGURATION }}
+          -p:Platform=${{ matrix.platform }}
+          --logger trx
+          --results-directory TestResults
+
+      - name: Test (Microsoft.Testing.Platform)
+        if: steps.sln.outputs.found == 'true' && matrix.platform == 'x64' && steps.sln.outputs.mtp == 'true'
+        run: >
+          dotnet test
+          --solution "${{ steps.sln.outputs.path }}"
+          --no-build
+          --configuration ${{ env.CONFIGURATION }}
+          -p:Platform=${{ matrix.platform }}
+          --results-directory TestResults
+
+      - name: Upload test results
+        if: always() && steps.sln.outputs.found == 'true' && matrix.platform == 'x64'
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-results
+          path: TestResults
+          if-no-files-found: ignore
+          retention-days: 14

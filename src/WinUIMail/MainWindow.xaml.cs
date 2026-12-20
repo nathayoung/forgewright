@@ -1,0 +1,116 @@
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media.Animation;
+using WinUIMail.Models;
+using WinUIMail.ViewModels;
+using WinUIMail.Views;
+
+namespace WinUIMail;
+
+public sealed partial class MainWindow : Window
+{
+    public MainWindow()
+    {
+        ViewModel = App.Services.GetRequiredService<ShellViewModel>();
+        InitializeComponent();
+
+        // Draw our own title bar over the Mica backdrop.
+        ExtendsContentIntoTitleBar = true;
+        SetTitleBar(AppTitleBar);
+
+        AppWindow.Resize(new Windows.Graphics.SizeInt32(1280, 800));
+
+        ViewModel.NavItemsRebuilt += (_, _) => SyncNavigationWithViewModel();
+        ViewModel.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(ShellViewModel.SelectedFolder)) SyncNavigationWithViewModel();
+        };
+    }
+
+    public ShellViewModel ViewModel { get; }
+
+    private bool IsOnSettings => ContentFrame.CurrentSourcePageType == typeof(SettingsPage);
+
+    private async void RootGrid_Loaded(object sender, RoutedEventArgs e)
+    {
+        await ViewModel.LoadCommand.ExecuteAsync(null);
+        SyncNavigationWithViewModel();
+    }
+
+    /// <summary>Opens the add-account dialog; on success shows the new account's Inbox.</summary>
+    public async Task ShowAddAccountDialogAsync()
+    {
+        var dialog = new AddAccountDialog { XamlRoot = Content.XamlRoot };
+        if (await dialog.ShowAsync() == ContentDialogResult.Primary && dialog.ViewModel.AddedAccount is { } account)
+        {
+            // Show the mail page straight away; folders and messages fill in as the first sync runs.
+            ContentFrame.Navigate(typeof(MailPage), null, new EntranceNavigationTransitionInfo());
+            await ViewModel.OnAccountAddedAsync(account);
+            SyncNavigationWithViewModel();
+        }
+    }
+
+    /// <summary>Keeps the pane selection and the page in the frame in step with the view model.</summary>
+    private void SyncNavigationWithViewModel()
+    {
+        if (IsOnSettings) return;
+
+        if (!ViewModel.HasAccounts)
+        {
+            NavView.SelectedItem = null;
+            if (ContentFrame.CurrentSourcePageType != typeof(WelcomePage))
+            {
+                ContentFrame.Navigate(typeof(WelcomePage), null, new EntranceNavigationTransitionInfo());
+            }
+
+            return;
+        }
+
+        if (!ReferenceEquals(NavView.SelectedItem, ViewModel.SelectedFolder))
+        {
+            NavView.SelectedItem = ViewModel.SelectedFolder;
+        }
+
+        if (ContentFrame.CurrentSourcePageType != typeof(MailPage))
+        {
+            ContentFrame.Navigate(typeof(MailPage), null, new EntranceNavigationTransitionInfo());
+        }
+    }
+
+    private void AppTitleBar_PaneToggleRequested(TitleBar sender, object args)
+    {
+        NavView.IsPaneOpen = !NavView.IsPaneOpen;
+    }
+
+    private void SyncErrorBar_Closed(InfoBar sender, InfoBarClosedEventArgs args)
+    {
+        ViewModel.ErrorMessage = null;
+    }
+
+    private async void NavView_ItemInvoked(NavigationView sender, NavigationViewItemInvokedEventArgs args)
+    {
+        if (args.InvokedItemContainer?.Tag is "add-account")
+        {
+            await ShowAddAccountDialogAsync();
+        }
+    }
+
+    private void NavView_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
+    {
+        if (args.IsSettingsSelected)
+        {
+            ContentFrame.Navigate(typeof(SettingsPage), null, args.RecommendedNavigationTransitionInfo);
+            return;
+        }
+
+        if (args.SelectedItem is FolderItem folder)
+        {
+            ViewModel.SelectedFolder = folder;
+            if (ContentFrame.CurrentSourcePageType != typeof(MailPage))
+            {
+                ContentFrame.Navigate(typeof(MailPage), null, new EntranceNavigationTransitionInfo());
+            }
+        }
+    }
+}
