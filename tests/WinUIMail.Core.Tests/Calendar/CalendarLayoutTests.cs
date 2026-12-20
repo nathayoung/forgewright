@@ -59,4 +59,22 @@ public class CalendarLayoutTests
         Assert.Equal("Nov 29 – Dec 5, 2026", CalendarLayout.WeekTitle(new DateOnly(2026, 11, 29), c));
         Assert.Equal("Dec 27, 2026 – Jan 2, 2027", CalendarLayout.WeekTitle(new DateOnly(2026, 12, 27), c));
     }
+
+    [Fact]
+    public void Brief_titles_fit_narrow_windows()
+    {
+        var c = CultureInfo.GetCultureInfo("en-US");
+        Assert.Equal("Dec 13 – 19", CalendarLayout.WeekTitle(new DateOnly(2026, 12, 13), c, brief: true));
+        Assert.Equal("Dec 27 – Jan 2", CalendarLayout.WeekTitle(new DateOnly(2026, 12, 27), c, brief: true));
+        Assert.Equal("Dec 2026", CalendarLayout.MonthTitle(new DateOnly(2026, 12, 1), c, brief: true));
+        Assert.Equal("December 2026", CalendarLayout.MonthTitle(new DateOnly(2026, 12, 1), c));
+    }
+
+    [Fact]
+    public void Thin_month_columns_switch_away_from_month()
+    {
+        // 520 wide: 74 px per day, too thin for readable event names.
+        Assert.Equal(CalendarViewMode.Agenda, CalendarLayout.Effective(CalendarViewMode.Month, 520, 600));
+        Assert.Equal(CalendarViewMode.Month, CalendarLayout.Effective(CalendarViewMode.Month, 600, 600));
+    }
 }

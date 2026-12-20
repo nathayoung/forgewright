@@ -78,10 +78,15 @@ public sealed partial class CalendarViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(PeriodTitle), nameof(PreviousLabel), nameof(NextLabel))]
     public partial CalendarViewMode View { get; set; }
 
-    /// <summary>"December 2026", or "December 13 – 19, 2026" in the week view.</summary>
+    /// <summary>"December 2026", or "December 13 – 19, 2026" in the week view; shorter when <see cref="BriefTitle"/>.</summary>
     public string PeriodTitle => View == CalendarViewMode.Week
-        ? CalendarLayout.WeekTitle(WeekStart, CultureInfo.CurrentCulture)
-        : MonthTitle;
+        ? CalendarLayout.WeekTitle(WeekStart, CultureInfo.CurrentCulture, BriefTitle)
+        : CalendarLayout.MonthTitle(VisibleMonth, CultureInfo.CurrentCulture, BriefTitle);
+
+    /// <summary>Narrow window: "Dec 2026" instead of "December 2026" (set by the page).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PeriodTitle))]
+    public partial bool BriefTitle { get; set; }
 
     public string PreviousLabel => View == CalendarViewMode.Week ? "Previous week" : "Previous month";
     public string NextLabel => View == CalendarViewMode.Week ? "Next week" : "Next month";
