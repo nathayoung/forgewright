@@ -47,6 +47,7 @@ public sealed partial class SettingsPage : Page
         SwipeSwitch.IsOn = _settings.SwipeEnabled;
         LiveInboxSwitch.IsOn = _settings.LiveInbox;
         FillNumberChoices();
+        ShowPeopleSettings();
         SyncIntervalCombo.SelectedIndex = AppSettings.SyncIntervalChoices.ToList().IndexOf(_settings.SyncIntervalMinutes);
         SwipeRightCombo.SelectedIndex = (int)_settings.SwipeRight;
         SwipeLeftCombo.SelectedIndex = (int)_settings.SwipeLeft;
@@ -110,7 +111,7 @@ public sealed partial class SettingsPage : Page
         new("Send (in the new mail window)", "Ctrl+Enter"),
         new("Save draft (in the new mail window)", "Ctrl+S"),
         new("Search mail", "Ctrl+F", "Ctrl+E"),
-        new("Mail, Calendar, Packages", "Ctrl+1", "Ctrl+2", "Ctrl+3"),
+        new("Mail, Calendar, Packages, People", "Ctrl+1", "Ctrl+2", "Ctrl+3", "Ctrl+4"),
         new("Settings", "Ctrl+,"),
         new("Check for new mail", "F5"),
         new("Delete the open message", "Delete"),

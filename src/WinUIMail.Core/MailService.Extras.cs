@@ -421,13 +421,22 @@ public sealed partial class MailService
 
     // ---------------------------------------------------------------- address suggestions
 
-    /// <summary>Everyone in the mail on this PC, ranked for the To, Cc and Bcc boxes (your own addresses left out).</summary>
-    public async Task<ContactSuggestions> GetContactSuggestionsAsync(CancellationToken ct = default)
+    /// <summary>
+    /// Everyone in the mail on this PC, plus saved contacts (<paramref name="addressBook"/>), ranked for the To, Cc and
+    /// Bcc boxes (your own addresses left out).
+    /// </summary>
+    public async Task<ContactSuggestions> GetContactSuggestionsAsync(IEnumerable<EmailAddress>? addressBook = null,
+        CancellationToken ct = default)
     {
         var own = (await _store.GetAccountsAsync(ct).ConfigureAwait(false)).Select(a => a.EmailAddress);
         var sightings = await _store.GetContactSightingsAsync(ct: ct).ConfigureAwait(false);
-        return new ContactSuggestions(sightings, _clock.GetUtcNow(), own);
+        return new ContactSuggestions(sightings, _clock.GetUtcNow(), own, addressBook);
     }
+
+    /// <summary>The newest messages from or to any of <paramref name="addresses"/>, for a contact's "Recent mail".</summary>
+    public Task<IReadOnlyList<MessageSummary>> GetMailWithAsync(IEnumerable<string> addresses, int limit = 20,
+        CancellationToken ct = default) =>
+        _store.GetMailWithAsync(addresses, limit, ct);
 }
 
 /// <summary>What arrived in an Inbox since the last check, after the rules ran.</summary>

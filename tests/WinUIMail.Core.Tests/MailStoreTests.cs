@@ -186,6 +186,24 @@ public class MailStoreTests
     }
 
     [Fact]
+    public async Task Mail_with_a_person_matches_sender_and_recipients_newest_first()
+    {
+        var (t, _, inbox) = await SeedAsync();
+        await using var __ = t;
+        var now = DateTimeOffset.UtcNow;
+        await t.Store.UpsertMessagesAsync(inbox.Id,
+        [
+            Msg(1, "old", now.AddDays(-1)),
+            Msg(2, "new", now) with { From = new EmailAddress("Bob", "bob@example.com") },
+            Msg(3, "other", now) with { From = new EmailAddress("Bob", "bob@example.com"), To = [] },
+        ]);
+
+        Assert.Equal(["new", "old"], (await t.Store.GetMailWithAsync(["JANE@example.com"])).Select(m => m.Subject));
+        Assert.Equal(["old"], (await t.Store.GetMailWithAsync(["alice@example.com"])).Select(m => m.Subject));
+        Assert.Empty(await t.Store.GetMailWithAsync(["not-an-address"]));
+    }
+
+    [Fact]
     public async Task Search_needs_every_word_and_looks_in_recipients_and_downloaded_text()
     {
         var (t, account, inbox) = await SeedAsync();

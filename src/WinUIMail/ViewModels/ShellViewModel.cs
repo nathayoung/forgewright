@@ -28,10 +28,12 @@ public sealed partial class ShellViewModel : ObservableObject
     /// <summary>Every folder of each account, containers included, as of the last pane rebuild.</summary>
     private readonly Dictionary<Guid, IReadOnlyList<MailFolder>> _accountFolders = [];
 
-    public ShellViewModel(MailService mail, MailListViewModel mailList, AppSettings settings, PackagesViewModel packages)
+    public ShellViewModel(MailService mail, MailListViewModel mailList, AppSettings settings, PackagesViewModel packages,
+        PeopleViewModel people)
     {
         _mail = mail;
         Packages = packages;
+        People = people;
         _settings = settings;
         _settings.AccountColorChanged += async (_, _) => await RebuildNavAsync();
         MailList = mailList;
@@ -55,6 +57,9 @@ public sealed partial class ShellViewModel : ObservableObject
 
     /// <summary>Package tracking; after each mail check its new shipping emails are read.</summary>
     public PackagesViewModel Packages { get; }
+
+    /// <summary>The People page (contacts); its button shows when it is turned on in Settings.</summary>
+    public PeopleViewModel People { get; }
 
     public ObservableCollection<MailAccount> Accounts { get; } = [];
 

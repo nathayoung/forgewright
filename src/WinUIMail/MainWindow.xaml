@@ -303,6 +303,19 @@
                         <TextBlock Text="Calendar" />
                     </StackPanel>
                 </Button>
+                <!-- People: hidden when the People page is off in Settings. -->
+                <Button
+                    Margin="4,4,12,0"
+                    HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Left"
+                    Click="People_Click"
+                    Style="{StaticResource SubtleButtonStyle}"
+                    Visibility="{x:Bind ViewModel.People.IsEnabled, Mode=OneWay}">
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <FontIcon FontSize="16" Glyph="&#xE77B;" />
+                        <TextBlock Text="People" />
+                    </StackPanel>
+                </Button>
                 <!-- Packages: hidden when package tracking is off in Settings. The badge counts packages on the way. -->
                 <Button
                     Margin="4,4,12,0"

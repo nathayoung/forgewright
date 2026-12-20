@@ -416,6 +416,46 @@
                     </toolkit:SettingsExpander.Items>
                 </toolkit:SettingsExpander>
 
+                <!-- ===== People ===== -->
+                <TextBlock Style="{StaticResource SectionHeaderStyle}" Text="People" />
+                <toolkit:SettingsExpander
+                    Description="Shows the People page (Ctrl+4) with your Outlook and Google contacts and an address book on this PC"
+                    Header="People">
+                    <toolkit:SettingsExpander.HeaderIcon>
+                        <FontIcon Glyph="&#xE77B;" />
+                    </toolkit:SettingsExpander.HeaderIcon>
+                    <ToggleSwitch x:Name="ContactsSwitch" Toggled="ContactsSwitch_Toggled" />
+                    <toolkit:SettingsExpander.Items>
+                        <toolkit:SettingsCard
+                            x:Name="ContactsOnlineCard"
+                            Description="Downloads the contacts of accounts added with Sign in with Microsoft or Google, and saves changes back. When off, only the address book on this PC is used."
+                            Header="Sync contacts with Microsoft and Google">
+                            <ToggleSwitch x:Name="ContactsOnlineSwitch" Toggled="ContactsOnlineSwitch_Toggled" />
+                        </toolkit:SettingsCard>
+                        <toolkit:SettingsCard x:Name="ContactSyncCard" Header="Check contacts">
+                            <ComboBox x:Name="ContactSyncCombo" />
+                        </toolkit:SettingsCard>
+                        <toolkit:SettingsCard
+                            x:Name="ContactsSuggestCard"
+                            Description="Saved contacts show up under To, Cc and Bcc as you type, ahead of people only seen in mail"
+                            Header="Suggest contacts when writing">
+                            <ToggleSwitch x:Name="ContactsSuggestSwitch" Toggled="ContactsSuggestSwitch_Toggled" />
+                        </toolkit:SettingsCard>
+                        <toolkit:SettingsCard x:Name="ContactSortCard" Header="Sort people by">
+                            <ComboBox x:Name="ContactSortCombo" SelectionChanged="ContactSortCombo_SelectionChanged">
+                                <ComboBoxItem Content="First name" />
+                                <ComboBoxItem Content="Last name" />
+                            </ComboBox>
+                        </toolkit:SettingsCard>
+                        <toolkit:SettingsCard
+                            x:Name="ContactRecentCard"
+                            Description="Mail from or to the person, listed on their page"
+                            Header="Recent mail shown for each person">
+                            <ComboBox x:Name="ContactRecentCombo" />
+                        </toolkit:SettingsCard>
+                    </toolkit:SettingsExpander.Items>
+                </toolkit:SettingsExpander>
+
                 <!-- ===== Keyboard ===== -->
                 <TextBlock Style="{StaticResource SectionHeaderStyle}" Text="Keyboard" />
                 <toolkit:SettingsExpander

@@ -14,7 +14,13 @@ public sealed class ContactSuggestions
 {
     private readonly List<(EmailAddress Address, double Score)> _ranked;
 
-    public ContactSuggestions(IEnumerable<ContactSighting> sightings, DateTimeOffset now, IEnumerable<string>? ownAddresses = null)
+    /// <param name="sightings">People seen in the cached mail.</param>
+    /// <param name="now">Today, for how recent each sighting is.</param>
+    /// <param name="ownAddresses">The user's own addresses, never suggested.</param>
+    /// <param name="addressBook">Saved contacts' addresses. They are always suggested, rank above people only seen in
+    /// mail, and their saved name wins.</param>
+    public ContactSuggestions(IEnumerable<ContactSighting> sightings, DateTimeOffset now, IEnumerable<string>? ownAddresses = null,
+        IEnumerable<EmailAddress>? addressBook = null)
     {
         var own = new HashSet<string>(ownAddresses ?? [], StringComparer.OrdinalIgnoreCase);
         var byAddress = new Dictionary<string, (EmailAddress Best, double Score, bool Sent)>(StringComparer.OrdinalIgnoreCase);
@@ -30,6 +36,16 @@ public sealed class ContactSuggestions
                 ? s.Address.Name!.Trim()
                 : current.Best?.Name;
             byAddress[address] = (new EmailAddress(name, address), current.Score + weight, current.Sent || s.Sent);
+        }
+
+        foreach (var saved in addressBook ?? [])
+        {
+            var address = saved.Address.Trim();
+            if (address.Length == 0 || !address.Contains('@') || own.Contains(address)) continue;
+            byAddress.TryGetValue(address, out var current);
+            var name = string.IsNullOrWhiteSpace(saved.Name) ? current.Best?.Name : saved.Name.Trim();
+            // A saved contact counts like having written to them a few times.
+            byAddress[address] = (new EmailAddress(name, address), current.Score + 10, true);
         }
 
         _ranked = byAddress.Values

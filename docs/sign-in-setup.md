@@ -137,3 +137,38 @@ a calendar.
 
 Moth keeps a copy of your events from 3 months back to 12 months ahead on your PC, refreshes it
 every 10 minutes while open (or when you click **Sync**), and shows them even when you're offline.
+
+## 5. Contacts and tasks
+
+The **People** page syncs your Outlook contacts through **Microsoft Graph** and your Google contacts
+through the **Google People API**. The **Tasks** page (coming next) syncs **Microsoft To Do** and
+**Google Tasks** the same way. Both need permissions added once, like the calendar did. Do all of
+this in one go (about 5 minutes); you don't need to change `oauth-clients.json`.
+
+**Microsoft** (<https://entra.microsoft.com>, your Moth app registration):
+
+1. **Entra ID** > **App registrations** > **All applications** > **Moth**.
+2. **API permissions** > **Add a permission** > **Microsoft Graph** > **Delegated permissions**.
+3. Search for **Contacts.ReadWrite** and tick it. Then search for **Tasks.ReadWrite** and tick it.
+4. Click **Add permissions**.
+
+**Google** (<https://console.cloud.google.com>, with the Moth project selected at the top):
+
+1. Search bar: type **People API**, open it, click **Enable**.
+2. Search bar: type **Google Tasks API**, open it, click **Enable**.
+3. Search bar: **Google Auth Platform** > left menu **Data Access** > **Add or remove scopes**.
+4. In **Manually add scopes**, paste these two lines, click **Add to table**, then **Update**,
+   then **Save**:
+
+   ```
+   https://www.googleapis.com/auth/contacts
+   https://www.googleapis.com/auth/tasks
+   ```
+
+Then in Moth, open **People** (bottom of the left pane, or Ctrl+4). Each account shows a
+**Connect contacts** button the first time; click it and allow access on the page that opens.
+Moth asks once per account. Accounts added with a password (plain IMAP) have no online address
+book; use the **On this PC** address book for those people.
+
+Contacts are checked every 30 minutes while Moth is open (change it, or turn syncing off, in
+**Settings > People**).

@@ -11,7 +11,7 @@ namespace WinUIMail.Services;
 /// Windows settings store (ApplicationData.LocalSettings), so they survive restarts and updates.
 /// Removing the app removes them. Change events fire on the UI thread that made the change.
 /// </summary>
-public sealed class AppSettings
+public sealed partial class AppSettings
 {
     private const string ThemeKey = "Theme";
     private const string ReadingPaneKey = "ReadingPane";

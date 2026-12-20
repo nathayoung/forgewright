@@ -131,6 +131,9 @@ public sealed partial class MainWindow : Window
             case Services.WindowsShell.PackagesArgument:
                 ShowPackages();
                 break;
+            case Services.WindowsShell.PeopleArgument:
+                ShowPeople();
+                break;
         }
     }
 
@@ -266,6 +269,10 @@ public sealed partial class MainWindow : Window
         {
             if (ViewModel.Packages.IsEnabled) ShowPackages();
         });
+        Add(Windows.System.VirtualKey.Number4, () =>
+        {
+            if (ViewModel.People.IsEnabled) ShowPeople();
+        });
         Add((Windows.System.VirtualKey)188 /* comma */, () => NavView.SelectedItem = NavView.SettingsItem);
         Add(Windows.System.VirtualKey.N, NewMail);
 
@@ -315,6 +322,8 @@ public sealed partial class MainWindow : Window
     private bool IsOnCalendar => ContentFrame.CurrentSourcePageType == typeof(CalendarPage);
 
     private bool IsOnPackages => ContentFrame.CurrentSourcePageType == typeof(PackagesPage);
+
+    private bool IsOnPeople => ContentFrame.CurrentSourcePageType == typeof(PeoplePage);
 
     private void RootGrid_Loaded(object sender, RoutedEventArgs e)
     {
@@ -377,7 +386,7 @@ public sealed partial class MainWindow : Window
     private void SyncNavigationWithViewModel()
     {
         // Settings, the calendar and packages stay put while mail syncs in the background.
-        if (IsOnSettings || IsOnCalendar || IsOnPackages) return;
+        if (IsOnSettings || IsOnCalendar || IsOnPackages || IsOnPeople) return;
 
         if (!ViewModel.HasAccounts)
         {
@@ -473,7 +482,13 @@ public sealed partial class MainWindow : Window
     }
 
     /// <summary>"Open email" on a package: back to mail, on that email.</summary>
-    public async Task OpenMessageFromPackagesAsync(long messageId)
+    public Task OpenMessageFromPackagesAsync(long messageId) => OpenMessageFromPageAsync(messageId, ShowPackages);
+
+    /// <summary>
+    /// Back to mail, on that email (from the Packages or People page). If it's gone, <paramref name="goBack"/>
+    /// returns to the page and a message says so.
+    /// </summary>
+    public async Task OpenMessageFromPageAsync(long messageId, Action goBack)
     {
         ContentFrame.Navigate(typeof(MailPage), null, new EntranceNavigationTransitionInfo());
         if (await ViewModel.OpenMessageAsync(messageId))
@@ -482,8 +497,29 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        ShowPackages();
-        await ShowMessageAsync("Email not found", "That email is no longer in Moth. It may have been deleted or moved out of the Inbox.");
+        goBack();
+        await ShowMessageAsync("Email not found", "That email is no longer in Moth. It may have been deleted or moved.");
+    }
+
+    private void People_Click(object sender, RoutedEventArgs e) => ShowPeople();
+
+    /// <summary>Brings Moth to the front on the People page.</summary>
+    public void ShowPeople()
+    {
+        try
+        {
+            if (!IsOnPeople)
+            {
+                ContentFrame.Navigate(typeof(PeoplePage), null, new EntranceNavigationTransitionInfo());
+            }
+            NavView.SelectedItem = null;
+            if (NavView.PaneDisplayMode == NavigationViewPaneDisplayMode.LeftMinimal) NavView.IsPaneOpen = false;
+            Activate();
+        }
+        catch (Exception ex)
+        {
+            ShowError(Services.CrashReporter.Report(ex, "Opening people"));
+        }
     }
 
     private void NavView_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
