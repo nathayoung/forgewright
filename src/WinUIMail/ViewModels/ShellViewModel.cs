@@ -29,11 +29,12 @@ public sealed partial class ShellViewModel : ObservableObject
     private readonly Dictionary<Guid, IReadOnlyList<MailFolder>> _accountFolders = [];
 
     public ShellViewModel(MailService mail, MailListViewModel mailList, AppSettings settings, PackagesViewModel packages,
-        PeopleViewModel people)
+        PeopleViewModel people, TasksViewModel tasks)
     {
         _mail = mail;
         Packages = packages;
         People = people;
+        Tasks = tasks;
         _settings = settings;
         _settings.AccountColorChanged += async (_, _) => await RebuildNavAsync();
         MailList = mailList;
@@ -60,6 +61,9 @@ public sealed partial class ShellViewModel : ObservableObject
 
     /// <summary>The People page (contacts); its button shows when it is turned on in Settings.</summary>
     public PeopleViewModel People { get; }
+
+    /// <summary>The Tasks page (To Do, Google Tasks, flagged email); its button shows when it is turned on in Settings.</summary>
+    public TasksViewModel Tasks { get; }
 
     public ObservableCollection<MailAccount> Accounts { get; } = [];
 

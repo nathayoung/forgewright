@@ -15,6 +15,7 @@ public static class WindowsShell
     public const string CalendarArgument = "--calendar";
     public const string PackagesArgument = "--packages";
     public const string PeopleArgument = "--people";
+    public const string TasksArgument = "--tasks";
 
     /// <summary>The startup task in Package.appxmanifest.</summary>
     private const string StartupTaskId = "MothStartup";
@@ -47,8 +48,8 @@ public static class WindowsShell
         }
     }
 
-    /// <summary>Puts New mail, Calendar, Packages and People in the taskbar icon's right-click menu.</summary>
-    public static async Task SetUpJumpListAsync(bool packages, bool people = false)
+    /// <summary>Puts New mail, Calendar, Packages, People and Tasks in the taskbar icon's right-click menu.</summary>
+    public static async Task SetUpJumpListAsync(bool packages, bool people = false, bool tasks = false)
     {
         try
         {
@@ -60,6 +61,7 @@ public static class WindowsShell
             list.Items.Add(Item(CalendarArgument, "Calendar", "Open your calendar"));
             if (packages) list.Items.Add(Item(PackagesArgument, "Packages", "See your deliveries"));
             if (people) list.Items.Add(Item(PeopleArgument, "People", "Open your contacts"));
+            if (tasks) list.Items.Add(Item(TasksArgument, "Tasks", "Open your to-do lists"));
             await list.SaveAsync();
         }
         catch (Exception ex)

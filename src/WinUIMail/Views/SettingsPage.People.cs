@@ -33,7 +33,7 @@ public sealed partial class SettingsPage
     {
         _settings.ContactsEnabled = ContactsSwitch.IsOn;
         EnablePeopleCards();
-        _ = WindowsShell.SetUpJumpListAsync(_settings.PackageTracking, _settings.ContactsEnabled);
+        _ = WindowsShell.SetUpJumpListAsync(_settings.PackageTracking, _settings.ContactsEnabled, _settings.TasksEnabled);
         _ = ShowGlanceAsync();
     }
 
