@@ -185,6 +185,9 @@ public partial class App : Application
             sp.GetRequiredService<PackageStore>(),
             new MailServicePackageSource(sp.GetRequiredService<MailService>())));
 
+        // Templates and quick replies: templates.json next to mail.db.
+        services.AddSingleton(new WinUIMail.Core.Sending.TemplateStore(Path.Combine(ApplicationData.Current.LocalFolder.Path, "templates.json")));
+
         // Theme, reading pane and account colors (Windows app settings store).
         services.AddSingleton<AppSettings>();
         services.AddSingleton<ReadAloud>();

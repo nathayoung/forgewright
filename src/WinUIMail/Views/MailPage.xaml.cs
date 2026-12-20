@@ -45,6 +45,7 @@ public sealed partial class MailPage : Page
             _settings.ConversationViewChanged += Settings_ConversationViewChanged;
             _settings.SwipeChanged += Settings_SwipeChanged;
             ConversationItem.IsChecked = _settings.ConversationView;
+            QuickReplyButton.Visibility = _settings.QuickReplies ? Visibility.Visible : Visibility.Collapsed;
             BuildExtras();
             _settings.ReadingPaneChanged += Settings_ReadingPaneChanged;
             _settings.ListDensityChanged += Settings_ListDensityChanged;

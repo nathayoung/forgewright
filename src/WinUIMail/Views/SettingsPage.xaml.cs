@@ -49,6 +49,7 @@ public sealed partial class SettingsPage : Page
         FillNumberChoices();
         ShowPeopleSettings();
         ShowTaskSettings();
+        ShowTemplateSettings();
         SyncIntervalCombo.SelectedIndex = AppSettings.SyncIntervalChoices.ToList().IndexOf(_settings.SyncIntervalMinutes);
         SwipeRightCombo.SelectedIndex = (int)_settings.SwipeRight;
         SwipeLeftCombo.SelectedIndex = (int)_settings.SwipeLeft;

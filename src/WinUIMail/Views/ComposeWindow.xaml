@@ -72,6 +72,19 @@
                 Icon="Attach"
                 Label="Attach"
                 ToolTipService.ToolTip="Attach files" />
+            <!-- Templates: saved text from Settings > Writing; hidden when turned off there. -->
+            <AppBarButton
+                x:Name="TemplatesButton"
+                Label="Templates"
+                LabelPosition="Collapsed"
+                ToolTipService.ToolTip="Insert a template">
+                <AppBarButton.Icon>
+                    <FontIcon Glyph="&#xE8A5;" />
+                </AppBarButton.Icon>
+                <AppBarButton.Flyout>
+                    <MenuFlyout x:Name="TemplatesMenu" Opening="TemplatesMenu_Opening" />
+                </AppBarButton.Flyout>
+            </AppBarButton>
             <AppBarSeparator />
             <AppBarButton
                 Click="Bold_Click"

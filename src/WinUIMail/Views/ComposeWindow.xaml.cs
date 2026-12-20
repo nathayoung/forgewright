@@ -52,6 +52,8 @@ public sealed partial class ComposeWindow : Window
         };
         AppWindow.Closing += AppWindow_Closing;
 
+        TemplatesButton.Visibility = settings.TemplatesInCompose ? Visibility.Visible : Visibility.Collapsed;
+
         // Address suggestions under To, Cc and Bcc, from the people in mail on this PC and saved contacts.
         ContactSuggestions? contacts = null;
         foreach (var box in new[] { ToBox, CcBox, BccBox }) AddressSuggester.Attach(box, () => contacts);
