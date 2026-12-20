@@ -345,11 +345,6 @@ public sealed partial class MainWindow : Window
         await ShowMessageAsync("Email not found", "That email is no longer in Moth. It may have been deleted or moved out of the Inbox.");
     }
 
-    private async void AddAccount_Click(object sender, RoutedEventArgs e)
-    {
-        await ShowAddAccountDialogAsync();
-    }
-
     private void NavView_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
     {
         if (args.IsSettingsSelected)

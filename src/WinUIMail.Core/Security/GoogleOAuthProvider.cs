@@ -161,7 +161,7 @@ public sealed class GoogleOAuthProvider : IOAuthProvider, ICalendarAccess
 
         if (string.IsNullOrEmpty(storedSecret))
             throw new SignInRequiredException(
-                $"Sign in to {account.EmailAddress} again: Add account > Sign in with Google.");
+                $"Sign in to {account.EmailAddress} again: Settings > Add account > Sign in with Google.");
 
         JsonElement response;
         try
@@ -176,7 +176,7 @@ public sealed class GoogleOAuthProvider : IOAuthProvider, ICalendarAccess
         {
             _tokens.TryRemove(account.Id, out _);
             throw new SignInRequiredException(
-                $"Google needs you to sign in to {account.EmailAddress} again (Add account > Sign in with Google). " +
+                $"Google needs you to sign in to {account.EmailAddress} again (Settings > Add account > Sign in with Google). " +
                 "This happens every 7 days while the Google Cloud app is in Testing mode, or if Moth's access was removed.", ex);
         }
 
@@ -202,7 +202,7 @@ public sealed class GoogleOAuthProvider : IOAuthProvider, ICalendarAccess
             return cached.Token;
 
         if (string.IsNullOrEmpty(storedSecret))
-            throw new SignInRequiredException($"Sign in to {account.EmailAddress} again: Add account > Sign in with Google.");
+            throw new SignInRequiredException($"Sign in to {account.EmailAddress} again: Settings > Add account > Sign in with Google.");
 
         JsonElement response;
         try
@@ -216,7 +216,7 @@ public sealed class GoogleOAuthProvider : IOAuthProvider, ICalendarAccess
         catch (OAuthErrorException ex) when (ex.Error is "invalid_grant" or "unauthorized_client")
         {
             throw new SignInRequiredException(
-                $"Google needs you to sign in to {account.EmailAddress} again (Add account > Sign in with Google).", ex);
+                $"Google needs you to sign in to {account.EmailAddress} again (Settings > Add account > Sign in with Google).", ex);
         }
 
         // The refresh token carries whatever the user allowed; without the calendar box ticked
