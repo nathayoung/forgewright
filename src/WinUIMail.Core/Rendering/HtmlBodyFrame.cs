@@ -25,6 +25,42 @@ public static class HtmlBodyFrame
     /// </summary>
     public static string Wrap(string html) => Head + StripDoctype(html);
 
+    // The only script a print page may run (allowed by its hash, so scripts in the message itself stay blocked).
+    private const string PrintScript = "window.addEventListener('load',function(){window.print();});";
+
+    /// <summary>
+    /// A page for printing one message: a heading with its subject, sender, recipients and date, then the body
+    /// (HTML, or plain text when <paramref name="html"/> is null). It opens the browser's print dialog when it loads.
+    /// </summary>
+    public static string ForPrint(string subject, IEnumerable<(string Label, string Value)> header, string? html, string? text)
+    {
+        var hash = Convert.ToBase64String(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(PrintScript)));
+        var policy = ContentSecurityPolicy + $"; script-src 'sha256-{hash}'";
+        var sb = new System.Text.StringBuilder();
+        sb.Append("<!DOCTYPE html><meta charset=\"utf-8\">");
+        sb.Append("<meta http-equiv=\"Content-Security-Policy\" content=\"").Append(policy).Append("\">");
+        sb.Append("<meta name=\"color-scheme\" content=\"light\">");
+        sb.Append("<title>").Append(Escape(subject)).Append("</title>");
+        sb.Append("<style>html{font-family:'Segoe UI Variable Text','Segoe UI',sans-serif;font-size:14px}")
+          .Append("body{margin:0 8px;overflow-wrap:anywhere}img{max-width:100%;height:auto}")
+          .Append(".moth-head{border-bottom:1px solid #999;margin-bottom:16px;padding-bottom:8px}")
+          .Append(".moth-head h1{font-size:20px;margin:8px 0}.moth-head td{padding:1px 8px 1px 0;vertical-align:top}")
+          .Append(".moth-head td:first-child{color:#555}pre{white-space:pre-wrap;font-family:inherit}</style>");
+        sb.Append("<script>").Append(PrintScript).Append("</script>");
+        sb.Append("<div class=\"moth-head\"><h1>").Append(Escape(subject)).Append("</h1><table>");
+        foreach (var (label, value) in header)
+        {
+            if (string.IsNullOrWhiteSpace(value)) continue;
+            sb.Append("<tr><td>").Append(Escape(label)).Append("</td><td>").Append(Escape(value)).Append("</td></tr>");
+        }
+        sb.Append("</table></div>");
+        if (html is not null) sb.Append("<div>").Append(StripDoctype(html)).Append("</div>");
+        else sb.Append("<pre>").Append(Escape(text ?? "")).Append("</pre>");
+        return sb.ToString();
+    }
+
+    private static string Escape(string text) => System.Net.WebUtility.HtmlEncode(text);
+
     private static string StripDoctype(string html)
     {
         var s = html.TrimStart();

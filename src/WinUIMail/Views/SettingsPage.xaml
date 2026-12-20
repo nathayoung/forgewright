@@ -183,6 +183,42 @@
                     <ToggleSwitch x:Name="ConversationSwitch" Toggled="ConversationSwitch_Toggled" />
                 </toolkit:SettingsCard>
 
+                <toolkit:SettingsExpander Description="Swipe a message in the list with a finger or pen for a quick action" Header="Swipe actions">
+                    <toolkit:SettingsExpander.HeaderIcon>
+                        <FontIcon Glyph="&#xE7C9;" />
+                    </toolkit:SettingsExpander.HeaderIcon>
+                    <ToggleSwitch x:Name="SwipeSwitch" Toggled="SwipeSwitch_Toggled" />
+                    <toolkit:SettingsExpander.Items>
+                        <toolkit:SettingsCard x:Name="SwipeRightCard" Header="Swipe right">
+                            <!-- Same order as Services.SwipeAction; the index is the value. -->
+                            <ComboBox x:Name="SwipeRightCombo" SelectionChanged="SwipeCombo_SelectionChanged">
+                                <x:String>Nothing</x:String>
+                                <x:String>Archive</x:String>
+                                <x:String>Delete</x:String>
+                                <x:String>Mark read or unread</x:String>
+                                <x:String>Flag or unflag</x:String>
+                                <x:String>Pin or unpin</x:String>
+                                <x:String>Snooze until tomorrow</x:String>
+                                <x:String>Junk</x:String>
+                                <x:String>Move to a folder</x:String>
+                            </ComboBox>
+                        </toolkit:SettingsCard>
+                        <toolkit:SettingsCard x:Name="SwipeLeftCard" Header="Swipe left">
+                            <ComboBox x:Name="SwipeLeftCombo" SelectionChanged="SwipeCombo_SelectionChanged">
+                                <x:String>Nothing</x:String>
+                                <x:String>Archive</x:String>
+                                <x:String>Delete</x:String>
+                                <x:String>Mark read or unread</x:String>
+                                <x:String>Flag or unflag</x:String>
+                                <x:String>Pin or unpin</x:String>
+                                <x:String>Snooze until tomorrow</x:String>
+                                <x:String>Junk</x:String>
+                                <x:String>Move to a folder</x:String>
+                            </ComboBox>
+                        </toolkit:SettingsCard>
+                    </toolkit:SettingsExpander.Items>
+                </toolkit:SettingsExpander>
+
                 <!-- ===== Writing ===== -->
                 <TextBlock Style="{StaticResource SectionHeaderStyle}" Text="Writing" />
                 <toolkit:SettingsCard Description="Each account's signature is set under Accounts" Header="Add my signature to replies and forwards">

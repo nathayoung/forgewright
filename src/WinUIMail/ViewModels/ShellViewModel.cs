@@ -552,6 +552,44 @@ public sealed partial class ShellViewModel : ObservableObject
         await RefreshFromCacheAsync();
     }
 
+    /// <summary>Folder menu > Mark all as read.</summary>
+    public async Task MarkFolderReadAsync(FolderItem folder)
+    {
+        await _mail.MarkFolderReadAsync(folder.Id);
+        await RefreshUnreadCountAsync(folder.Id);
+        await MailList.RefreshAsync();
+    }
+
+    /// <summary>Folder menu > Empty folder (Trash and Junk). Returns how many messages were deleted.</summary>
+    public async Task<int> EmptyFolderAsync(FolderItem folder)
+    {
+        var count = await _mail.EmptyFolderAsync(folder.Id);
+        await RefreshUnreadCountAsync(folder.Id);
+        await MailList.RefreshAsync();
+        return count;
+    }
+
+    /// <summary>Makes a folder inside <paramref name="parent"/>, or at the top of the account.</summary>
+    public async Task CreateFolderAsync(Guid accountId, FolderItem? parent, string name)
+    {
+        await _mail.CreateFolderAsync(accountId, parent?.Id, name);
+        await RefreshFromCacheAsync();
+    }
+
+    public async Task RenameFolderAsync(FolderItem folder, string name)
+    {
+        await _mail.RenameFolderAsync(folder.Id, name);
+        await RefreshFromCacheAsync();
+    }
+
+    public async Task DeleteFolderAsync(FolderItem folder)
+    {
+        var wasOpen = SelectedFolder?.Id == folder.Id;
+        await _mail.DeleteFolderAsync(folder.Id);
+        await RefreshFromCacheAsync();
+        if (wasOpen) SelectedFolder = FirstInbox();
+    }
+
     private FolderItem? FirstInbox() =>
         FolderItems().FirstOrDefault(f => f.Role == FolderRole.Inbox) ?? FolderItems().FirstOrDefault();
 

@@ -43,6 +43,10 @@ public sealed partial class SettingsPage : Page
         NewMailAlertsSwitch.IsOn = _settings.NewMailAlerts;
         RunInBackgroundSwitch.IsOn = _settings.RunInBackground;
         TaskbarBadgeSwitch.IsOn = _settings.TaskbarBadge;
+        SwipeSwitch.IsOn = _settings.SwipeEnabled;
+        SwipeRightCombo.SelectedIndex = (int)_settings.SwipeRight;
+        SwipeLeftCombo.SelectedIndex = (int)_settings.SwipeLeft;
+        SwipeRightCard.IsEnabled = SwipeLeftCard.IsEnabled = _settings.SwipeEnabled;
 
         var v = Package.Current.Id.Version;
         // Builds made on a PC (not a tagged release) carry version 0.0.0.0.
@@ -107,6 +111,10 @@ public sealed partial class SettingsPage : Page
         new("Flag or unflag", "Insert"),
         new("Mark read / unread", "Ctrl+Q", "Ctrl+U"),
         new("Pin or unpin", "Ctrl+Shift+P"),
+        new("Select every message in the list", "Ctrl+A"),
+        new("Move to a folder", "Ctrl+Shift+V"),
+        new("Junk / not junk", "Ctrl+Shift+J"),
+        new("Print", "Ctrl+P"),
         new("Back to the list (one pane at a time)", "Esc"),
         new("Bigger / smaller / normal message text", "Ctrl+Plus", "Ctrl+Minus", "Ctrl+0"),
     ];

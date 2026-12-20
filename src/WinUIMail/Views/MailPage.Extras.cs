@@ -26,6 +26,7 @@ public sealed partial class MailPage
     {
         MessageExtras.Children.Clear();
         if (ViewModel.ReadingMessage is null) return;
+        JunkButton.Label = ViewModel.IsInJunk(ViewModel.ReadingMessage) ? "Not junk" : "Junk";
         if (ViewModel.ConversationMessages.Count > 1) MessageExtras.Children.Add(BuildConversation());
         if (ViewModel.Invite is { } invite) MessageExtras.Children.Add(BuildInvite(invite));
         if (ViewModel.Unsubscribe is { } unsubscribe) MessageExtras.Children.Add(BuildUnsubscribe(unsubscribe));
@@ -368,9 +369,9 @@ public sealed partial class MailPage
 
     // ------------------------------------------------------------ pin, snooze, swipe
 
-    private async void PinRow_Click(object sender, RoutedEventArgs e) => await ViewModel.TogglePinAsync(RowMessage(sender));
+    private async void PinRow_Click(object sender, RoutedEventArgs e) => await ViewModel.TogglePinRowsAsync(RowMessage(sender));
 
-    private async void UnsnoozeRow_Click(object sender, RoutedEventArgs e) => await ViewModel.UnsnoozeAsync(RowMessage(sender));
+    private async void UnsnoozeRow_Click(object sender, RoutedEventArgs e) => await ViewModel.ForEachAsync(RowMessage(sender), ViewModel.UnsnoozeAsync);
 
     private async void SnoozeLaterToday_Click(object sender, RoutedEventArgs e) => await SnoozeAsync(RowMessage(sender), SnoozeTimes.LaterToday(DateTime.Now));
 
@@ -393,7 +394,7 @@ public sealed partial class MailPage
     private async void SnoozeOpenPick_Click(object sender, RoutedEventArgs e) => await SnoozePickAsync(ViewModel.SelectedMessage);
 
     private Task SnoozeAsync(MessageItem? message, DateTime localTime) =>
-        ViewModel.SnoozeAsync(message, new DateTimeOffset(localTime));
+        ViewModel.ForEachAsync(message, m => ViewModel.SnoozeAsync(m, new DateTimeOffset(localTime)));
 
     /// <summary>"Pick a date and time": a small dialog with a date and a time.</summary>
     private async Task SnoozePickAsync(MessageItem? message)
@@ -428,13 +429,4 @@ public sealed partial class MailPage
         await SnoozeAsync(message, when);
     }
 
-    private async void SwipeArchive_Invoked(SwipeItem sender, SwipeItemInvokedEventArgs args)
-    {
-        if (args.SwipeControl.DataContext is MessageItem message) await ViewModel.ArchiveAsync(message);
-    }
-
-    private async void SwipeDelete_Invoked(SwipeItem sender, SwipeItemInvokedEventArgs args)
-    {
-        if (args.SwipeControl.DataContext is MessageItem message) await ViewModel.DeleteAsync(message);
-    }
 }

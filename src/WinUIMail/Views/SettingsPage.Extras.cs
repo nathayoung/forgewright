@@ -25,6 +25,18 @@ public sealed partial class SettingsPage
         App.RunInBackgroundChanged(RunInBackgroundSwitch.IsOn);
     }
 
+    private void SwipeSwitch_Toggled(object sender, RoutedEventArgs e)
+    {
+        _settings.SwipeEnabled = SwipeSwitch.IsOn;
+        SwipeRightCard.IsEnabled = SwipeLeftCard.IsEnabled = SwipeSwitch.IsOn;
+    }
+
+    private void SwipeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (SwipeRightCombo.SelectedIndex >= 0) _settings.SwipeRight = (SwipeAction)SwipeRightCombo.SelectedIndex;
+        if (SwipeLeftCombo.SelectedIndex >= 0) _settings.SwipeLeft = (SwipeAction)SwipeLeftCombo.SelectedIndex;
+    }
+
     private void TaskbarBadgeSwitch_Toggled(object sender, RoutedEventArgs e) =>
         _settings.TaskbarBadge = TaskbarBadgeSwitch.IsOn;
 
