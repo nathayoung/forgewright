@@ -23,6 +23,7 @@ public sealed partial class MailPage : Page
         ViewModel = App.Services.GetRequiredService<MailListViewModel>();
         Shell = App.Services.GetRequiredService<ShellViewModel>();
         _settings = App.Services.GetRequiredService<AppSettings>();
+        _readAloud = App.Services.GetRequiredService<ReadAloud>();
         InitializeComponent();
         ApplyLayout();
         ApplyDensity();
@@ -40,6 +41,7 @@ public sealed partial class MailPage : Page
             _settings.ReadingPaneChanged += Settings_ReadingPaneChanged;
             _settings.ListDensityChanged += Settings_ListDensityChanged;
             _settings.ReadingTextSizeChanged += Settings_ReadingTextSizeChanged;
+            _readAloud.SpeakingChanged += ReadAloud_SpeakingChanged;
             ApplyLayout();
             ApplyDensity();
             _ = ShowHtmlAsync(ViewModel.BodyHtml);
@@ -50,10 +52,16 @@ public sealed partial class MailPage : Page
             _settings.ReadingPaneChanged -= Settings_ReadingPaneChanged;
             _settings.ListDensityChanged -= Settings_ListDensityChanged;
             _settings.ReadingTextSizeChanged -= Settings_ReadingTextSizeChanged;
+            _readAloud.SpeakingChanged -= ReadAloud_SpeakingChanged;
+            _readAloud.Stop();
         };
     }
 
     private readonly AppSettings _settings;
+    private readonly ReadAloud _readAloud;
+
+    /// <summary>The open HTML message as drawn, for Read aloud; null for plain-text messages.</summary>
+    private MailDocument? _shownDocument;
 
     public MailListViewModel ViewModel { get; }
 
@@ -64,6 +72,10 @@ public sealed partial class MailPage : Page
         if (e.PropertyName == nameof(MailListViewModel.Filter))
         {
             SyncFilterMenu();
+        }
+        else if (e.PropertyName == nameof(MailListViewModel.SelectedMessage))
+        {
+            _readAloud.Stop(); // a new message was opened
         }
         else if (e.PropertyName == nameof(MailListViewModel.BodyHtml))
         {
@@ -372,6 +384,7 @@ public sealed partial class MailPage : Page
     {
         var version = ++_renderVersion;
         HtmlBodyHost.Content = null;
+        _shownDocument = null;
         if (html is null) return;
 
         try
@@ -379,6 +392,7 @@ public sealed partial class MailPage : Page
             var document = await Task.Run(() => MailHtmlConverter.Convert(html));
             if (version != _renderVersion) return;
 
+            _shownDocument = document.IsEmpty ? null : document;
             HtmlBodyHost.Content = document.IsEmpty
                 ? MailBodyRenderer.PlainText(ViewModel.BodyText is { Length: > 0 } text ? text : "(This message has no text.)")
                 : new MailBodyRenderer(OpenExternallyAsync, _settings.ReadingTextSize.Scale()).Render(document);
@@ -391,6 +405,36 @@ public sealed partial class MailPage : Page
             ViewModel.ErrorMessage = $"Couldn't show this message's formatting: {ex.Message}";
         }
     }
+
+    /// <summary>Reads the open message aloud (sender, subject, then the text without quoted replies), or stops reading.</summary>
+    private async void ReadAloud_Click(object sender, RoutedEventArgs e)
+    {
+        if (_readAloud.IsSpeaking)
+        {
+            _readAloud.Stop();
+            return;
+        }
+
+        if (ViewModel.SelectedMessage is not { } message) return;
+        var body = _shownDocument is { } document
+            ? SpokenText.FromDocument(document)
+            : SpokenText.FromPlainText(ViewModel.BodyText ?? string.Empty);
+        try
+        {
+            await _readAloud.SpeakAsync(SpokenText.For(message.FromName, message.Subject, body));
+        }
+        catch (Exception ex)
+        {
+            ViewModel.ErrorMessage = $"Couldn't read this message aloud. Check that a voice is installed in Windows Settings > Time & language > Speech. ({ex.Message})";
+        }
+    }
+
+    private void ReadAloud_SpeakingChanged(object? sender, EventArgs e) => DispatcherQueue.TryEnqueue(() =>
+    {
+        var speaking = _readAloud.IsSpeaking;
+        ReadAloudButton.Label = speaking ? "Stop reading" : "Read aloud";
+        ReadAloudIcon.Glyph = speaking ? "\uE71A" : "\uF2B7";
+    });
 
     /// <summary>
     /// Saves the message's HTML to Moth's temporary folder and opens it in the default browser,

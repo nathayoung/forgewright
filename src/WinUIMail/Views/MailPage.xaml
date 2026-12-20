@@ -536,6 +536,17 @@
                             <FontIcon Glyph="{x:Bind ViewModel.SelectedMessage.ReadGlyph, Mode=OneWay, FallbackValue='&#xE715;'}" />
                         </AppBarButton.Icon>
                     </AppBarButton>
+                    <!-- Windows' own text-to-speech voice reads the message; a second click stops it. -->
+                    <AppBarButton
+                        x:Name="ReadAloudButton"
+                        Click="ReadAloud_Click"
+                        IsEnabled="{x:Bind ViewModel.HasSelection, Mode=OneWay}"
+                        Label="Read aloud"
+                        ToolTipService.ToolTip="Read this message out loud with the Windows voice">
+                        <AppBarButton.Icon>
+                            <FontIcon x:Name="ReadAloudIcon" Glyph="&#xF2B7;" />
+                        </AppBarButton.Icon>
+                    </AppBarButton>
                     <!-- Shows the full original formatting in the default browser (scripts and remote pictures still blocked). -->
                     <AppBarButton
                         Click="OpenInBrowser_Click"
