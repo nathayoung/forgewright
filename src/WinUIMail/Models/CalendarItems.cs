@@ -26,6 +26,14 @@ public sealed class CalendarEventItem(CalendarEvent e, CalendarInfo? calendar, s
     public DateTime LocalStart => Event.StartUtc.ToLocalTime().DateTime;
     public DateTime LocalEnd => Event.EndUtc.ToLocalTime().DateTime;
 
+    /// <summary>
+    /// Covers more than one day (a vacation, a trip): the month grid draws it as one bar across
+    /// the days instead of a chip in every day.
+    /// </summary>
+    public bool IsMultiDay => Event.IsAllDay
+        ? Event.LastDate > Event.StartDate
+        : LocalEnd > LocalStart && LocalEnd.AddTicks(-1).Date > LocalStart.Date;
+
     /// <summary>"All day", "9:00 AM – 10:00 AM", or a date range for multi-day events.</summary>
     public string TimeText
     {
@@ -106,8 +114,6 @@ public sealed class CalendarDayItem(DateOnly date, bool inMonth, bool isToday, I
     public bool IsInMonth { get; } = inMonth;
     public bool IsToday { get; } = isToday;
     public IReadOnlyList<CalendarEventItem> Events { get; } = events;
-    public IEnumerable<CalendarEventItem> ShownEvents => Events.Take(MaxShown);
-    public string MoreText => Events.Count > MaxShown ? $"+{Events.Count - MaxShown} more" : "";
 }
 
 /// <summary>A calendar's show/hide checkbox in the Calendars menu.</summary>
