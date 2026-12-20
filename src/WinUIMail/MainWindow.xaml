@@ -146,6 +146,18 @@
                 footer items too, and the folder template's x:Bind code crashes on anything that isn't a folder.
             -->
             <NavigationView.PaneFooter>
+                <StackPanel>
+                <Button
+                    Margin="4,4,12,0"
+                    HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Left"
+                    Click="Calendar_Click"
+                    Style="{StaticResource SubtleButtonStyle}">
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <FontIcon FontSize="16" Glyph="&#xE787;" />
+                        <TextBlock Text="Calendar" />
+                    </StackPanel>
+                </Button>
                 <Button
                     Margin="4,4,12,4"
                     HorizontalAlignment="Stretch"
@@ -157,6 +169,7 @@
                         <TextBlock Text="Add account" />
                     </StackPanel>
                 </Button>
+                </StackPanel>
             </NavigationView.PaneFooter>
 
             <Frame x:Name="ContentFrame" />
