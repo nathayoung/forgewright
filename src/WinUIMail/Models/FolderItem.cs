@@ -24,7 +24,19 @@ public sealed partial class FolderItem(MailFolder folder, string accountEmail, s
 
     public FolderRole Role => Folder.Role;
 
-    public string Name => Folder.Role == FolderRole.Inbox ? "Inbox" : Folder.DisplayName;
+    public string Name => IsAllInboxes ? Folder.DisplayName : Folder.Role == FolderRole.Inbox ? "Inbox" : Folder.DisplayName;
+
+    /// <summary>Id of the "All inboxes" item; real folders have positive ids.</summary>
+    public const long AllInboxesId = -1;
+
+    /// <summary>The "All inboxes" item at the top of the pane: every account's inbox in one list.</summary>
+    public bool IsAllInboxes => Folder.Id == AllInboxesId;
+
+    /// <summary>Makes the "All inboxes" item (only shown when there are several accounts).</summary>
+    public static FolderItem AllInboxes() => new(
+        new MailFolder { Id = AllInboxesId, AccountId = Guid.Empty, FullName = "", DisplayName = "All inboxes", Role = FolderRole.Inbox },
+        "Every account's inbox together",
+        "#0078D4");
 
     /// <summary>Folders shown nested under this one in the pane.</summary>
     public ObservableCollection<FolderItem> Children { get; } = [];
@@ -33,7 +45,7 @@ public sealed partial class FolderItem(MailFolder folder, string accountEmail, s
     public bool CanMove => Folder.Role == FolderRole.Other && Folder.Delimiter is not null;
 
     /// <summary>Segoe Fluent Icons glyph for the folder's role.</summary>
-    public string Glyph => Folder.Role switch
+    public string Glyph => IsAllInboxes ? "\uE8A9" : Folder.Role switch
     {
         FolderRole.Inbox => "\uE715",
         FolderRole.Drafts => "\uE70B",
@@ -67,8 +79,26 @@ public sealed partial class FolderItem(MailFolder folder, string accountEmail, s
     };
 }
 
-/// <summary>A non-clickable heading in the navigation pane, one per account when there are several.</summary>
-public sealed record AccountHeaderItem(Guid AccountId, string Title, string AccountColor)
+/// <summary>
+/// An account in the navigation pane (when there are several): its address with its folders
+/// under it. Click it to fold the folders away; Moth remembers which accounts are folded.
+/// </summary>
+public sealed partial class AccountNavItem(Guid accountId, string title, string accountColor, bool isExpanded, Action<Guid, bool> expandedChanged)
+    : ObservableObject
 {
-    public SolidColorBrush AccountBrush { get; } = AccountBrushes.For(AccountColor);
+    public Guid AccountId { get; } = accountId;
+
+    public string Title { get; } = title;
+
+    public string AccountColor { get; } = accountColor;
+
+    public SolidColorBrush AccountBrush { get; } = AccountBrushes.For(accountColor);
+
+    /// <summary>The account's top-level folders.</summary>
+    public ObservableCollection<FolderItem> Children { get; } = [];
+
+    [ObservableProperty]
+    public partial bool IsExpanded { get; set; } = isExpanded;
+
+    partial void OnIsExpandedChanged(bool value) => expandedChanged(AccountId, value);
 }

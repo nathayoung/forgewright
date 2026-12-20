@@ -22,20 +22,25 @@
             <!-- The folder pane holds account headings (when there are several accounts) and folders. -->
             <views:NavItemTemplateSelector x:Key="NavItemTemplateSelector">
                 <views:NavItemTemplateSelector.AccountTemplate>
-                    <DataTemplate x:DataType="models:AccountHeaderItem">
+                    <DataTemplate x:DataType="models:AccountNavItem">
                         <!--
-                            Dropping a folder on its account's heading moves it to the top level.
-                            The header's built-in template only shows text, so Content must be the
-                            account's address itself (a panel with a color dot showed up blank).
-                            The account's color is on its folder icons.
+                            An account with its folders under it; clicking it folds them away (remembered).
+                            It isn't selectable itself. Dropping a folder on it moves the folder to the top level.
                         -->
-                        <NavigationViewItemHeader
+                        <NavigationViewItem
                             AllowDrop="True"
                             Content="{x:Bind Title}"
                             DragOver="AccountHeader_DragOver"
                             Drop="AccountHeader_Drop"
+                            IsExpanded="{x:Bind IsExpanded, Mode=TwoWay}"
+                            MenuItemsSource="{x:Bind Children}"
+                            SelectsOnInvoked="False"
                             Tag="{x:Bind}"
-                            ToolTipService.ToolTip="{x:Bind Title}" />
+                            ToolTipService.ToolTip="{x:Bind Title}">
+                            <NavigationViewItem.Icon>
+                                <FontIcon Foreground="{x:Bind AccountBrush}" Glyph="&#xE77B;" />
+                            </NavigationViewItem.Icon>
+                        </NavigationViewItem>
                     </DataTemplate>
                 </views:NavItemTemplateSelector.AccountTemplate>
                 <views:NavItemTemplateSelector.FolderTemplate>

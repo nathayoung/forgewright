@@ -16,6 +16,7 @@ public sealed class AppSettings
     private const string ThemeKey = "Theme";
     private const string ReadingPaneKey = "ReadingPane";
     private const string AccountColorPrefix = "AccountColor.";
+    private const string AccountCollapsedPrefix = "AccountCollapsed.";
     private const string CalendarRemindersKey = "CalendarReminders";
     private const string MarkReadKey = "MarkReadOnOpen";
     private const string ReadingTextSizeKey = "ReadingTextSize";
@@ -176,5 +177,18 @@ public sealed class AppSettings
         if (raiseChanged) AccountColorChanged?.Invoke(this, accountId);
     }
 
-    public void RemoveAccountColor(Guid accountId) => _values.Remove(AccountColorPrefix + accountId);
+    public void RemoveAccountColor(Guid accountId)
+    {
+        _values.Remove(AccountColorPrefix + accountId);
+        _values.Remove(AccountCollapsedPrefix + accountId);
+    }
+
+    /// <summary>Whether the account's folders show in the folder pane (folded away when false).</summary>
+    public bool GetAccountExpanded(Guid accountId) => _values[AccountCollapsedPrefix + accountId] is not true;
+
+    public void SetAccountExpanded(Guid accountId, bool expanded)
+    {
+        if (expanded) _values.Remove(AccountCollapsedPrefix + accountId);
+        else _values[AccountCollapsedPrefix + accountId] = true;
+    }
 }

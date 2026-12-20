@@ -76,7 +76,8 @@ public sealed partial class MailListViewModel(MailService mail, Services.AppSett
     {
         if (Folder?.Id != folder.Id || ReferenceEquals(Folder, folder)) return;
         Folder = folder;
-        if (IsSearching) return; // search results come from many folders; the next refresh recolors them
+        // Search results and "All inboxes" come from many folders; the next refresh recolors them.
+        if (IsSearching || folder.IsAllInboxes) return;
         foreach (var message in Messages)
         {
             message.AccountBrush = folder.AccountBrush;
@@ -216,6 +217,23 @@ public sealed partial class MailListViewModel(MailService mail, Services.AppSett
             }
 
             return rows;
+        }
+
+        if (Folder is { IsAllInboxes: true })
+        {
+            // Every account's inbox, newest first across all of them.
+            var inboxes = (FolderLookup?.Invoke().Values ?? [])
+                .Where(f => f.Role == FolderRole.Inbox && !f.IsAllInboxes)
+                .ToList();
+            var rows = new List<(MessageSummary, FolderItem)>();
+            foreach (var inbox in inboxes)
+            {
+                rows.AddRange((await mail.GetMessagesAsync(inbox.Id, 0, PageSize))
+                    .Where(s => Filter.Matches(s))
+                    .Select(s => (s, inbox)));
+            }
+
+            return rows.OrderByDescending(r => r.Item1.Date).Take(PageSize).ToList();
         }
 
         if (Folder is { } open)

@@ -364,7 +364,7 @@ public sealed partial class MainWindow : Window
 
     private void AccountHeader_DragOver(object sender, DragEventArgs e)
     {
-        var header = (sender as FrameworkElement)?.Tag as AccountHeaderItem;
+        var header = (sender as FrameworkElement)?.Tag as AccountNavItem;
         AcceptIf(e, _draggedFolder is { } dragged && header is not null && dragged.AccountId == header.AccountId &&
             ViewModel.CanMoveFolder(dragged, null), "Move to the top level");
     }
@@ -372,7 +372,7 @@ public sealed partial class MainWindow : Window
     private async void AccountHeader_Drop(object sender, DragEventArgs e)
     {
         e.Handled = true;
-        if (_draggedFolder is { } dragged && (sender as FrameworkElement)?.Tag is AccountHeaderItem header &&
+        if (_draggedFolder is { } dragged && (sender as FrameworkElement)?.Tag is AccountNavItem header &&
             dragged.AccountId == header.AccountId)
         {
             _draggedFolder = null;

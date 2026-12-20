@@ -5,7 +5,7 @@ using WinUIMail.Models;
 namespace WinUIMail.Views;
 
 /// <summary>
-/// Picks the navigation pane template: a heading for an account, a clickable item for a folder.
+/// Picks the navigation pane template: an account (folds its folders away), or a folder.
 /// Anything else gets no template: the folder template's x:Bind code casts its item to FolderItem
 /// and would crash on any other object NavigationView asks about.
 /// </summary>
@@ -17,7 +17,7 @@ public sealed partial class NavItemTemplateSelector : DataTemplateSelector
 
     protected override DataTemplate? SelectTemplateCore(object item) => item switch
     {
-        AccountHeaderItem => AccountTemplate,
+        AccountNavItem => AccountTemplate,
         FolderItem => FolderTemplate,
         _ => null,
     };
