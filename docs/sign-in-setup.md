@@ -141,7 +141,7 @@ every 10 minutes while open (or when you click **Sync**), and shows them even wh
 ## 5. Contacts and tasks
 
 The **People** page syncs your Outlook contacts through **Microsoft Graph** and your Google contacts
-through the **Google People API**. The **Tasks** page (coming next) syncs **Microsoft To Do** and
+through the **Google People API**. The **Tasks** page syncs **Microsoft To Do** and
 **Google Tasks** the same way. Both need permissions added once, like the calendar did. Do all of
 this in one go (about 5 minutes); you don't need to change `oauth-clients.json`.
 
@@ -170,5 +170,6 @@ Then in Moth, open **People** (bottom of the left pane, or Ctrl+4). Each account
 Moth asks once per account. Accounts added with a password (plain IMAP) have no online address
 book; use the **On this PC** address book for those people.
 
-Contacts are checked every 30 minutes while Moth is open (change it, or turn syncing off, in
-**Settings > People**).
+For tasks, open **Tasks** (Ctrl+5) and click **Connect tasks** the same way. Contacts and tasks are
+checked every 30 minutes while Moth is open (change it, or turn syncing off, in
+**Settings > People** and **Settings > Tasks**).

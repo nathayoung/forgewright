@@ -134,6 +134,9 @@ public sealed partial class MainWindow : Window
             case Services.WindowsShell.PeopleArgument:
                 ShowPeople();
                 break;
+            case Services.WindowsShell.TasksArgument:
+                ShowTasks();
+                break;
         }
     }
 
@@ -273,6 +276,10 @@ public sealed partial class MainWindow : Window
         {
             if (ViewModel.People.IsEnabled) ShowPeople();
         });
+        Add(Windows.System.VirtualKey.Number5, () =>
+        {
+            if (ViewModel.Tasks.IsEnabled) ShowTasks();
+        });
         Add((Windows.System.VirtualKey)188 /* comma */, () => NavView.SelectedItem = NavView.SettingsItem);
         Add(Windows.System.VirtualKey.N, NewMail);
 
@@ -324,6 +331,8 @@ public sealed partial class MainWindow : Window
     private bool IsOnPackages => ContentFrame.CurrentSourcePageType == typeof(PackagesPage);
 
     private bool IsOnPeople => ContentFrame.CurrentSourcePageType == typeof(PeoplePage);
+
+    private bool IsOnTasks => ContentFrame.CurrentSourcePageType == typeof(TasksPage);
 
     private void RootGrid_Loaded(object sender, RoutedEventArgs e)
     {
@@ -386,7 +395,7 @@ public sealed partial class MainWindow : Window
     private void SyncNavigationWithViewModel()
     {
         // Settings, the calendar and packages stay put while mail syncs in the background.
-        if (IsOnSettings || IsOnCalendar || IsOnPackages || IsOnPeople) return;
+        if (IsOnSettings || IsOnCalendar || IsOnPackages || IsOnPeople || IsOnTasks) return;
 
         if (!ViewModel.HasAccounts)
         {
@@ -502,6 +511,27 @@ public sealed partial class MainWindow : Window
     }
 
     private void People_Click(object sender, RoutedEventArgs e) => ShowPeople();
+
+    private void Tasks_Click(object sender, RoutedEventArgs e) => ShowTasks();
+
+    /// <summary>Brings Moth to the front on the Tasks page.</summary>
+    public void ShowTasks()
+    {
+        try
+        {
+            if (!IsOnTasks)
+            {
+                ContentFrame.Navigate(typeof(TasksPage), null, new EntranceNavigationTransitionInfo());
+            }
+            NavView.SelectedItem = null;
+            if (NavView.PaneDisplayMode == NavigationViewPaneDisplayMode.LeftMinimal) NavView.IsPaneOpen = false;
+            Activate();
+        }
+        catch (Exception ex)
+        {
+            ShowError(Services.CrashReporter.Report(ex, "Opening tasks"));
+        }
+    }
 
     /// <summary>Brings Moth to the front on the People page.</summary>
     public void ShowPeople()

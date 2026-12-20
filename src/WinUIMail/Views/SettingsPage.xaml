@@ -456,6 +456,45 @@
                     </toolkit:SettingsExpander.Items>
                 </toolkit:SettingsExpander>
 
+                <!-- ===== Tasks ===== -->
+                <TextBlock Style="{StaticResource SectionHeaderStyle}" Text="Tasks" />
+                <toolkit:SettingsExpander
+                    Description="Shows the Tasks page (Ctrl+5) with Microsoft To Do and Google Tasks lists, a list on this PC, and flagged email"
+                    Header="Tasks">
+                    <toolkit:SettingsExpander.HeaderIcon>
+                        <FontIcon Glyph="&#xE73A;" />
+                    </toolkit:SettingsExpander.HeaderIcon>
+                    <ToggleSwitch x:Name="TasksSwitch" Toggled="TasksSwitch_Toggled" />
+                    <toolkit:SettingsExpander.Items>
+                        <toolkit:SettingsCard
+                            x:Name="TasksOnlineCard"
+                            Description="Downloads the To Do and Google Tasks lists of accounts added with Sign in with Microsoft or Google, and saves changes back. When off, only the list on this PC is used."
+                            Header="Sync tasks with Microsoft and Google">
+                            <ToggleSwitch x:Name="TasksOnlineSwitch" Toggled="TasksOnlineSwitch_Toggled" />
+                        </toolkit:SettingsCard>
+                        <toolkit:SettingsCard x:Name="TaskSyncCard" Header="Check tasks">
+                            <ComboBox x:Name="TaskSyncCombo" />
+                        </toolkit:SettingsCard>
+                        <toolkit:SettingsCard
+                            x:Name="FlaggedTasksCard"
+                            Description="Flagged messages from every account show as a Flagged email list. Ticking one removes its flag."
+                            Header="Show flagged email as tasks">
+                            <ToggleSwitch x:Name="FlaggedTasksSwitch" Toggled="FlaggedTasksSwitch_Toggled" />
+                        </toolkit:SettingsCard>
+                        <toolkit:SettingsCard x:Name="CompletedTasksCard" Description="Finished tasks stay under Completed at the bottom of each list" Header="Show completed tasks">
+                            <ToggleSwitch x:Name="CompletedTasksSwitch" Toggled="CompletedTasksSwitch_Toggled" />
+                        </toolkit:SettingsCard>
+                        <toolkit:SettingsCard x:Name="TaskSortCard" Header="Sort tasks by">
+                            <ComboBox x:Name="TaskSortCombo" SelectionChanged="TaskSortCombo_SelectionChanged">
+                                <ComboBoxItem Content="Due date" />
+                                <ComboBoxItem Content="Starred first" />
+                                <ComboBoxItem Content="Newest first" />
+                                <ComboBoxItem Content="Title" />
+                            </ComboBox>
+                        </toolkit:SettingsCard>
+                    </toolkit:SettingsExpander.Items>
+                </toolkit:SettingsExpander>
+
                 <!-- ===== Keyboard ===== -->
                 <TextBlock Style="{StaticResource SectionHeaderStyle}" Text="Keyboard" />
                 <toolkit:SettingsExpander

@@ -204,6 +204,17 @@ public class MailStoreTests
     }
 
     [Fact]
+    public async Task Flagged_mail_lists_only_flagged_messages_newest_first()
+    {
+        var (t, _, inbox) = await SeedAsync();
+        await using var __ = t;
+        var now = DateTimeOffset.UtcNow;
+        await t.Store.UpsertMessagesAsync(inbox.Id,
+            [Msg(1, "old", now.AddDays(-1), MessageFlags.Flagged), Msg(2, "new", now, MessageFlags.Flagged | MessageFlags.Seen), Msg(3, "plain", now)]);
+        Assert.Equal(["new", "old"], (await t.Store.GetFlaggedAsync()).Select(m => m.Subject));
+    }
+
+    [Fact]
     public async Task Search_needs_every_word_and_looks_in_recipients_and_downloaded_text()
     {
         var (t, account, inbox) = await SeedAsync();

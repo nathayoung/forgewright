@@ -42,6 +42,9 @@ public sealed partial class SettingsPage
             ("Contacts checked", !_settings.ContactsEnabled ? "Off (People page hidden)"
                 : !_settings.ContactsSyncOnline ? "Not synced (only On this PC)"
                 : Every(_settings.ContactSyncMinutes, "Only when you press Sync")),
+            ("Tasks checked", !_settings.TasksEnabled ? "Off (Tasks page hidden)"
+                : !_settings.TasksSyncOnline ? "Not synced (only On this PC)"
+                : Every(_settings.TaskSyncMinutes, "Only when you press Sync")),
         ];
 
         GlanceGrid.Children.Clear();

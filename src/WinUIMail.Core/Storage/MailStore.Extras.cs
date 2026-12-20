@@ -296,6 +296,27 @@ public sealed partial class MailStore
         return rows.Where(m => m.MessageId is null || seen.Add(m.MessageId)).Take(limit).ToList();
     }
 
+    // ------------------------------------------------------- flagged mail (Tasks page)
+
+    /// <summary>
+    /// Every flagged message (not in Trash or Junk), newest first, one row per message even when Gmail keeps it
+    /// in several folders. The Tasks page shows these as "Flagged email".
+    /// </summary>
+    public async Task<IReadOnlyList<MessageSummary>> GetFlaggedAsync(int limit = 500, CancellationToken ct = default)
+    {
+        await using var db = await OpenAsync(ct).ConfigureAwait(false);
+        await using var cmd = db.CreateCommand();
+        cmd.CommandText = """
+            SELECT m.* FROM messages m JOIN folders f ON f.id = m.folder_id
+            WHERE f.role NOT IN (4, 5) AND (m.flags & 4) <> 0
+            ORDER BY m.date_utc DESC LIMIT $limit;
+            """;
+        cmd.Parameters.AddWithValue("$limit", limit);
+        var rows = await ReadMessagesAsync(cmd, ct).ConfigureAwait(false);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        return rows.Where(m => m.MessageId is null || seen.Add(m.MessageId)).ToList();
+    }
+
     // ------------------------------------------------------- address suggestions
 
     /// <summary>
