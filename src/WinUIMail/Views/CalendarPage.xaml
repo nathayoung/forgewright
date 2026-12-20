@@ -37,7 +37,19 @@
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
+                <Button
+                    Grid.Column="7"
+                    Margin="4,0,0,0"
+                    Click="NewEvent_Click"
+                    Style="{StaticResource AccentButtonStyle}"
+                    ToolTipService.ToolTip="New event (or double-click a day)">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <FontIcon FontSize="14" Glyph="&#xE710;" />
+                        <TextBlock Text="New event" />
+                    </StackPanel>
+                </Button>
                 <Button
                     Command="{x:Bind ViewModel.TodayCommand}"
                     Content="Today"
@@ -282,6 +294,48 @@
                             Style="{StaticResource CaptionTextBlockStyle}"
                             Text="{x:Bind ViewModel.SelectedEvent.CalendarLabel, Mode=OneWay, FallbackValue=''}"
                             TextWrapping="Wrap" />
+                        <!-- Answer an invitation -->
+                        <StackPanel
+                            Margin="0,4,0,0"
+                            Orientation="Horizontal"
+                            Spacing="6"
+                            Visibility="{x:Bind ViewModel.SelectedEvent.CanRespond, Mode=OneWay, FallbackValue=Collapsed}">
+                            <Button Click="Accept_Click" Content="Accept" />
+                            <Button Click="Maybe_Click" Content="Maybe" />
+                            <Button Click="Decline_Click" Content="Decline" />
+                        </StackPanel>
+                        <!-- Change or delete the user's own event -->
+                        <StackPanel
+                            Margin="0,4,0,0"
+                            Orientation="Horizontal"
+                            Spacing="6"
+                            Visibility="{x:Bind ViewModel.SelectedEvent.CanEdit, Mode=OneWay, FallbackValue=Collapsed}">
+                            <Button Click="Edit_Click">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <FontIcon FontSize="14" Glyph="&#xE70F;" />
+                                    <TextBlock Text="Edit" />
+                                </StackPanel>
+                            </Button>
+                            <Button>
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <FontIcon FontSize="14" Glyph="&#xE74D;" />
+                                    <TextBlock Text="Delete" />
+                                </StackPanel>
+                                <Button.Flyout>
+                                    <Flyout x:Name="DeleteFlyout">
+                                        <StackPanel MaxWidth="260" Spacing="12">
+                                            <TextBlock
+                                                Text="Delete this event from your calendar? Guests are told it's cancelled."
+                                                TextWrapping="Wrap" />
+                                            <Button
+                                                Click="ConfirmDelete_Click"
+                                                Content="Delete"
+                                                Style="{StaticResource AccentButtonStyle}" />
+                                        </StackPanel>
+                                    </Flyout>
+                                </Button.Flyout>
+                            </Button>
+                        </StackPanel>
                         <HyperlinkButton
                             Padding="0"
                             Content="Join online meeting"

@@ -83,6 +83,13 @@ public sealed class CalendarEventItem(CalendarEvent e, CalendarInfo? calendar, s
         ? "Open in Google Calendar"
         : "Open in Outlook";
 
+    /// <summary>The user can change or delete it: their own event in a calendar they can write to.</summary>
+    public bool CanEdit { get; } = calendar?.CanEdit == true && e.MyResponse is EventResponse.Organizer or EventResponse.None;
+
+    /// <summary>An invitation the user can answer.</summary>
+    public bool CanRespond { get; } = calendar?.CanEdit == true &&
+        e.MyResponse is EventResponse.NotResponded or EventResponse.Accepted or EventResponse.Tentative or EventResponse.Declined;
+
     /// <summary>Declined events are drawn faded.</summary>
     public double Opacity => Event.MyResponse == EventResponse.Declined ? 0.55 : 1.0;
 }
@@ -140,4 +147,10 @@ public sealed class CalendarAccountItem(MailAccount account, CalendarAccountStat
         : Status.Message ?? "";
 
     public InfoBarSeverity Severity => NeedsAccess ? InfoBarSeverity.Informational : InfoBarSeverity.Warning;
+}
+
+/// <summary>A calendar the user can add events to, for the event editor's Calendar box.</summary>
+public sealed record CalendarChoice(CalendarInfo Calendar, string AccountEmail)
+{
+    public string Label => $"{Calendar.Name} ({AccountEmail})";
 }
