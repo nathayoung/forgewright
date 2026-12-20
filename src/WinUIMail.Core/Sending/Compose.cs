@@ -37,6 +37,18 @@ public sealed record ComposeStart
 
     public OriginalMessage? Original { get; init; }
 
+    /// <summary>Bcc of a reopened draft.</summary>
+    public IReadOnlyList<EmailAddress> Bcc { get; init; } = [];
+
+    /// <summary>The text of a reopened draft, put back in the editor.</summary>
+    public ComposedText? Text { get; init; }
+
+    /// <summary>Attachments of a reopened draft.</summary>
+    public IReadOnlyList<OutgoingAttachment> Attachments { get; init; } = [];
+
+    /// <summary>The Message-ID of a reopened draft, kept so saving and sending replace it.</summary>
+    public string? MessageId { get; init; }
+
     public static ComposeStart New(Guid accountId, IReadOnlyList<EmailAddress>? to = null) =>
         new() { Kind = ComposeKind.New, AccountId = accountId, To = to ?? [] };
 
@@ -118,16 +130,25 @@ public sealed record ComposeStart
 /// <summary>Puts what was typed and the earlier message together into the message that is sent.</summary>
 public static class MailComposer
 {
+    // Markers on the parts Moth writes, so a saved draft can be split back into what was typed and the earlier message.
+    internal const string Marker = "data-moth";
+    internal const string TextPart = "text";
+    internal const string OriginalPart = "original";
+    internal const string HeaderPart = "header";
+    internal const string BodyPart = "body";
+    internal const string KindAttribute = "data-moth-kind";
+
     public static OutgoingMessage Build(ComposeStart start, ComposedText typed, IReadOnlyList<EmailAddress> to,
         IReadOnlyList<EmailAddress> cc, IReadOnlyList<EmailAddress> bcc, string subject,
-        IReadOnlyList<OutgoingAttachment> attachments)
+        IReadOnlyList<OutgoingAttachment> attachments, string? messageId = null)
     {
-        var html = new StringBuilder(typed.ToHtml());
+        var html = new StringBuilder($"<div {Marker}=\"{TextPart}\">").Append(typed.ToHtml()).Append("</div>");
         var text = new StringBuilder(typed.ToPlainText());
         if (start.Original is { } original) AppendOriginal(original, html, text);
 
         return new OutgoingMessage
         {
+            MessageId = messageId ?? start.MessageId,
             To = to,
             Cc = cc,
             Bcc = bcc,
@@ -144,12 +165,14 @@ public static class MailComposer
     {
         var header = WebUtility.HtmlEncode(original.Header).Replace("\n", "<br>");
         var originalHtml = original.Html is { } h ? BodyOf(h) : PlainToHtml(original.Text ?? string.Empty);
-        html.Append("<br>\n<div>").Append(header).Append("</div>\n");
+        html.Append($"\n<div {Marker}=\"{OriginalPart}\" {KindAttribute}=\"{(original.IsForward ? "forward" : "reply")}\"><br>\n");
+        html.Append($"<div {Marker}=\"{HeaderPart}\">").Append(header).Append("</div>\n");
         if (original.IsForward)
-            html.Append("<br>\n<div>").Append(originalHtml).Append("</div>");
+            html.Append($"<br>\n<div {Marker}=\"{BodyPart}\">").Append(originalHtml).Append("</div>");
         else
-            html.Append("<blockquote style=\"margin:0 0 0 0.8ex;border-left:1px solid #ccc;padding-left:1ex\">")
+            html.Append($"<blockquote {Marker}=\"{BodyPart}\" style=\"margin:0 0 0 0.8ex;border-left:1px solid #ccc;padding-left:1ex\">")
                 .Append(originalHtml).Append("</blockquote>");
+        html.Append("</div>");
 
         var originalText = (original.Text ?? (original.Html is { } hh ? TextOf(hh) : string.Empty)).ReplaceLineEndings("\n").TrimEnd();
         text.Append("\r\n").Append(original.Header.Replace("\n", "\r\n")).Append("\r\n");

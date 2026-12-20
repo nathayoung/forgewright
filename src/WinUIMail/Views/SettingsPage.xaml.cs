@@ -32,6 +32,7 @@ public sealed partial class SettingsPage : Page
         ReadingPaneCombo.SelectedIndex = (int)_settings.ReadingPane;
         DensityCombo.SelectedIndex = (int)_settings.ListDensity;
         MarkReadCombo.SelectedIndex = (int)_settings.MarkRead;
+        SignatureOnRepliesSwitch.IsOn = _settings.SignatureOnReplies;
         TextSizeCombo.SelectedIndex = (int)_settings.ReadingTextSize;
         PackageTrackingSwitch.IsOn = _settings.PackageTracking;
         PackageAutoFindSwitch.IsOn = _settings.PackageAutoFind;
@@ -119,7 +120,7 @@ public sealed partial class SettingsPage : Page
         AccountRows.Clear();
         foreach (var account in Shell.Accounts)
         {
-            AccountRows.Add(new AccountSettingsItem(account, Shell.ColorFor(account)));
+            AccountRows.Add(new AccountSettingsItem(account, Shell.ColorFor(account), _settings.GetSignature(account.Id)));
         }
     }
 
@@ -152,6 +153,18 @@ public sealed partial class SettingsPage : Page
         if (MarkReadCombo.SelectedIndex >= 0)
             _settings.MarkRead = (MarkReadMode)MarkReadCombo.SelectedIndex;
     }
+
+    private void Signature_LostFocus(object sender, RoutedEventArgs e)
+    {
+        if (sender is TextBox { Tag: AccountSettingsItem row } box && box.Text != row.Signature)
+        {
+            row.Signature = box.Text;
+            _settings.SetSignature(row.Account.Id, box.Text);
+        }
+    }
+
+    private void SignatureOnRepliesSwitch_Toggled(object sender, RoutedEventArgs e) =>
+        _settings.SignatureOnReplies = SignatureOnRepliesSwitch.IsOn;
 
     private void DensityCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {

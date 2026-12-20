@@ -182,6 +182,12 @@ public sealed class MailKitImapSession : IImapSession
             await Open.ExpungeAsync(ct).ConfigureAwait(false);
     }
 
+    public async Task<IReadOnlyList<uint>> FindByMessageIdAsync(string messageId, CancellationToken ct = default)
+    {
+        var found = await Open.SearchAsync(SearchQuery.HeaderContains("Message-ID", messageId), ct).ConfigureAwait(false);
+        return found.Select(u => u.Id).ToList();
+    }
+
     public async Task AppendAsync(string folderFullName, MimeMessage message, Model.MessageFlags flags, CancellationToken ct = default)
     {
         var folder = await _client.GetFolderAsync(folderFullName, ct).ConfigureAwait(false);

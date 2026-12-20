@@ -27,6 +27,64 @@ public sealed record ComposedText(IReadOnlyList<ComposedParagraph> Paragraphs)
     public static ComposedText FromPlainText(string text) =>
         new(text.ReplaceLineEndings("\n").Split('\n').Select(l => new ComposedParagraph([new ComposedRun(l)])).ToList());
 
+    /// <summary>
+    /// Text and simple formatting of a converted HTML body (a reopened draft), back into editor paragraphs. Pictures and
+    /// tables are flattened to their text, since the editor doesn't hold them.
+    /// </summary>
+    public static ComposedText FromDocument(Rendering.MailDocument document)
+    {
+        var paragraphs = new List<ComposedParagraph>();
+        foreach (var block in document.Blocks) AddBlock(paragraphs, block);
+        return new ComposedText(paragraphs);
+    }
+
+    private static void AddBlock(List<ComposedParagraph> paragraphs, Rendering.MailBlock block)
+    {
+        switch (block)
+        {
+            case Rendering.MailParagraph p:
+                var runs = new List<ComposedRun>();
+                foreach (var inline in p.Inlines) AddInline(runs, inline, null);
+                var list = p.Marker switch
+                {
+                    null => ComposedListKind.None,
+                    "•" or "◦" or "▪" => ComposedListKind.Bulleted,
+                    _ => ComposedListKind.Numbered,
+                };
+                paragraphs.Add(new ComposedParagraph(runs, list));
+                break;
+            case Rendering.MailTable t:
+                foreach (var cell in t.Rows.SelectMany(r => r.Cells))
+                foreach (var inner in cell.Blocks)
+                    AddBlock(paragraphs, inner);
+                break;
+        }
+    }
+
+    private static void AddInline(List<ComposedRun> runs, Rendering.MailInline inline, string? link)
+    {
+        switch (inline)
+        {
+            case Rendering.MailText t:
+                runs.Add(new ComposedRun(t.Text,
+                    Bold: t.Style.HasFlag(Rendering.MailTextStyle.Bold),
+                    Italic: t.Style.HasFlag(Rendering.MailTextStyle.Italic),
+                    Underline: t.Style.HasFlag(Rendering.MailTextStyle.Underline),
+                    Strikethrough: t.Style.HasFlag(Rendering.MailTextStyle.Strikethrough),
+                    Link: link));
+                break;
+            case Rendering.MailLineBreak:
+                runs.Add(new ComposedRun("\n", Link: link));
+                break;
+            case Rendering.MailLink l:
+                foreach (var inner in l.Content) AddInline(runs, inner, l.Target);
+                break;
+            case Rendering.MailImage { AltText: { Length: > 0 } alt }:
+                runs.Add(new ComposedRun(alt, Link: link));
+                break;
+        }
+    }
+
     public bool IsBlank => Paragraphs.All(p => string.IsNullOrWhiteSpace(p.PlainText));
 
     public string ToPlainText()

@@ -284,13 +284,21 @@ public sealed class MailService
                 ? await _store.GetMessageAsync(id, ct).ConfigureAwait(false)
                 : null;
             var answeredFolder = answered is null ? null : await _store.GetFolderAsync(answered.FolderId, ct).ConfigureAwait(false);
-            if (sent is null && answeredFolder is null) return saveCopy ? "Sent. This account has no Sent folder, so no copy was kept." : null;
+            var noSentFolder = saveCopy && sent is null;
 
             await using var session = await ConnectAsync(account, ct).ConfigureAwait(false);
             if (sent is not null)
             {
                 // The SMTP client leaves the Bcc header out of what it sends; the saved copy keeps it, so you can see who got it.
                 await session.AppendAsync(sent.FullName, mime, MessageFlags.Seen, ct).ConfigureAwait(false);
+            }
+
+            // The draft of this message (same Message-ID), if one was saved.
+            if (await FindFolderAsync(account.Id, FolderRole.Drafts, ct).ConfigureAwait(false) is { } drafts)
+            {
+                await session.OpenFolderAsync(drafts.FullName, ct).ConfigureAwait(false);
+                var draftUids = await session.FindByMessageIdAsync(mime.MessageId!, ct).ConfigureAwait(false);
+                if (draftUids.Count > 0) await session.DeleteAsync(draftUids, ct).ConfigureAwait(false);
             }
 
             if (answered is not null && answeredFolder is not null && answeredFolder.AccountId == account.Id)
@@ -301,13 +309,64 @@ public sealed class MailService
                     new Dictionary<uint, MessageFlags> { [answered.Uid] = answered.Flags | MessageFlags.Answered }, ct).ConfigureAwait(false);
             }
 
-            return null;
+            return noSentFolder ? "Sent. This account has no Sent folder, so no copy was kept." : null;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             return $"Sent, but a copy couldn't be put in Sent. {MailErrorMessages.Describe(ex)}";
         }
     }
+
+    /// <summary>
+    /// Saves the message as a draft in the account's Drafts folder on the server (so other mail apps see it too),
+    /// replacing the copy saved before with the same Message-ID. Throws when the account has no Drafts folder.
+    /// </summary>
+    public async Task SaveDraftAsync(Guid accountId, OutgoingMessage message, CancellationToken ct = default)
+    {
+        var account = await RequireAccountAsync(accountId, ct).ConfigureAwait(false);
+        var drafts = await FindFolderAsync(account.Id, FolderRole.Drafts, ct).ConfigureAwait(false)
+            ?? throw new InvalidOperationException("This account has no Drafts folder, so drafts can't be saved.");
+        var mime = message.ToMimeMessage(account, _clock, requireRecipients: false);
+
+        await using (var session = await ConnectAsync(account, ct).ConfigureAwait(false))
+        {
+            await session.OpenFolderAsync(drafts.FullName, ct).ConfigureAwait(false);
+            var older = await session.FindByMessageIdAsync(mime.MessageId!, ct).ConfigureAwait(false);
+            await session.AppendAsync(drafts.FullName, mime, MessageFlags.Draft | MessageFlags.Seen, ct).ConfigureAwait(false);
+            if (older.Count > 0) await session.DeleteAsync(older, ct).ConfigureAwait(false);
+        }
+
+        await SyncFolderAsync(drafts.Id, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>Removes the saved draft with this Message-ID, if any (after sending, or when the person discards it).</summary>
+    public async Task DeleteDraftAsync(Guid accountId, string messageId, CancellationToken ct = default)
+    {
+        var account = await RequireAccountAsync(accountId, ct).ConfigureAwait(false);
+        if (await FindFolderAsync(account.Id, FolderRole.Drafts, ct).ConfigureAwait(false) is not { } drafts) return;
+        await using (var session = await ConnectAsync(account, ct).ConfigureAwait(false))
+        {
+            await session.OpenFolderAsync(drafts.FullName, ct).ConfigureAwait(false);
+            var found = await session.FindByMessageIdAsync(messageId, ct).ConfigureAwait(false);
+            if (found.Count == 0) return;
+            await session.DeleteAsync(found, ct).ConfigureAwait(false);
+        }
+
+        await SyncFolderAsync(drafts.Id, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>Reads a message in a Drafts folder back into a new mail window's starting point.</summary>
+    public async Task<ComposeStart> OpenDraftAsync(long messageId, CancellationToken ct = default)
+    {
+        var (summary, folder, account) = await ResolveAsync(messageId, ct).ConfigureAwait(false);
+        await using var session = await ConnectAsync(account, ct).ConfigureAwait(false);
+        await session.OpenFolderAsync(folder.FullName, ct).ConfigureAwait(false);
+        var mime = await session.FetchMessageAsync(summary.Uid, ct).ConfigureAwait(false);
+        return Drafts.Read(mime, account.Id);
+    }
+
+    private async Task<MailFolder?> FindFolderAsync(Guid accountId, FolderRole role, CancellationToken ct) =>
+        (await _store.GetFoldersAsync(accountId, ct).ConfigureAwait(false)).FirstOrDefault(f => f.Role == role);
 
     /// <summary>The files attached to a message (not its inline pictures), to attach again when forwarding it.</summary>
     public async Task<IReadOnlyList<OutgoingAttachment>> GetAttachmentsAsync(long messageId, CancellationToken ct = default)

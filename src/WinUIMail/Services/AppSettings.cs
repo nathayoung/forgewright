@@ -32,6 +32,8 @@ public sealed class AppSettings
     private const string PackageTrackingKey = "PackageTracking";
     private const string PackageAutoFindKey = "PackageAutoFind";
     private const string PackageNotificationsKey = "PackageNotifications";
+    private const string SignaturePrefix = "Signature.";
+    private const string SignatureOnRepliesKey = "SignatureOnReplies";
 
     private readonly IPropertySet _values = ApplicationData.Current.LocalSettings.Values;
 
@@ -221,6 +223,24 @@ public sealed class AppSettings
     {
         _values.Remove(AccountColorPrefix + accountId);
         _values.Remove(AccountCollapsedPrefix + accountId);
+        _values.Remove(SignaturePrefix + accountId);
+    }
+
+    /// <summary>The account's signature (plain text, several lines), or empty for none.</summary>
+    public string GetSignature(Guid accountId) => _values[SignaturePrefix + accountId] as string ?? string.Empty;
+
+    public void SetSignature(Guid accountId, string signature)
+    {
+        signature = signature.ReplaceLineEndings("\n").TrimEnd();
+        if (signature.Length == 0) _values.Remove(SignaturePrefix + accountId);
+        else _values[SignaturePrefix + accountId] = signature;
+    }
+
+    /// <summary>Whether replies and forwards get the signature too (new mail always does). On unless turned off.</summary>
+    public bool SignatureOnReplies
+    {
+        get => _values[SignatureOnRepliesKey] is not bool b || b;
+        set => _values[SignatureOnRepliesKey] = value;
     }
 
     /// <summary>Whether the account's folders show in the folder pane (folded away when false).</summary>

@@ -27,6 +27,16 @@
             </TitleBar.IconSource>
         </TitleBar>
 
+        <!-- "Draft saved at 10:42" on the right of the command bar. -->
+        <TextBlock
+            Grid.Row="1"
+            Margin="0,0,20,0"
+            HorizontalAlignment="Right"
+            VerticalAlignment="Center"
+            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+            Style="{StaticResource CaptionTextBlockStyle}"
+            Text="{x:Bind ViewModel.DraftStatus, Mode=OneWay}" />
+
         <!-- Send, attach, and text formatting. Labels hide in a narrow window; extras go in the "..." menu. -->
         <CommandBar
             Grid.Row="1"
@@ -126,6 +136,11 @@
                 </AppBarButton.Flyout>
             </AppBarButton>
             <CommandBar.SecondaryCommands>
+                <AppBarButton Click="SaveDraft_Click" Icon="Save" Label="Save draft">
+                    <AppBarButton.KeyboardAccelerators>
+                        <KeyboardAccelerator Key="S" Modifiers="Control" />
+                    </AppBarButton.KeyboardAccelerators>
+                </AppBarButton>
                 <AppBarButton Click="Discard_Click" Icon="Delete" Label="Discard" />
             </CommandBar.SecondaryCommands>
         </CommandBar>

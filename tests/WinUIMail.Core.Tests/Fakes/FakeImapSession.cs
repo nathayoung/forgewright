@@ -24,6 +24,7 @@ public sealed class FakeImapSession(FakeMailServer server) : IImapSession
             {
                 @"\Trash" => FolderRole.Trash,
                 @"\Sent" => FolderRole.Sent,
+                @"\Drafts" => FolderRole.Drafts,
                 _ => FolderRole.Other,
             };
             return new RemoteFolder(f.Name, role == FolderRole.Inbox ? "Inbox" : name, FakeMailServer.Delimiter, role, true);
@@ -100,6 +101,9 @@ public sealed class FakeImapSession(FakeMailServer server) : IImapSession
         Open.Messages.RemoveAll(m => uids.Contains(m.Uid));
         return Task.CompletedTask;
     }
+
+    public Task<IReadOnlyList<uint>> FindByMessageIdAsync(string messageId, CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyList<uint>>(Open.Messages.Where(m => m.Mime.MessageId == messageId).Select(m => m.Uid).ToList());
 
     public Task AppendAsync(string folderFullName, MimeMessage message, MessageFlags flags, CancellationToken ct = default)
     {

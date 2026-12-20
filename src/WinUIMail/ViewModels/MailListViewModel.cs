@@ -98,9 +98,14 @@ public sealed partial class MailListViewModel(MailService mail, Services.AppSett
     [NotifyCanExecuteChangedFor(nameof(ToggleReadCommand))]
     [NotifyCanExecuteChangedFor(nameof(DeleteCommand))]
     [NotifyCanExecuteChangedFor(nameof(ArchiveCommand))]
+    [NotifyPropertyChangedFor(nameof(IsDraftOpen))]
     public partial MessageItem? SelectedMessage { get; set; }
 
     public bool HasSelection => SelectedMessage is not null;
+
+    /// <summary>The open message is a draft (in a Drafts folder, or marked as one): it gets an Edit draft button.</summary>
+    public bool IsDraftOpen => SelectedMessage is { } m &&
+                               (m.Summary.Flags.HasFlag(MessageFlags.Draft) || Folder?.Role == FolderRole.Drafts && !IsSearching);
 
     public bool HasNoSelection => SelectedMessage is null;
 

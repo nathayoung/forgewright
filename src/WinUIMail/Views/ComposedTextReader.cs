@@ -68,3 +68,54 @@ public static class ComposedTextReader
         return link.Length == 0 ? null : link;
     }
 }
+
+/// <summary>Puts <see cref="ComposedText"/> into the editor (a reopened draft, or a signature), formatting included.</summary>
+public static class ComposedTextWriter
+{
+    public static void Write(RichEditTextDocument document, ComposedText text, float listIndent)
+    {
+        document.SetText(TextSetOptions.None, string.Empty);
+        var position = 0;
+        for (var i = 0; i < text.Paragraphs.Count; i++)
+        {
+            var paragraph = text.Paragraphs[i];
+            var start = position;
+            foreach (var run in paragraph.Runs)
+            {
+                if (run.Text.Length == 0) continue;
+                var range = document.GetRange(position, position);
+                range.SetText(TextSetOptions.None, run.Text.Replace('\n', '\v'));
+                var format = range.CharacterFormat;
+                format.Bold = run.Bold ? FormatEffect.On : FormatEffect.Off;
+                format.Italic = run.Italic ? FormatEffect.On : FormatEffect.Off;
+                format.Underline = run.Underline ? UnderlineType.Single : UnderlineType.None;
+                format.Strikethrough = run.Strikethrough ? FormatEffect.On : FormatEffect.Off;
+                if (run.Link is { } link) range.Link = $"\"{link}\"";
+                position = range.EndPosition;
+            }
+
+            if (i < text.Paragraphs.Count - 1)
+            {
+                var end = document.GetRange(position, position);
+                end.SetText(TextSetOptions.None, "\r");
+                position = end.EndPosition;
+            }
+
+            if (paragraph.List != ComposedListKind.None)
+            {
+                var format = document.GetRange(start, start).ParagraphFormat;
+                format.ListType = paragraph.List == ComposedListKind.Bulleted ? MarkerType.Bullet : MarkerType.Arabic;
+                format.ListStyle = MarkerStyle.Period;
+                format.SetIndents(-listIndent, listIndent * 1.5f, 0);
+            }
+        }
+
+        // New text typed after the last run starts plain.
+        var caret = document.GetRange(position, position);
+        caret.CharacterFormat.Bold = FormatEffect.Off;
+        caret.CharacterFormat.Italic = FormatEffect.Off;
+        caret.CharacterFormat.Underline = UnderlineType.None;
+        caret.CharacterFormat.Strikethrough = FormatEffect.Off;
+        document.Selection.SetRange(0, 0);
+    }
+}
