@@ -1,0 +1,230 @@
+using WinUIMail.Core.Accounts;
+using WinUIMail.Core.Model;
+using WinUIMail.Core.Storage;
+
+namespace WinUIMail.Core.Tests;
+
+public class MailStoreTests
+{
+    private static MessageSummary Msg(uint uid, string subject, DateTimeOffset date, MessageFlags flags = MessageFlags.None) => new()
+    {
+        Uid = uid,
+        Subject = subject,
+        Date = date,
+        Flags = flags,
+        From = new EmailAddress("Alice", "alice@example.com"),
+        To = [new EmailAddress("Smith, John \"JJ\"", "john@example.com"), new EmailAddress(null, "jane@example.com")],
+    };
+
+    private static async Task<(TempStore, MailAccount, MailFolder)> SeedAsync()
+    {
+        var t = await TempStore.CreateAsync();
+        var account = TestAccounts.Create();
+        await t.Store.SaveAccountAsync(account);
+        var folders = await t.Store.ReplaceFoldersAsync(account.Id,
+            [new MailFolder { FullName = "INBOX", DisplayName = "Inbox", Role = FolderRole.Inbox }]);
+        return (t, account, folders[0]);
+    }
+
+    [Fact]
+    public async Task Initialize_sets_latest_schema_version_and_is_idempotent()
+    {
+        await using var t = await TempStore.CreateAsync();
+        await t.Store.InitializeAsync();
+        Assert.Equal(SchemaMigrations.LatestVersion, await t.Store.GetSchemaVersionAsync());
+    }
+
+    [Fact]
+    public async Task Initialize_refuses_a_database_from_a_newer_version()
+    {
+        await using var t = await TempStore.CreateAsync();
+        await using (var db = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={t.Path}"))
+        {
+            await db.OpenAsync();
+            await MailStore.Exec(db, $"PRAGMA user_version = {SchemaMigrations.LatestVersion + 1};", default);
+        }
+        await Assert.ThrowsAsync<InvalidOperationException>(() => t.Store.InitializeAsync());
+    }
+
+    [Fact]
+    public async Task Account_round_trips_and_updates_in_place()
+    {
+        await using var t = await TempStore.CreateAsync();
+        var account = TestAccounts.Create();
+        await t.Store.SaveAccountAsync(account);
+        await t.Store.SaveAccountAsync(account with { DisplayName = "Renamed", Smtp = new ServerEndpoint("smtp.x.com", 587, ConnectionSecurity.StartTls) });
+
+        var all = await t.Store.GetAccountsAsync();
+        var loaded = Assert.Single(all);
+        Assert.Equal(account.Id, loaded.Id);
+        Assert.Equal("Renamed", loaded.DisplayName);
+        Assert.Equal(new ServerEndpoint("smtp.x.com", 587, ConnectionSecurity.StartTls), loaded.Smtp);
+        Assert.Equal(account.Imap, loaded.Imap);
+        Assert.Equal(account.CreatedUtc.ToUnixTimeMilliseconds(), loaded.CreatedUtc.ToUnixTimeMilliseconds());
+    }
+
+    [Fact]
+    public async Task Save_rejects_invalid_account()
+    {
+        await using var t = await TempStore.CreateAsync();
+        await Assert.ThrowsAsync<ArgumentException>(() => t.Store.SaveAccountAsync(TestAccounts.Create(email: "not-an-address")));
+        await Assert.ThrowsAsync<ArgumentException>(() => t.Store.SaveAccountAsync(TestAccounts.Create(imapPort: 0)));
+    }
+
+    [Fact]
+    public async Task Deleting_account_cascades_to_folders_messages_and_bodies()
+    {
+        var (t, account, inbox) = await SeedAsync();
+        await using var _ = t;
+        await t.Store.UpsertMessagesAsync(inbox.Id, [Msg(1, "a", DateTimeOffset.UtcNow)]);
+        var m = (await t.Store.GetMessagesAsync(inbox.Id))[0];
+        await t.Store.SaveBodyAsync(new MessageBody { MessageId = m.Id, TextBody = "x" }, "x");
+
+        await t.Store.DeleteAccountAsync(account.Id);
+
+        Assert.Empty(await t.Store.GetAccountsAsync());
+        Assert.Empty(await t.Store.GetFoldersAsync(account.Id));
+        Assert.Null(await t.Store.GetMessageAsync(m.Id));
+        Assert.Null(await t.Store.GetBodyAsync(m.Id));
+    }
+
+    [Fact]
+    public async Task ReplaceFolders_adds_updates_removes_and_keeps_sync_state()
+    {
+        var (t, account, inbox) = await SeedAsync();
+        await using var _ = t;
+        await t.Store.SetFolderSyncStateAsync(inbox.Id, 42, DateTimeOffset.UtcNow);
+        await t.Store.ReplaceFoldersAsync(account.Id,
+        [
+            new MailFolder { FullName = "INBOX", DisplayName = "Inbox", Role = FolderRole.Inbox },
+            new MailFolder { FullName = "Old", DisplayName = "Old" },
+        ]);
+
+        var result = await t.Store.ReplaceFoldersAsync(account.Id,
+        [
+            new MailFolder { FullName = "INBOX", DisplayName = "Inbox", Role = FolderRole.Inbox },
+            new MailFolder { FullName = "Archive", DisplayName = "Archive", Role = FolderRole.Archive, Delimiter = '/' },
+            new MailFolder { FullName = "Projects", DisplayName = "Projects", CanSelect = false },
+        ]);
+
+        Assert.Equal(["INBOX", "Archive", "Projects"], result.Select(f => f.FullName));
+        var keptInbox = result[0];
+        Assert.Equal(inbox.Id, keptInbox.Id);
+        Assert.Equal(42u, keptInbox.UidValidity);
+        Assert.Equal('/', result[1].Delimiter);
+        Assert.False(result[2].CanSelect);
+    }
+
+    [Fact]
+    public async Task Messages_are_listed_newest_first_with_paging_and_round_trip_addresses()
+    {
+        var (t, _, inbox) = await SeedAsync();
+        await using var __ = t;
+        var day = new DateTimeOffset(2026, 12, 1, 0, 0, 0, TimeSpan.Zero);
+        await t.Store.UpsertMessagesAsync(inbox.Id,
+            Enumerable.Range(1, 5).Select(i => Msg((uint)i, $"m{i}", day.AddDays(i))));
+
+        var page1 = await t.Store.GetMessagesAsync(inbox.Id, 0, 2);
+        var page2 = await t.Store.GetMessagesAsync(inbox.Id, 2, 2);
+        Assert.Equal(["m5", "m4"], page1.Select(m => m.Subject));
+        Assert.Equal(["m3", "m2"], page2.Select(m => m.Subject));
+
+        var m = page1[0];
+        Assert.Equal(day.AddDays(5), m.Date);
+        Assert.Equal(new EmailAddress("Alice", "alice@example.com"), m.From);
+        Assert.Equal([new EmailAddress("Smith, John \"JJ\"", "john@example.com"), new EmailAddress(null, "jane@example.com")], m.To);
+        Assert.Empty(m.Cc);
+    }
+
+    [Fact]
+    public async Task Upsert_updates_existing_uid_and_keeps_preview()
+    {
+        var (t, _, inbox) = await SeedAsync();
+        await using var __ = t;
+        await t.Store.UpsertMessagesAsync(inbox.Id, [Msg(7, "first", DateTimeOffset.UtcNow)]);
+        var id = (await t.Store.GetMessagesAsync(inbox.Id))[0].Id;
+        await t.Store.SaveBodyAsync(new MessageBody { MessageId = id, TextBody = "body" }, "preview text");
+
+        await t.Store.UpsertMessagesAsync(inbox.Id, [Msg(7, "second", DateTimeOffset.UtcNow, MessageFlags.Seen)]);
+
+        var m = Assert.Single(await t.Store.GetMessagesAsync(inbox.Id));
+        Assert.Equal(id, m.Id);
+        Assert.Equal("second", m.Subject);
+        Assert.True(m.IsRead);
+        Assert.Equal("preview text", m.Preview);
+    }
+
+    [Fact]
+    public async Task Flags_unread_count_and_deletes()
+    {
+        var (t, _, inbox) = await SeedAsync();
+        await using var __ = t;
+        var now = DateTimeOffset.UtcNow;
+        await t.Store.UpsertMessagesAsync(inbox.Id,
+            [Msg(1, "a", now, MessageFlags.Seen), Msg(2, "b", now), Msg(3, "c", now)]);
+        Assert.Equal(2, await t.Store.GetUnreadCountAsync(inbox.Id));
+
+        await t.Store.UpdateFlagsAsync(inbox.Id, new Dictionary<uint, MessageFlags> { [2] = MessageFlags.Seen | MessageFlags.Flagged });
+        await t.Store.DeleteMessagesAsync(inbox.Id, [3]);
+
+        var flags = await t.Store.GetUidFlagsAsync(inbox.Id);
+        Assert.Equal(new Dictionary<uint, MessageFlags> { [1] = MessageFlags.Seen, [2] = MessageFlags.Seen | MessageFlags.Flagged }, flags);
+        Assert.Equal(0, await t.Store.GetUnreadCountAsync(inbox.Id));
+    }
+
+    [Fact]
+    public async Task Search_matches_subject_and_sender_and_escapes_wildcards()
+    {
+        var (t, account, inbox) = await SeedAsync();
+        await using var __ = t;
+        var now = DateTimeOffset.UtcNow;
+        await t.Store.UpsertMessagesAsync(inbox.Id, [Msg(1, "Quarterly report", now), Msg(2, "100% done", now), Msg(3, "1000 things", now)]);
+
+        Assert.Equal(["Quarterly report"], (await t.Store.SearchAsync(account.Id, "quarterly")).Select(m => m.Subject));
+        Assert.Equal(["100% done"], (await t.Store.SearchAsync(account.Id, "100%")).Select(m => m.Subject));
+        Assert.Equal(3, (await t.Store.SearchAsync(account.Id, "alice@")).Count);
+    }
+
+    [Fact]
+    public async Task Body_and_attachments_round_trip_and_set_preview()
+    {
+        var (t, _, inbox) = await SeedAsync();
+        await using var __ = t;
+        await t.Store.UpsertMessagesAsync(inbox.Id, [Msg(1, "a", DateTimeOffset.UtcNow)]);
+        var id = (await t.Store.GetMessagesAsync(inbox.Id))[0].Id;
+        Assert.Null(await t.Store.GetBodyAsync(id));
+
+        await t.Store.SaveBodyAsync(new MessageBody
+        {
+            MessageId = id,
+            TextBody = "plain",
+            HtmlBody = "<p>html</p>",
+            Attachments = [new AttachmentInfo("a.pdf", "application/pdf", 1234), new AttachmentInfo("b.png", "image/png", 5)],
+        }, "plain");
+
+        var body = await t.Store.GetBodyAsync(id);
+        Assert.NotNull(body);
+        Assert.Equal("plain", body.TextBody);
+        Assert.Equal("<p>html</p>", body.HtmlBody);
+        Assert.Equal(["a.pdf", "b.png"], body.Attachments.Select(a => a.FileName));
+        Assert.Equal(1234, body.Attachments[0].Size);
+
+        var m = await t.Store.GetMessageAsync(id);
+        Assert.Equal("plain", m!.Preview);
+        Assert.True(m.HasAttachments);
+    }
+
+    [Fact]
+    public async Task ClearFolder_drops_messages_and_uid_validity()
+    {
+        var (t, _, inbox) = await SeedAsync();
+        await using var __ = t;
+        await t.Store.SetFolderSyncStateAsync(inbox.Id, 5, DateTimeOffset.UtcNow);
+        await t.Store.UpsertMessagesAsync(inbox.Id, [Msg(1, "a", DateTimeOffset.UtcNow)]);
+
+        await t.Store.ClearFolderAsync(inbox.Id);
+
+        Assert.Empty(await t.Store.GetMessagesAsync(inbox.Id));
+        Assert.Null((await t.Store.GetFolderAsync(inbox.Id))!.UidValidity);
+    }
+}

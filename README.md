@@ -66,6 +66,16 @@ src/WinUIMail/
   Services/                  IMailService + SampleMailService (placeholder data)
   Package.appxmanifest       MSIX identity and capabilities
   Assets/                    placeholder logos
+src/WinUIMail.Core/          mail core library (net10.0, no UI): accounts, SQLite cache, IMAP/SMTP via MailKit
+tests/WinUIMail.Core.Tests/  xUnit tests for the core; run on any OS
+```
+
+## Mail core
+
+`src/WinUIMail.Core` is a plain `net10.0` class library with no Windows or UI dependencies, so it builds and tests on Linux CI too. See [its README](src/WinUIMail.Core/README.md).
+
+```bash
+dotnet test tests/WinUIMail.Core.Tests
 ```
 
 The UI only talks to `IMailService`, so the placeholder can be replaced by a real backend (IMAP/SMTP first) without touching the views.

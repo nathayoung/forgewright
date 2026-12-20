@@ -1,0 +1,60 @@
+using WinUIMail.Core.Accounts;
+using WinUIMail.Core.Model;
+
+namespace WinUIMail.Core.Sync;
+
+/// <summary>A folder as the server lists it.</summary>
+public sealed record RemoteFolder(string FullName, string DisplayName, char? Delimiter, FolderRole Role, bool CanSelect);
+
+/// <summary>State of a folder after it is opened.</summary>
+public sealed record RemoteFolderStatus(uint UidValidity, uint? UidNext, int Count);
+
+/// <summary>A message summary as fetched from the server.</summary>
+public sealed record RemoteMessage(
+    uint Uid,
+    string? MessageId,
+    string Subject,
+    EmailAddress? From,
+    IReadOnlyList<EmailAddress> To,
+    IReadOnlyList<EmailAddress> Cc,
+    DateTimeOffset Date,
+    MessageFlags Flags,
+    long Size,
+    bool HasAttachments);
+
+/// <summary>
+/// The IMAP operations the sync engine needs, so it can be unit tested without a server.
+/// <see cref="MailKitImapSession"/> is the real implementation.
+/// </summary>
+public interface IImapSession : IAsyncDisposable
+{
+    Task<IReadOnlyList<RemoteFolder>> ListFoldersAsync(CancellationToken ct = default);
+
+    /// <summary>Selects a folder. Read-write so flags can be changed.</summary>
+    Task<RemoteFolderStatus> OpenFolderAsync(string fullName, CancellationToken ct = default);
+
+    /// <summary>All UIDs in the open folder, ascending.</summary>
+    Task<IReadOnlyList<uint>> GetAllUidsAsync(CancellationToken ct = default);
+
+    Task<IReadOnlyList<RemoteMessage>> FetchSummariesAsync(IReadOnlyList<uint> uids, CancellationToken ct = default);
+
+    Task<IReadOnlyDictionary<uint, MessageFlags>> FetchFlagsAsync(IReadOnlyList<uint> uids, CancellationToken ct = default);
+
+    /// <summary>Downloads the full RFC 822 message.</summary>
+    Task<MimeKit.MimeMessage> FetchMessageAsync(uint uid, CancellationToken ct = default);
+
+    Task AddFlagsAsync(IReadOnlyList<uint> uids, MessageFlags flags, CancellationToken ct = default);
+    Task RemoveFlagsAsync(IReadOnlyList<uint> uids, MessageFlags flags, CancellationToken ct = default);
+
+    /// <summary>Moves messages from the open folder to <paramref name="destinationFullName"/>.</summary>
+    Task MoveAsync(IReadOnlyList<uint> uids, string destinationFullName, CancellationToken ct = default);
+
+    /// <summary>Marks messages \Deleted and expunges them from the open folder.</summary>
+    Task DeleteAsync(IReadOnlyList<uint> uids, CancellationToken ct = default);
+}
+
+/// <summary>Opens authenticated IMAP sessions.</summary>
+public interface IImapSessionFactory
+{
+    Task<IImapSession> ConnectAsync(MailAccount account, string password, CancellationToken ct = default);
+}
