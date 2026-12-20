@@ -435,6 +435,37 @@ public sealed partial class MailListViewModel(MailService mail, Services.AppSett
         FolderChanged?.Invoke(this, m.FolderId);
     });
 
+    /// <summary>Downloads the whole message into an .eml file at <paramref name="path"/>. False (and a message shown) if it failed.</summary>
+    public async Task<bool> SaveMessageToFileAsync(MessageItem message, string path)
+    {
+        var saved = false;
+        await RunAsync(message, async m =>
+        {
+            await using (var file = File.Create(path))
+            {
+                await mail.SaveMessageAsync(m.Id, file);
+            }
+
+            saved = true;
+        });
+        if (!saved) TryDelete(path);
+        return saved;
+    }
+
+    private static void TryDelete(string path)
+    {
+        try
+        {
+            File.Delete(path);
+        }
+        catch (IOException)
+        {
+        }
+        catch (UnauthorizedAccessException)
+        {
+        }
+    }
+
     public Task DeleteAsync(MessageItem? message) => RunAsync(message, async m =>
     {
         await mail.DeleteAsync(m.Id);

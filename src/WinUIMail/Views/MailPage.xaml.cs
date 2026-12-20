@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Windows.System;
+using WinUIMail.Core;
 using WinUIMail.Core.Model;
 using WinUIMail.Models;
 using WinUIMail.Core.Appearance;
@@ -262,6 +263,69 @@ public sealed partial class MailPage : Page
     private async void ArchiveRow_Click(object sender, RoutedEventArgs e) => await ViewModel.ArchiveAsync(RowMessage(sender));
 
     private async void DeleteRow_Click(object sender, RoutedEventArgs e) => await ViewModel.DeleteAsync(RowMessage(sender));
+
+    private async void SaveRow_Click(object sender, RoutedEventArgs e) => await SaveMessageAsync(RowMessage(sender));
+
+    private async void SaveMessage_Click(object sender, RoutedEventArgs e) => await SaveMessageAsync(ViewModel.SelectedMessage);
+
+    /// <summary>Asks where to save the message, then downloads it whole into an .eml file there.</summary>
+    private async Task SaveMessageAsync(MessageItem? message)
+    {
+        if (message is null || App.MainWindow is not { } window) return;
+        var picker = new Windows.Storage.Pickers.FileSavePicker
+        {
+            SuggestedStartLocation = Windows.Storage.Pickers.PickerLocationId.DocumentsLibrary,
+            SuggestedFileName = Path.GetFileNameWithoutExtension(MailService.SuggestedFileName(message.Summary.Subject)),
+        };
+        picker.FileTypeChoices.Add("Email message", [".eml"]);
+        WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(window));
+        if (await picker.PickSaveFileAsync() is not { } file) return;
+
+        await ViewModel.SaveMessageToFileAsync(message, file.Path);
+    }
+
+    /// <summary>
+    /// Dragging a message out of the list (to the desktop or an Explorer folder) drops it there as an .eml file.
+    /// The file is only downloaded when something accepts the drop, into Moth's temporary folder first.
+    /// </summary>
+    private void MessageList_DragItemsStarting(object sender, DragItemsStartingEventArgs e)
+    {
+        if (e.Items.FirstOrDefault() is not MessageItem message)
+        {
+            e.Cancel = true;
+            return;
+        }
+
+        e.Data.RequestedOperation = Windows.ApplicationModel.DataTransfer.DataPackageOperation.Copy;
+        e.Data.SetText(message.Subject);
+        var mail = App.Services.GetRequiredService<MailService>();
+        e.Data.SetDataProvider(Windows.ApplicationModel.DataTransfer.StandardDataFormats.StorageItems, async request =>
+        {
+            var deferral = request.GetDeferral();
+            try
+            {
+                var temp = await Windows.Storage.ApplicationData.Current.TemporaryFolder.CreateFolderAsync(
+                    "Dragged mail", Windows.Storage.CreationCollisionOption.OpenIfExists);
+                var folder = await temp.CreateFolderAsync(Guid.NewGuid().ToString("N"));
+                var file = await folder.CreateFileAsync(MailService.SuggestedFileName(message.Summary.Subject));
+                // This runs off the UI thread, so it talks to the mail service directly, not the view model.
+                await using (var stream = File.Create(file.Path))
+                {
+                    await mail.SaveMessageAsync(message.Id, stream);
+                }
+
+                request.SetData(new List<Windows.Storage.IStorageItem> { file });
+            }
+            catch (Exception)
+            {
+                // Offline or the message is gone: nothing is dropped. Save as (right-click) shows the reason.
+            }
+            finally
+            {
+                deferral.Complete();
+            }
+        });
+    }
 
     private async void FlagRow_Click(object sender, RoutedEventArgs e) => await ViewModel.ToggleFlagAsync(RowMessage(sender));
 

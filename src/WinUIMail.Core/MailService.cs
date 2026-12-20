@@ -143,6 +143,36 @@ public sealed class MailService
         return body;
     }
 
+    /// <summary>
+    /// Writes the whole message, exactly as the server has it (headers, body, attachments), to
+    /// <paramref name="destination"/> as an .eml file that Windows, Outlook and other mail apps can open.
+    /// </summary>
+    public async Task SaveMessageAsync(long messageId, Stream destination, CancellationToken ct = default)
+    {
+        var (summary, folder, account) = await ResolveAsync(messageId, ct).ConfigureAwait(false);
+        await using var session = await ConnectAsync(account, ct).ConfigureAwait(false);
+        await session.OpenFolderAsync(folder.FullName, ct).ConfigureAwait(false);
+        var mime = await session.FetchMessageAsync(summary.Uid, ct).ConfigureAwait(false);
+        await mime.WriteToAsync(destination, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>A file name for <see cref="SaveMessageAsync"/>: the subject, made safe for Windows, plus ".eml".</summary>
+    public static string SuggestedFileName(string? subject)
+    {
+        var invalid = new HashSet<char>(Path.GetInvalidFileNameChars().Concat("<>:\"/\\|?*"));
+        var name = new string((subject ?? string.Empty).Select(c => invalid.Contains(c) || char.IsControl(c) ? ' ' : c).ToArray());
+        name = string.Join(' ', name.Split(' ', StringSplitOptions.RemoveEmptyEntries)).Trim('.', ' ');
+        if (name.Length > 80) name = name[..80].TrimEnd('.', ' ');
+        // Windows reserves a few device names (CON, NUL, COM1...) whatever the extension.
+        if (name.Length == 0 || IsReservedName(name)) name = "Message" + (name.Length == 0 ? "" : " " + name);
+        return name + ".eml";
+    }
+
+    private static bool IsReservedName(string name) =>
+        name.ToUpperInvariant() is "CON" or "PRN" or "AUX" or "NUL" ||
+        (name.Length == 4 && (name.StartsWith("COM", StringComparison.OrdinalIgnoreCase) ||
+                              name.StartsWith("LPT", StringComparison.OrdinalIgnoreCase)) && char.IsAsciiDigit(name[3]));
+
     // ----------------------------------------------------------------- actions
 
     public Task SetReadAsync(long messageId, bool read, CancellationToken ct = default) =>
