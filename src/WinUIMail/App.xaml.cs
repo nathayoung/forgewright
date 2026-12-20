@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Windows.Storage;
 using WinUIMail.Core;
+using WinUIMail.Core.Calendar;
 using WinUIMail.Core.Security;
 using WinUIMail.Core.Storage;
 using WinUIMail.Services;
@@ -40,6 +41,7 @@ public partial class App : Application
         {
             // Create or upgrade the local mail cache before any page reads from it.
             await Services.GetRequiredService<MailStore>().InitializeAsync();
+            await Services.GetRequiredService<CalendarStore>().InitializeAsync();
 
             MainWindow = new MainWindow();
             MainWindow.Activate();
@@ -117,10 +119,18 @@ public partial class App : Application
             sp.GetRequiredService<ICredentialStore>(),
             oauthProviders: oauthProviders));
 
+        // Calendar copy: calendar.db next to mail.db. Uses the same Microsoft/Google sign-ins as mail.
+        services.AddSingleton(new CalendarStore(Path.Combine(ApplicationData.Current.LocalFolder.Path, "calendar.db")));
+        services.AddSingleton(sp => new CalendarService(
+            sp.GetRequiredService<CalendarStore>(),
+            sp.GetRequiredService<ICredentialStore>(),
+            oauthProviders.OfType<ICalendarAccess>()));
+
         // Theme, reading pane and account colors (Windows app settings store).
         services.AddSingleton<AppSettings>();
 
         services.AddSingleton<MailListViewModel>();
+        services.AddSingleton<CalendarViewModel>();
         services.AddSingleton<ShellViewModel>();
         services.AddTransient<AccountSetupViewModel>();
 

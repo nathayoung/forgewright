@@ -1,0 +1,302 @@
+using System.Collections.ObjectModel;
+using System.Globalization;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using WinUIMail.Core;
+using WinUIMail.Core.Accounts;
+using WinUIMail.Core.Calendar;
+using WinUIMail.Models;
+
+namespace WinUIMail.ViewModels;
+
+/// <summary>
+/// The calendar page: a month grid, the selected day's events, and the selected event's details.
+/// Everything shown comes from the local calendar database; syncing refreshes it from Microsoft
+/// and Google in the background (when the page first opens, then every few minutes).
+/// </summary>
+public sealed partial class CalendarViewModel : ObservableObject
+{
+    /// <summary>How often calendars are refreshed while the app is open.</summary>
+    private static readonly TimeSpan AutoSyncInterval = TimeSpan.FromMinutes(10);
+
+    /// <summary>Colors for calendars that don't come with one.</summary>
+    private static readonly string[] FallbackColors = ["#0078D4", "#8764B8", "#038387", "#CA5010", "#498205", "#C239B3"];
+
+    private readonly CalendarService _calendar;
+    private readonly MailService _mail;
+    private bool _loaded;
+    private List<MailAccount> _accounts = [];
+    private Dictionary<long, (CalendarInfo Info, Windows.UI.Color Color, string Email)> _calendars = [];
+
+    public CalendarViewModel(CalendarService calendar, MailService mail)
+    {
+        _calendar = calendar;
+        _mail = mail;
+        var today = Today;
+        SelectedDay = today;
+        VisibleMonth = new DateOnly(today.Year, today.Month, 1);
+    }
+
+    private static DateOnly Today => DateOnly.FromDateTime(DateTime.Now);
+
+    /// <summary>The 42 cells (6 weeks) of the visible month grid.</summary>
+    public ObservableCollection<CalendarDayItem> Days { get; } = [];
+
+    /// <summary>Raised after <see cref="Days"/> is rebuilt, so the page redraws the grid.</summary>
+    public event EventHandler? DaysChanged;
+
+    /// <summary>Events of <see cref="SelectedDay"/>.</summary>
+    public ObservableCollection<CalendarEventItem> DayEvents { get; } = [];
+
+    /// <summary>Accounts with their calendars, for the Calendars menu and the problem bars.</summary>
+    public ObservableCollection<CalendarAccountItem> CalendarAccounts { get; } = [];
+
+    /// <summary>Accounts whose calendar needs attention (connect, sign in again, or an error).</summary>
+    public ObservableCollection<CalendarAccountItem> Problems { get; } = [];
+
+    /// <summary>Weekday names in the order the grid uses (follows the Windows first-day-of-week setting).</summary>
+    public IReadOnlyList<string> WeekdayNames { get; } = Enumerable.Range(0, 7)
+        .Select(i => CultureInfo.CurrentCulture.DateTimeFormat.AbbreviatedDayNames[((int)FirstDayOfWeek + i) % 7])
+        .ToList();
+
+    public static DayOfWeek FirstDayOfWeek => CultureInfo.CurrentCulture.DateTimeFormat.FirstDayOfWeek;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(MonthTitle))]
+    public partial DateOnly VisibleMonth { get; set; }
+
+    public string MonthTitle => VisibleMonth.ToString("Y", CultureInfo.CurrentCulture);
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SelectedDayTitle))]
+    public partial DateOnly SelectedDay { get; set; }
+
+    public string SelectedDayTitle => SelectedDay == Today
+        ? $"Today, {SelectedDay.ToString("M", CultureInfo.CurrentCulture)}"
+        : SelectedDay.ToString("dddd, MMMM d", CultureInfo.CurrentCulture);
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSelectedEvent))]
+    public partial CalendarEventItem? SelectedEvent { get; set; }
+
+    public bool HasSelectedEvent => SelectedEvent is not null;
+
+    [ObservableProperty]
+    public partial bool IsDayEmpty { get; set; }
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(SyncCommand))]
+    public partial bool IsSyncing { get; set; }
+
+    /// <summary>"Updated 10:42 AM", for the sync button's tooltip.</summary>
+    [ObservableProperty]
+    public partial string StatusText { get; set; } = "Not updated yet";
+
+    /// <summary>True when no account can show a calendar (only password accounts, or none).</summary>
+    [ObservableProperty]
+    public partial bool HasNoCalendarAccounts { get; set; }
+
+    /// <summary>An unexpected error to show above the grid.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasError))]
+    public partial string? ErrorMessage { get; set; }
+
+    public bool HasError => !string.IsNullOrEmpty(ErrorMessage);
+
+    /// <summary>Shows what's stored right away, then syncs (first time only) and starts the background refresh.</summary>
+    public async Task LoadAsync()
+    {
+        await ReloadAsync();
+        if (_loaded) return;
+        _loaded = true;
+        _ = SyncAsync();
+        _ = AutoSyncLoopAsync();
+    }
+
+    [RelayCommand]
+    private Task PreviousMonthAsync() => ShowMonthAsync(VisibleMonth.AddMonths(-1), null);
+
+    [RelayCommand]
+    private Task NextMonthAsync() => ShowMonthAsync(VisibleMonth.AddMonths(1), null);
+
+    [RelayCommand]
+    private Task TodayAsync()
+    {
+        var today = Today;
+        return ShowMonthAsync(new DateOnly(today.Year, today.Month, 1), today);
+    }
+
+    /// <summary>Selects a day; picking a day outside the visible month moves to that month.</summary>
+    public async Task SelectDayAsync(DateOnly day)
+    {
+        if (day.Year != VisibleMonth.Year || day.Month != VisibleMonth.Month)
+        {
+            await ShowMonthAsync(new DateOnly(day.Year, day.Month, 1), day);
+            return;
+        }
+        SelectedDay = day;
+        RebuildDay();
+        DaysChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    [RelayCommand(CanExecute = nameof(CanSync))]
+    private async Task SyncAsync()
+    {
+        if (IsSyncing) return;
+        IsSyncing = true;
+        StatusText = "Updating calendars…";
+        try
+        {
+            _accounts = (await _mail.GetAccountsAsync()).ToList();
+            await _calendar.SyncAllAsync(_accounts);
+            StatusText = $"Updated {DateTime.Now:t}";
+            ErrorMessage = null;
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = ex.Message;
+            Services.CrashReporter.Report(ex, "Calendar sync");
+            StatusText = "Couldn't update";
+        }
+        finally
+        {
+            IsSyncing = false;
+        }
+        await ReloadAsync();
+    }
+
+    private bool CanSync() => !IsSyncing;
+
+    /// <summary>Shows the account's permission screen for its calendar, then downloads it.</summary>
+    public async Task ConnectAsync(CalendarAccountItem item)
+    {
+        try
+        {
+            IsSyncing = true;
+            var status = await _calendar.ConnectAsync(item.Account);
+            ErrorMessage = status.Outcome is CalendarSyncOutcome.Synced or CalendarSyncOutcome.NeedsAccess ? null : status.Message;
+        }
+        catch (OperationCanceledException)
+        {
+            // The user closed the permission screen; the bar stays so they can try again.
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = ex.Message;
+        }
+        finally
+        {
+            IsSyncing = false;
+        }
+        await ReloadAsync();
+    }
+
+    private async Task AutoSyncLoopAsync()
+    {
+        using var timer = new PeriodicTimer(AutoSyncInterval);
+        while (await timer.WaitForNextTickAsync())
+        {
+            await SyncAsync();
+        }
+    }
+
+    private async Task ShowMonthAsync(DateOnly month, DateOnly? select)
+    {
+        VisibleMonth = month;
+        SelectedDay = select ?? (month.Year == Today.Year && month.Month == Today.Month ? Today : month);
+        await ReloadEventsAsync();
+    }
+
+    /// <summary>Re-reads accounts, calendars and the visible month from the local database.</summary>
+    private async Task ReloadAsync()
+    {
+        try
+        {
+            _accounts = (await _mail.GetAccountsAsync()).ToList();
+            var calendars = await _calendar.GetCalendarsAsync();
+
+            _calendars = [];
+            CalendarAccounts.Clear();
+            Problems.Clear();
+            var colorIndex = 0;
+            foreach (var account in _accounts.Where(_calendar.Supports))
+            {
+                var toggles = new List<CalendarToggleItem>();
+                foreach (var c in calendars.Where(c => c.AccountId == account.Id))
+                {
+                    var color = ParseColor(c.Color) ?? ParseColor(FallbackColors[colorIndex++ % FallbackColors.Length])!.Value;
+                    _calendars[c.Id] = (c, color, account.EmailAddress);
+                    toggles.Add(new CalendarToggleItem(c, color, OnCalendarToggledAsync));
+                }
+                var item = new CalendarAccountItem(account, _calendar.GetStatus(account), toggles);
+                CalendarAccounts.Add(item);
+                if (item.HasProblem) Problems.Add(item);
+            }
+            HasNoCalendarAccounts = CalendarAccounts.Count == 0;
+            await ReloadEventsAsync();
+        }
+        catch (Exception ex)
+        {
+            Services.CrashReporter.Report(ex, "Loading calendar");
+            ErrorMessage = ex.Message;
+        }
+    }
+
+    private List<CalendarEventItem> _monthEvents = [];
+
+    private async Task ReloadEventsAsync()
+    {
+        var first = GridStart(VisibleMonth);
+        var last = first.AddDays(41);
+        var events = await _calendar.GetEventsAsync(first, last);
+        _monthEvents = events.Select(ToItem).ToList();
+
+        var today = Today;
+        Days.Clear();
+        for (var i = 0; i < 42; i++)
+        {
+            var day = first.AddDays(i);
+            Days.Add(new CalendarDayItem(day, day.Month == VisibleMonth.Month, day == today,
+                _monthEvents.Where(e => CalendarService.OccursOn(e.Event, day)).ToList()));
+        }
+        RebuildDay();
+        DaysChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void RebuildDay()
+    {
+        var keep = SelectedEvent?.Event.Id;
+        DayEvents.Clear();
+        foreach (var e in Days.FirstOrDefault(d => d.Date == SelectedDay)?.Events ?? []) DayEvents.Add(e);
+        IsDayEmpty = DayEvents.Count == 0;
+        SelectedEvent = DayEvents.FirstOrDefault(e => e.Event.Id == keep);
+    }
+
+    private CalendarEventItem ToItem(CalendarEvent e)
+    {
+        var found = _calendars.TryGetValue(e.CalendarId, out var c);
+        return new CalendarEventItem(e, found ? c.Info : null, found ? c.Email : "",
+            found ? c.Color : ParseColor(FallbackColors[0])!.Value);
+    }
+
+    private async Task OnCalendarToggledAsync(CalendarToggleItem item)
+    {
+        await _calendar.SetCalendarVisibleAsync(item.Calendar.Id, item.IsShown == true);
+        await ReloadEventsAsync();
+    }
+
+    /// <summary>First cell of the grid: the start of the week that contains the 1st.</summary>
+    public static DateOnly GridStart(DateOnly month)
+    {
+        var offset = ((int)month.DayOfWeek - (int)FirstDayOfWeek + 7) % 7;
+        return month.AddDays(-offset);
+    }
+
+    private static Windows.UI.Color? ParseColor(string? hex)
+    {
+        if (hex is null) return null;
+        hex = hex.TrimStart('#');
+        if (hex.Length != 6 || !uint.TryParse(hex, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var v)) return null;
+        return Windows.UI.Color.FromArgb(0xFF, (byte)(v >> 16), (byte)(v >> 8), (byte)v);
+    }
+}
