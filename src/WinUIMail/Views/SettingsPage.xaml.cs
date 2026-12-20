@@ -6,7 +6,6 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
 using Windows.ApplicationModel;
-using WinUIMail.Core.Accounts;
 using WinUIMail.Core.Appearance;
 using WinUIMail.Models;
 using WinUIMail.Services;
@@ -173,7 +172,7 @@ public sealed partial class SettingsPage : Page
 
     private async void RemoveAccount_Click(object sender, RoutedEventArgs e)
     {
-        if ((sender as FrameworkElement)?.Tag is not MailAccount account) return;
+        if ((sender as FrameworkElement)?.Tag is not AccountSettingsItem { Account: var account }) return;
 
         var confirm = new ContentDialog
         {

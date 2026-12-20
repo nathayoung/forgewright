@@ -8,7 +8,9 @@ namespace WinUIMail.Models;
 /// <summary>One account row on the Settings page, with its color.</summary>
 public sealed partial class AccountSettingsItem(MailAccount account, string colorHex) : ObservableObject
 {
-    public MailAccount Account { get; } = account;
+    // Internal on purpose: XAML's generated type info would otherwise try to construct a
+    // MailAccount (a record with required members) and fail to compile.
+    internal MailAccount Account { get; } = account;
 
     public string EmailAddress => Account.EmailAddress;
 
