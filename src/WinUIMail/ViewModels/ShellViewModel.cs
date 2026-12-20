@@ -65,7 +65,10 @@ public sealed partial class ShellViewModel : ObservableObject
 
     public void SetAccountColor(MailAccount account, string hex) => _settings.SetAccountColor(account.Id, hex);
 
-    /// <summary>Navigation pane items: <see cref="AccountHeaderItem"/>s and <see cref="FolderItem"/>s.</summary>
+    /// <summary>
+    /// Navigation pane items. One account: its folders. Several: "All inboxes" (a <see cref="FolderItem"/>),
+    /// then an <see cref="AccountNavItem"/> per account holding its folders.
+    /// </summary>
     public ObservableCollection<object> NavItems { get; } = [];
 
     /// <summary>Raised after <see cref="NavItems"/> is replaced, so the view can restore its selection.</summary>
@@ -278,12 +281,18 @@ public sealed partial class ShellViewModel : ObservableObject
     private async Task RebuildNavAsync()
     {
         var items = new List<object>();
+        var several = Accounts.Count > 1;
+        var allInboxes = several ? FolderItem.AllInboxes() : null;
+        if (allInboxes is not null) items.Add(allInboxes);
         foreach (var account in Accounts.ToList())
         {
             var color = ColorFor(account);
-            if (Accounts.Count > 1)
+            AccountNavItem? accountItem = null;
+            if (several)
             {
-                items.Add(new AccountHeaderItem(account.Id, account.EmailAddress, color));
+                accountItem = new AccountNavItem(account.Id, account.EmailAddress, color,
+                    _settings.GetAccountExpanded(account.Id), _settings.SetAccountExpanded);
+                items.Add(accountItem);
             }
 
             var all = await _mail.GetFoldersAsync(account.Id);
@@ -316,7 +325,8 @@ public sealed partial class ShellViewModel : ObservableObject
 
             foreach (var item in SortFolders(roots))
             {
-                items.Add(item);
+                if (accountItem is not null) accountItem.Children.Add(item);
+                else items.Add(item);
             }
 
             foreach (var item in byName.Values)
@@ -325,6 +335,13 @@ public sealed partial class ShellViewModel : ObservableObject
                 item.Children.Clear();
                 foreach (var child in sorted) item.Children.Add(child);
             }
+        }
+
+        if (allInboxes is not null)
+        {
+            allInboxes.UnreadCount = Flatten(items).OfType<FolderItem>()
+                .Where(f => f.Role == FolderRole.Inbox && !f.IsAllInboxes)
+                .Sum(f => f.UnreadCount);
         }
 
         // Same folders as before: just update the counts so the pane doesn't flicker.
@@ -367,13 +384,17 @@ public sealed partial class ShellViewModel : ObservableObject
             {
                 foreach (var child in Flatten(f.Children)) yield return child;
             }
+            else if (item is AccountNavItem a)
+            {
+                foreach (var child in Flatten(a.Children)) yield return child;
+            }
         }
     }
 
     private static string Key(object item) => item switch
     {
         FolderItem f => $"f{f.Id}:{f.Name}:{f.Folder.FullName}:{f.Children.Count}:{f.AccountColor}",
-        AccountHeaderItem h => $"a{h.AccountId}:{h.AccountColor}",
+        AccountNavItem a => $"a{a.AccountId}:{a.AccountColor}:{a.Children.Count}",
         _ => "",
     };
 
@@ -382,6 +403,12 @@ public sealed partial class ShellViewModel : ObservableObject
         if (FolderItems().FirstOrDefault(f => f.Id == folderId) is { } folder)
         {
             folder.UnreadCount = await _mail.Store.GetUnreadCountAsync(folderId);
+        }
+
+        // "All inboxes" counts the unread mail of every inbox.
+        if (FolderItems().FirstOrDefault(f => f.IsAllInboxes) is { } all)
+        {
+            all.UnreadCount = FolderItems().Where(f => f.Role == FolderRole.Inbox && !f.IsAllInboxes).Sum(f => f.UnreadCount);
         }
     }
 
