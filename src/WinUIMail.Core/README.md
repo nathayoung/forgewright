@@ -14,7 +14,9 @@ at `IImapSessionFactory` / `IMailSender` plus the credential store.
 | --- | --- |
 | `MailService` | The one entry point for the app: add/remove accounts, sync, list folders and messages, load bodies, mark read/flagged, move, delete, send. |
 | `Accounts/MailAccount` | Account settings (IMAP and SMTP host, port, security, login name). No password. |
-| `Accounts/ProviderPresets` | Server settings for common providers, looked up by email domain. |
+| `Accounts/ProviderPresets` | Server settings for common providers, looked up by email domain; a best guess (`imap.`/`smtp.` + domain) for others; flags Outlook.com/Hotmail as not supported yet. |
+| `Accounts/MailErrorMessages` | Turns IMAP/SMTP exceptions into short messages for the user. |
+| `Rendering/HtmlBodyFrame` | Puts a Content-Security-Policy in front of HTML mail so the reading pane loads no scripts or remote content. |
 | `Security/ICredentialStore` | Where passwords live. The app should implement it over Windows Credential Manager (`PasswordVault`); `InMemoryCredentialStore` is for tests. Passwords never go into SQLite. |
 | `Storage/MailStore` | SQLite cache (`Microsoft.Data.Sqlite`, WAL). Schema versioned with `PRAGMA user_version`; add new scripts to `SchemaMigrations`, never edit shipped ones. |
 | `Sync/MailSyncEngine` | UID-based sync that works on every IMAP server (see below). |

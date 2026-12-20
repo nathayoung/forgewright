@@ -1,5 +1,9 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
+using Windows.Storage;
+using WinUIMail.Core;
+using WinUIMail.Core.Security;
+using WinUIMail.Core.Storage;
 using WinUIMail.Services;
 using WinUIMail.ViewModels;
 
@@ -17,10 +21,13 @@ public partial class App : Application
     public static IServiceProvider Services { get; private set; } = null!;
 
     /// <summary>The main window, once launched.</summary>
-    public static Window? MainWindow { get; private set; }
+    public static MainWindow? MainWindow { get; private set; }
 
-    protected override void OnLaunched(LaunchActivatedEventArgs args)
+    protected override async void OnLaunched(LaunchActivatedEventArgs args)
     {
+        // Create or upgrade the local mail cache before any page reads from it.
+        await Services.GetRequiredService<MailStore>().InitializeAsync();
+
         MainWindow = new MainWindow();
         MainWindow.Activate();
     }
@@ -29,11 +36,21 @@ public partial class App : Application
     {
         var services = new ServiceCollection();
 
-        // Placeholder data until a real account backend lands.
-        services.AddSingleton<IMailService, SampleMailService>();
+        // Mail cache: a SQLite file in the app's private data folder
+        // (%LOCALAPPDATA%\Packages\<package>\LocalState\mail.db). Passwords are not in it.
+        var databasePath = Path.Combine(ApplicationData.Current.LocalFolder.Path, "mail.db");
+        services.AddSingleton(new MailStore(databasePath));
+
+        // Passwords: Windows Credential Manager.
+        services.AddSingleton<ICredentialStore, PasswordVaultCredentialStore>();
+
+        services.AddSingleton(sp => new MailService(
+            sp.GetRequiredService<MailStore>(),
+            sp.GetRequiredService<ICredentialStore>()));
 
         services.AddSingleton<MailListViewModel>();
         services.AddSingleton<ShellViewModel>();
+        services.AddTransient<AccountSetupViewModel>();
 
         return services.BuildServiceProvider();
     }

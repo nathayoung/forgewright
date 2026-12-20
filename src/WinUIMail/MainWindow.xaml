@@ -4,6 +4,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:models="using:WinUIMail.Models"
+    xmlns:views="using:WinUIMail.Views"
     Title="WinUI Mail">
 
     <Window.SystemBackdrop>
@@ -13,8 +14,32 @@
     <Grid x:Name="RootGrid" Loaded="RootGrid_Loaded">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
+
+        <Grid.Resources>
+            <!-- The folder pane holds account headings (when there are several accounts) and folders. -->
+            <views:NavItemTemplateSelector x:Key="NavItemTemplateSelector">
+                <views:NavItemTemplateSelector.AccountTemplate>
+                    <DataTemplate x:DataType="models:AccountHeaderItem">
+                        <NavigationViewItemHeader Content="{x:Bind Title}" />
+                    </DataTemplate>
+                </views:NavItemTemplateSelector.AccountTemplate>
+                <views:NavItemTemplateSelector.FolderTemplate>
+                    <DataTemplate x:DataType="models:FolderItem">
+                        <NavigationViewItem Content="{x:Bind Name}" ToolTipService.ToolTip="{x:Bind AccountEmail}">
+                            <NavigationViewItem.Icon>
+                                <FontIcon Glyph="{x:Bind Glyph}" />
+                            </NavigationViewItem.Icon>
+                            <NavigationViewItem.InfoBadge>
+                                <InfoBadge Visibility="{x:Bind HasUnread, Mode=OneWay}" Value="{x:Bind UnreadCount, Mode=OneWay}" />
+                            </NavigationViewItem.InfoBadge>
+                        </NavigationViewItem>
+                    </DataTemplate>
+                </views:NavItemTemplateSelector.FolderTemplate>
+            </views:NavItemTemplateSelector>
+        </Grid.Resources>
 
         <!-- Custom title bar: app icon, title, search, and a toggle for the folder pane. -->
         <TitleBar
@@ -37,14 +62,26 @@
             </TitleBar.Content>
         </TitleBar>
 
-        <!-- Pane 1: folders. The content frame hosts the message list and reading pane. -->
+        <!-- Sync problems (wrong password, server unreachable). -->
+        <InfoBar
+            Grid.Row="1"
+            Closed="SyncErrorBar_Closed"
+            Margin="12,0,12,8"
+            IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}"
+            Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
+            Severity="Warning"
+            Title="Couldn't check mail" />
+
+        <!-- Pane 1: folders. The content frame hosts the message list and reading pane, settings, or the welcome page. -->
         <NavigationView
             x:Name="NavView"
-            Grid.Row="1"
+            Grid.Row="2"
             IsBackButtonVisible="Collapsed"
             IsPaneToggleButtonVisible="False"
             IsSettingsVisible="True"
-            MenuItemsSource="{x:Bind ViewModel.Folders}"
+            ItemInvoked="NavView_ItemInvoked"
+            MenuItemTemplateSelector="{StaticResource NavItemTemplateSelector}"
+            MenuItemsSource="{x:Bind ViewModel.NavItems}"
             OpenPaneLength="240"
             PaneDisplayMode="Left"
             SelectionChanged="NavView_SelectionChanged">
@@ -53,8 +90,9 @@
                 <Button
                     Margin="4,0,12,8"
                     HorizontalAlignment="Stretch"
+                    IsEnabled="False"
                     Style="{StaticResource AccentButtonStyle}"
-                    ToolTipService.ToolTip="Compose a new message (placeholder)">
+                    ToolTipService.ToolTip="Writing mail comes in the next update">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <FontIcon FontSize="14" Glyph="&#xE710;" />
                         <TextBlock Text="New mail" />
@@ -62,18 +100,16 @@
                 </Button>
             </NavigationView.PaneHeader>
 
-            <NavigationView.MenuItemTemplate>
-                <DataTemplate x:DataType="models:MailFolder">
-                    <NavigationViewItem Content="{x:Bind Name}" Tag="{x:Bind Id}">
-                        <NavigationViewItem.Icon>
-                            <FontIcon Glyph="{x:Bind Glyph}" />
-                        </NavigationViewItem.Icon>
-                        <NavigationViewItem.InfoBadge>
-                            <InfoBadge Visibility="{x:Bind HasUnread}" Value="{x:Bind UnreadCount}" />
-                        </NavigationViewItem.InfoBadge>
-                    </NavigationViewItem>
-                </DataTemplate>
-            </NavigationView.MenuItemTemplate>
+            <NavigationView.FooterMenuItems>
+                <NavigationViewItem
+                    Content="Add account"
+                    SelectsOnInvoked="False"
+                    Tag="add-account">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE8FA;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+            </NavigationView.FooterMenuItems>
 
             <Frame x:Name="ContentFrame" />
         </NavigationView>

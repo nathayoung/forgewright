@@ -38,13 +38,51 @@ public static class ProviderPresets
         ["ymail.com"] = Yahoo,
     };
 
+    private static readonly HashSet<string> MicrosoftDomains = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "outlook.com", "hotmail.com", "live.com", "msn.com", "passport.com",
+    };
+
+    /// <summary>
+    /// True for providers that no longer accept a plain IMAP password (Outlook.com and Hotmail need
+    /// Microsoft sign-in, which comes later). <paramref name="reason"/> is a message for the user.
+    /// </summary>
+    public static bool IsUnsupported(string emailAddress, out string reason)
+    {
+        reason = "";
+        var domain = DomainOf(emailAddress);
+        if (domain is null || !MicrosoftDomains.Contains(domain)) return false;
+        reason = "Outlook.com and Hotmail accounts need Microsoft sign-in, which WinUI Mail doesn't support yet.";
+        return true;
+    }
+
+    /// <summary>
+    /// Best guess for a domain without a preset: imap.&lt;domain&gt; on 993 (TLS) and
+    /// smtp.&lt;domain&gt; on 465 (TLS). Many hosts use these names; the user can correct them.
+    /// Returns null if the address has no domain.
+    /// </summary>
+    public static Preset? Guess(string emailAddress)
+    {
+        var domain = DomainOf(emailAddress);
+        if (domain is null) return null;
+        return new Preset(domain,
+            new($"imap.{domain}", 993, ConnectionSecurity.SslOnConnect),
+            new($"smtp.{domain}", 465, ConnectionSecurity.SslOnConnect));
+    }
+
+    private static string? DomainOf(string emailAddress)
+    {
+        var at = emailAddress.LastIndexOf('@');
+        if (at < 0 || at == emailAddress.Length - 1) return null;
+        var domain = emailAddress[(at + 1)..].Trim().ToLowerInvariant();
+        return domain.Length == 0 || !domain.Contains('.') ? null : domain;
+    }
+
     /// <summary>Looks up settings by the domain of <paramref name="emailAddress"/>.</summary>
     public static bool TryGet(string emailAddress, out Preset preset)
     {
         preset = null!;
-        var at = emailAddress.LastIndexOf('@');
-        if (at < 0 || at == emailAddress.Length - 1) return false;
-        if (!ByDomain.TryGetValue(emailAddress[(at + 1)..].Trim(), out var found)) return false;
+        if (DomainOf(emailAddress) is not { } domain || !ByDomain.TryGetValue(domain, out var found)) return false;
         preset = found;
         return true;
     }
