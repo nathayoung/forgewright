@@ -54,11 +54,24 @@ public sealed class MailKitImapSession : IImapSession
         result.Add(new RemoteFolder(inbox.FullName, "Inbox", inbox.DirectorySeparator == '\0' ? null : inbox.DirectorySeparator,
             FolderRole.Inbox, true));
 
+        // One LIST "" "*" per namespace returns every folder at every depth. Walking the tree level by
+        // level (LIST "%") missed Gmail's "[Gmail]/..." folders (Sent Mail, All Mail, Trash...) because
+        // the "[Gmail]" parent itself didn't come back, so its children were never asked for.
+        var specialRoles = SpecialFolderRoles();
         foreach (var ns in _client.PersonalNamespaces)
         {
-            var root = _client.GetFolder(ns);
-            var all = await root.GetSubfoldersAsync(StatusItems.None, subscribedOnly: false, ct).ConfigureAwait(false);
-            await AddRecursiveAsync(all, result, ct).ConfigureAwait(false);
+            var all = await _client.GetFoldersAsync(ns, StatusItems.None, subscribedOnly: false, ct).ConfigureAwait(false);
+            foreach (var f in all)
+            {
+                if (f.Attributes.HasFlag(FolderAttributes.NonExistent) || string.IsNullOrEmpty(f.FullName)) continue;
+                var canSelect = !f.Attributes.HasFlag(FolderAttributes.NoSelect);
+                var role = f.Attributes.HasFlag(FolderAttributes.Inbox)
+                    ? FolderRole.Inbox
+                    : FolderRoles.Detect(f.Attributes, f.FullName, f.Name);
+                if (role == FolderRole.Other && specialRoles.TryGetValue(f.FullName, out var special)) role = special;
+                result.Add(new RemoteFolder(f.FullName, role == FolderRole.Inbox ? "Inbox" : f.Name,
+                    f.DirectorySeparator == '\0' ? null : f.DirectorySeparator, role, canSelect));
+            }
         }
         return result
             .GroupBy(f => f.FullName, StringComparer.Ordinal)
@@ -66,23 +79,45 @@ public sealed class MailKitImapSession : IImapSession
             .ToList();
     }
 
-    private static async Task AddRecursiveAsync(IEnumerable<IMailFolder> folders, List<RemoteFolder> result, CancellationToken ct)
+    /// <summary>
+    /// Sent, Trash and so on as MailKit found them when signing in (SPECIAL-USE or Gmail's XLIST),
+    /// for servers that only mark them in that answer.
+    /// </summary>
+    private Dictionary<string, FolderRole> SpecialFolderRoles()
     {
-        foreach (var f in folders)
+        var roles = new Dictionary<string, FolderRole>(StringComparer.Ordinal);
+        if (!_client.Capabilities.Contains(ImapCapability.SpecialUse) && !_client.Capabilities.Contains(ImapCapability.XList))
+            return roles;
+        (SpecialFolder Kind, FolderRole Role)[] kinds =
+        [
+            (SpecialFolder.Sent, FolderRole.Sent), (SpecialFolder.Drafts, FolderRole.Drafts),
+            (SpecialFolder.Trash, FolderRole.Trash), (SpecialFolder.Junk, FolderRole.Junk),
+            (SpecialFolder.Archive, FolderRole.Archive), (SpecialFolder.All, FolderRole.All),
+            (SpecialFolder.Flagged, FolderRole.Flagged),
+        ];
+        foreach (var (kind, role) in kinds)
         {
-            if (f.Attributes.HasFlag(FolderAttributes.NonExistent)) continue;
-            var canSelect = !f.Attributes.HasFlag(FolderAttributes.NoSelect);
-            var role = f.Attributes.HasFlag(FolderAttributes.Inbox)
-                ? FolderRole.Inbox
-                : FolderRoles.Detect(f.Attributes, f.FullName, f.Name);
-            result.Add(new RemoteFolder(f.FullName, role == FolderRole.Inbox ? "Inbox" : f.Name,
-                f.DirectorySeparator == '\0' ? null : f.DirectorySeparator, role, canSelect));
-
-            if (f.Attributes.HasFlag(FolderAttributes.HasNoChildren) || f.Attributes.HasFlag(FolderAttributes.NoInferiors))
-                continue;
-            var children = await f.GetSubfoldersAsync(StatusItems.None, subscribedOnly: false, ct).ConfigureAwait(false);
-            await AddRecursiveAsync(children, result, ct).ConfigureAwait(false);
+            try
+            {
+                if (_client.GetFolder(kind) is { } f) roles.TryAdd(f.FullName, role);
+            }
+            catch (NotSupportedException)
+            {
+                // The server doesn't mark special folders; names are used instead.
+            }
         }
+        return roles;
+    }
+
+    public async Task<string> RenameFolderAsync(string fullName, string? newParentFullName, CancellationToken ct = default)
+    {
+        var folder = await _client.GetFolderAsync(fullName, ct).ConfigureAwait(false);
+        var parent = newParentFullName is null
+            ? _client.GetFolder(_client.PersonalNamespaces[0])
+            : await _client.GetFolderAsync(newParentFullName, ct).ConfigureAwait(false);
+        if (ReferenceEquals(_open, folder)) _open = null;
+        await folder.RenameAsync(parent, folder.Name, ct).ConfigureAwait(false);
+        return folder.FullName;
     }
 
     public async Task<RemoteFolderStatus> OpenFolderAsync(string fullName, CancellationToken ct = default)

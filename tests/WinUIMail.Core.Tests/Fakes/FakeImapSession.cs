@@ -84,6 +84,17 @@ public sealed class FakeImapSession(FakeMailServer server) : IImapSession
         return Task.CompletedTask;
     }
 
+    public List<(string From, string? NewParent)> Renames { get; } = [];
+
+    public Task<string> RenameFolderAsync(string fullName, string? newParentFullName, CancellationToken ct = default)
+    {
+        Renames.Add((fullName, newParentFullName));
+        var leaf = fullName.Split(FakeMailServer.Delimiter)[^1];
+        var to = newParentFullName is null ? leaf : newParentFullName + FakeMailServer.Delimiter + leaf;
+        if (!server.Rename(fullName, to)) throw new InvalidOperationException("RENAME failed");
+        return Task.FromResult(to);
+    }
+
     public Task DeleteAsync(IReadOnlyList<uint> uids, CancellationToken ct = default)
     {
         Open.Messages.RemoveAll(m => uids.Contains(m.Uid));

@@ -32,6 +32,12 @@ public sealed partial class FakeImapServer : IAsyncDisposable
     public int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
     public List<string> Commands { get; } = [];
 
+    /// <summary>
+    /// When set, LIST "%" leaves out parent folders that only exist because something is inside them
+    /// (as Gmail did with "[Gmail]"), so only LIST "*" finds what is inside them.
+    /// </summary>
+    public bool OmitImpliedParents { get; init; }
+
     /// <summary>When set, the server also offers XOAUTH2 and accepts this access token.</summary>
     public string? AccessToken { get; init; }
 
@@ -115,6 +121,13 @@ public sealed partial class FakeImapServer : IAsyncDisposable
             case "LIST":
                 await ListAsync(c, args[1], args[2]);
                 break;
+            case "RENAME":
+                if (!_mail.Rename(NormalizeInbox(args[1]), args[2]))
+                {
+                    await c.Line($"{tag} NO Can't rename");
+                    return true;
+                }
+                break;
             case "SELECT":
             case "EXAMINE":
                 if (!_mail.Folders.TryGetValue(NormalizeInbox(args[1]), out var f))
@@ -192,6 +205,7 @@ public sealed partial class FakeImapServer : IAsyncDisposable
         {
             var attrs = new List<string>();
             var exists = _mail.Folders.TryGetValue(n, out var f);
+            if (!exists && OmitImpliedParents) continue;
             if (!exists) attrs.Add(@"\Noselect");
             attrs.Add(names.Any(o => o.StartsWith(n + d, StringComparison.Ordinal)) ? @"\HasChildren" : @"\HasNoChildren");
             if (f?.SpecialUse is { } use) attrs.Add(use);

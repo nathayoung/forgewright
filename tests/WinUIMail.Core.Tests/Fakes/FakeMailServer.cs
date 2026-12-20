@@ -47,6 +47,24 @@ public sealed class FakeMailServer
         return m;
     }
 
+    /// <summary>IMAP RENAME: renames the folder and everything inside it. False if it can't.</summary>
+    public bool Rename(string from, string to)
+    {
+        lock (_gate)
+        {
+            if (!Folders.ContainsKey(from) || Folders.ContainsKey(to) || from == "INBOX") return false;
+            foreach (var name in Folders.Keys.Where(n => n == from || n.StartsWith(from + Delimiter, StringComparison.Ordinal)).ToList())
+            {
+                var old = Folders[name];
+                Folders.Remove(name);
+                var moved = new FakeFolder(to + name[from.Length..], old.SpecialUse, old.UidValidity) { NextUid = old.NextUid };
+                moved.Messages.AddRange(old.Messages);
+                Folders[moved.Name] = moved;
+            }
+            return true;
+        }
+    }
+
     public void Move(string from, IEnumerable<uint> uids, string to)
     {
         lock (_gate)

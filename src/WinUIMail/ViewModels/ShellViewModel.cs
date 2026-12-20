@@ -202,24 +202,49 @@ public sealed partial class ShellViewModel : ObservableObject
                 items.Add(new AccountHeaderItem(account.Id, account.EmailAddress));
             }
 
-            var folders = (await _mail.GetFoldersAsync(account.Id))
-                .Where(f => f.CanSelect)
-                .OrderBy(f => FolderItem.RoleOrder(f.Role))
-                .ThenBy(f => f.FullName, StringComparer.CurrentCultureIgnoreCase);
+            var folders = (await _mail.GetFoldersAsync(account.Id)).Where(f => f.CanSelect).ToList();
+            var byName = new Dictionary<string, FolderItem>(StringComparer.Ordinal);
             foreach (var folder in folders)
             {
-                var item = new FolderItem(folder, account.EmailAddress)
+                byName[folder.FullName] = new FolderItem(folder, account.EmailAddress)
                 {
                     UnreadCount = await _mail.Store.GetUnreadCountAsync(folder.Id),
                 };
+            }
+
+            // Nest each folder under the closest folder above it that can be opened. Folders inside
+            // a container that can't be opened (like Gmail's "[Gmail]") go to the top level.
+            var roots = new List<FolderItem>();
+            foreach (var item in byName.Values)
+            {
+                var parent = item.Folder.ParentFullName;
+                while (parent is not null && !byName.ContainsKey(parent))
+                {
+                    var cut = parent.LastIndexOf(item.Folder.Delimiter!.Value);
+                    parent = cut > 0 ? parent[..cut] : null;
+                }
+
+                if (parent is null) roots.Add(item);
+                else byName[parent].Children.Add(item);
+            }
+
+            foreach (var item in SortFolders(roots))
+            {
                 items.Add(item);
+            }
+
+            foreach (var item in byName.Values)
+            {
+                var sorted = SortFolders(item.Children).ToList();
+                item.Children.Clear();
+                foreach (var child in sorted) item.Children.Add(child);
             }
         }
 
         // Same folders as before: just update the counts so the pane doesn't flicker.
-        if (items.Count == NavItems.Count && items.Select(Key).SequenceEqual(NavItems.Select(Key)))
+        if (Flatten(items).Select(Key).SequenceEqual(Flatten(NavItems).Select(Key)))
         {
-            foreach (var (fresh, shown) in items.OfType<FolderItem>().Zip(NavItems.OfType<FolderItem>()))
+            foreach (var (fresh, shown) in Flatten(items).OfType<FolderItem>().Zip(Flatten(NavItems).OfType<FolderItem>()))
             {
                 shown.UnreadCount = fresh.UnreadCount;
             }
@@ -241,9 +266,27 @@ public sealed partial class ShellViewModel : ObservableObject
         NavItemsRebuilt?.Invoke(this, EventArgs.Empty);
     }
 
+    private static IEnumerable<FolderItem> SortFolders(IEnumerable<FolderItem> folders) => folders
+        .OrderBy(f => FolderItem.RoleOrder(f.Role))
+        .ThenBy(f => f.Name, StringComparer.CurrentCultureIgnoreCase)
+        .ToList();
+
+    /// <summary>Every item in the pane, folders inside folders included, in display order.</summary>
+    private static IEnumerable<object> Flatten(IEnumerable<object> items)
+    {
+        foreach (var item in items)
+        {
+            yield return item;
+            if (item is FolderItem f)
+            {
+                foreach (var child in Flatten(f.Children)) yield return child;
+            }
+        }
+    }
+
     private static string Key(object item) => item switch
     {
-        FolderItem f => $"f{f.Id}:{f.Name}",
+        FolderItem f => $"f{f.Id}:{f.Name}:{f.Folder.FullName}:{f.Children.Count}",
         AccountHeaderItem h => $"a{h.AccountId}",
         _ => "",
     };
@@ -256,7 +299,28 @@ public sealed partial class ShellViewModel : ObservableObject
         }
     }
 
-    private IEnumerable<FolderItem> FolderItems() => NavItems.OfType<FolderItem>();
+    private IEnumerable<FolderItem> FolderItems() => Flatten(NavItems).OfType<FolderItem>();
+
+    /// <summary>Where <paramref name="folder"/> can be moved: null means the top level of its account.</summary>
+    public IReadOnlyList<FolderItem?> MoveTargets(FolderItem folder)
+    {
+        var targets = new List<FolderItem?>();
+        if (folder.Folder.CanMoveTo(null)) targets.Add(null);
+        targets.AddRange(FolderItems().Where(t => folder.Folder.CanMoveTo(t.Folder)));
+        return targets;
+    }
+
+    public bool CanMoveFolder(FolderItem folder, FolderItem? newParent) => folder.Folder.CanMoveTo(newParent?.Folder);
+
+    /// <summary>
+    /// Moves a folder (and the folders inside it) into <paramref name="newParent"/>, or to the top
+    /// level when that is null. The move is made on the mail server, so other mail apps see it too.
+    /// </summary>
+    public async Task MoveFolderAsync(FolderItem folder, FolderItem? newParent)
+    {
+        await _mail.MoveFolderAsync(folder.Id, newParent?.Id);
+        await RefreshFromCacheAsync();
+    }
 
     private FolderItem? FirstInbox() =>
         FolderItems().FirstOrDefault(f => f.Role == FolderRole.Inbox) ?? FolderItems().FirstOrDefault();

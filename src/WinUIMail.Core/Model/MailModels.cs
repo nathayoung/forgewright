@@ -48,6 +48,27 @@ public sealed record MailFolder
     /// <summary>UIDVALIDITY seen at the last sync; null before the first sync.</summary>
     public uint? UidValidity { get; init; }
     public DateTimeOffset? LastSyncedUtc { get; init; }
+
+    /// <summary>The full name of the folder this one sits in, or null at the top level.</summary>
+    public string? ParentFullName =>
+        Delimiter is { } d && FullName.LastIndexOf(d) is var i and > 0 ? FullName[..i] : null;
+
+    /// <summary>True if <paramref name="other"/> is this folder or is somewhere inside it.</summary>
+    public bool Contains(MailFolder other) =>
+        other.AccountId == AccountId &&
+        (other.FullName == FullName || (Delimiter is { } d && other.FullName.StartsWith(FullName + d, StringComparison.Ordinal)));
+
+    /// <summary>
+    /// True if this folder can be moved under <paramref name="newParent"/> (null = top level):
+    /// only ordinary folders move (not Inbox, Sent, Trash and the like), only within one account,
+    /// never into themselves or their own subfolders, and not to where they already are.
+    /// </summary>
+    public bool CanMoveTo(MailFolder? newParent) =>
+        Role == FolderRole.Other && CanSelect && Delimiter is not null &&
+        (newParent is null
+            ? ParentFullName is not null
+            : newParent.AccountId == AccountId && newParent.CanSelect && !Contains(newParent) &&
+              newParent.FullName != ParentFullName);
 }
 
 /// <summary>The list-view data for one message. The body is loaded on demand.</summary>

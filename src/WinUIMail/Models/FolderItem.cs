@@ -1,9 +1,10 @@
+using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using WinUIMail.Core.Model;
 
 namespace WinUIMail.Models;
 
-/// <summary>A folder in the navigation pane: a cached folder plus its unread count.</summary>
+/// <summary>A folder in the navigation pane: a cached folder, its unread count and the folders shown inside it.</summary>
 public sealed partial class FolderItem(MailFolder folder, string accountEmail) : ObservableObject
 {
     public MailFolder Folder { get; } = folder;
@@ -17,6 +18,12 @@ public sealed partial class FolderItem(MailFolder folder, string accountEmail) :
     public FolderRole Role => Folder.Role;
 
     public string Name => Folder.Role == FolderRole.Inbox ? "Inbox" : Folder.DisplayName;
+
+    /// <summary>Folders shown nested under this one in the pane.</summary>
+    public ObservableCollection<FolderItem> Children { get; } = [];
+
+    /// <summary>True for ordinary folders the user can move (not Inbox, Sent, Trash and the like).</summary>
+    public bool CanMove => Folder.Role == FolderRole.Other && Folder.Delimiter is not null;
 
     /// <summary>Segoe Fluent Icons glyph for the folder's role.</summary>
     public string Glyph => Folder.Role switch
