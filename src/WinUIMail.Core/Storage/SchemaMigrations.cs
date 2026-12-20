@@ -93,6 +93,42 @@ internal static class SchemaMigrations
         );
         CREATE INDEX ix_outbox_send_at ON outbox(send_at_utc);
         """,
+
+        // 4: conversations (reply headers), unsubscribe and invitations in bodies, pin and snooze marks,
+        //    rules, and the highest UID of each folder already shown to rules and new-mail alerts.
+        """
+        ALTER TABLE messages ADD COLUMN in_reply_to TEXT;
+        ALTER TABLE messages ADD COLUMN refs TEXT NOT NULL DEFAULT '';
+        CREATE INDEX ix_messages_in_reply_to ON messages(in_reply_to);
+        ALTER TABLE message_bodies ADD COLUMN unsubscribe TEXT;
+        ALTER TABLE message_bodies ADD COLUMN invite TEXT;
+        ALTER TABLE folders ADD COLUMN new_mail_uid INTEGER;
+
+        CREATE TABLE message_marks (
+            account_id        TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+            mark_key          TEXT NOT NULL,
+            pinned            INTEGER NOT NULL DEFAULT 0,
+            snoozed_until_utc INTEGER,
+            woke_utc          INTEGER,
+            PRIMARY KEY (account_id, mark_key)
+        );
+
+        CREATE TABLE rules (
+            id               INTEGER PRIMARY KEY AUTOINCREMENT,
+            name             TEXT NOT NULL DEFAULT '',
+            enabled          INTEGER NOT NULL DEFAULT 1,
+            account_id       TEXT REFERENCES accounts(id) ON DELETE CASCADE,
+            from_contains    TEXT,
+            to_contains      TEXT,
+            subject_contains TEXT,
+            move_to_folder   TEXT,
+            mark_read        INTEGER NOT NULL DEFAULT 0,
+            flag             INTEGER NOT NULL DEFAULT 0,
+            delete_message   INTEGER NOT NULL DEFAULT 0,
+            stop_after       INTEGER NOT NULL DEFAULT 0,
+            sort_order       INTEGER NOT NULL DEFAULT 0
+        );
+        """,
     ];
 
     public static int LatestVersion => Scripts.Length;

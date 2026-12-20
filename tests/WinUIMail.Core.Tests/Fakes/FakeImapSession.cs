@@ -50,7 +50,8 @@ public sealed class FakeImapSession(FakeMailServer server) : IImapSession
                 from is null ? null : new EmailAddress(from.Name, from.Address),
                 m.Mime.To.Mailboxes.Select(a => new EmailAddress(a.Name, a.Address)).ToList(),
                 m.Mime.Cc.Mailboxes.Select(a => new EmailAddress(a.Name, a.Address)).ToList(),
-                m.Mime.Date, m.Flags, m.Raw().Length, m.Mime.Attachments.Any());
+                m.Mime.Date, m.Flags, m.Raw().Length, m.Mime.Attachments.Any(),
+                Core.Mail.MessageIds.Clean(m.Mime.InReplyTo), m.Mime.References.ToList());
         }).ToList());
     }
 
@@ -109,6 +110,20 @@ public sealed class FakeImapSession(FakeMailServer server) : IImapSession
     {
         server.Folders[folderFullName].Append(message, flags);
         return Task.CompletedTask;
+    }
+
+    public int Searches { get; private set; }
+
+    /// <summary>Every word must appear in the subject, the sender, the recipients or the text (ignoring case).</summary>
+    public Task<IReadOnlyList<uint>> SearchAsync(string text, CancellationToken ct = default)
+    {
+        Searches++;
+        var words = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return Task.FromResult<IReadOnlyList<uint>>(Open.Messages.Where(m =>
+        {
+            var hay = $"{m.Mime.Subject} {m.Mime.From} {m.Mime.To} {m.Mime.TextBody}";
+            return words.All(w => hay.Contains(w, StringComparison.OrdinalIgnoreCase));
+        }).Select(m => m.Uid).Order().ToList());
     }
 
     public ValueTask DisposeAsync()

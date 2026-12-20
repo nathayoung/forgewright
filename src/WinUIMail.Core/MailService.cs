@@ -12,7 +12,7 @@ namespace WinUIMail.Core;
 /// Reads come from the local store; actions are applied on the server first, then locally.
 /// Each server operation opens its own IMAP session.
 /// </summary>
-public sealed class MailService
+public sealed partial class MailService
 {
     private readonly MailStore _store;
     private readonly ICredentialStore _credentials;

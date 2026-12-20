@@ -122,6 +122,10 @@ public sealed record MessageSummary
     /// <summary>First characters of the text, filled in once the body has been downloaded.</summary>
     public string? Preview { get; init; }
     public bool HasAttachments { get; init; }
+    /// <summary>The Message-ID this one answers (In-Reply-To header), without angle brackets.</summary>
+    public string? InReplyTo { get; init; }
+    /// <summary>Message-IDs of the earlier messages in its conversation (References header), oldest first.</summary>
+    public IReadOnlyList<string> References { get; init; } = [];
 
     public bool IsRead => Flags.HasFlag(MessageFlags.Seen);
     public bool IsFlagged => Flags.HasFlag(MessageFlags.Flagged);
@@ -136,4 +140,8 @@ public sealed record MessageBody
     public string? TextBody { get; init; }
     public string? HtmlBody { get; init; }
     public IReadOnlyList<AttachmentInfo> Attachments { get; init; } = [];
+    /// <summary>How to unsubscribe from the mailing list this came from (List-Unsubscribe header), if it says.</summary>
+    public Mail.UnsubscribeInfo? Unsubscribe { get; init; }
+    /// <summary>The calendar invitation inside the message (its text/calendar part), as iCalendar text.</summary>
+    public string? InviteIcs { get; init; }
 }
