@@ -186,6 +186,26 @@ public class MailStoreTests
     }
 
     [Fact]
+    public async Task Search_needs_every_word_and_looks_in_recipients_and_downloaded_text()
+    {
+        var (t, account, inbox) = await SeedAsync();
+        await using var __ = t;
+        var now = DateTimeOffset.UtcNow;
+        await t.Store.UpsertMessagesAsync(inbox.Id,
+            [Msg(1, "Your Amazon order", now), Msg(2, "Amazon delivery update", now.AddMinutes(1)), Msg(3, "Lunch", now)]);
+        var lunch = (await t.Store.GetMessagesAsync(inbox.Id)).Single(m => m.Subject == "Lunch");
+        await t.Store.SaveBodyAsync(new MessageBody { MessageId = lunch.Id, TextBody = "Meet at the taqueria" }, "Meet");
+
+        Assert.Equal(["Amazon delivery update", "Your Amazon order"],
+            (await t.Store.SearchAsync(account.Id, "amazon")).Select(m => m.Subject));
+        Assert.Equal(["Your Amazon order"], (await t.Store.SearchAsync(null, "amazon  ORDER")).Select(m => m.Subject));
+        Assert.Equal(["Lunch"], (await t.Store.SearchAsync(null, "taqueria")).Select(m => m.Subject));
+        Assert.Equal(3, (await t.Store.SearchAsync(null, "jane@example")).Count);
+        Assert.Empty(await t.Store.SearchAsync(null, "   "));
+        Assert.Empty(await t.Store.SearchAsync(Guid.NewGuid(), "amazon"));
+    }
+
+    [Fact]
     public async Task Body_and_attachments_round_trip_and_set_preview()
     {
         var (t, _, inbox) = await SeedAsync();

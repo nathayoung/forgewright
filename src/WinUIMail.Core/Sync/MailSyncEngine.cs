@@ -45,7 +45,7 @@ public sealed class MailSyncEngine
     public async Task<IReadOnlyList<MailFolder>> SyncFoldersAsync(MailAccount account, IImapSession session, CancellationToken ct = default)
     {
         var remote = await session.ListFoldersAsync(ct).ConfigureAwait(false);
-        var folders = remote.Select(r => new MailFolder
+        var folders = remote.Where(r => !FolderRoles.IsHidden(r.FullName, r.Delimiter)).Select(r => new MailFolder
         {
             AccountId = account.Id,
             FullName = r.FullName,

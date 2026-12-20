@@ -87,7 +87,9 @@
                 Margin="16,24"
                 HorizontalAlignment="Center"
                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                Text="Nothing in this folder"
+                Text="{x:Bind ViewModel.EmptyText, Mode=OneWay}"
+                TextAlignment="Center"
+                TextWrapping="Wrap"
                 Visibility="{x:Bind ViewModel.IsEmpty, Mode=OneWay}" />
 
             <ListView
@@ -323,9 +325,14 @@
                             Text="{x:Bind ViewModel.BodyText, Mode=OneWay, FallbackValue=''}"
                             TextWrapping="Wrap" />
                     </ScrollViewer>
+                    <!--
+                        Starts invisible: a web view is black until its first page has drawn. MailPage.xaml.cs
+                        shows it once each message has finished loading, so there is no black flash.
+                    -->
                     <WebView2
                         x:Name="BodyWebView"
                         Margin="20,0,20,20"
+                        Opacity="0"
                         Visibility="{x:Bind ViewModel.ShowHtml, Mode=OneWay}" />
                     <ProgressRing
                         HorizontalAlignment="Center"

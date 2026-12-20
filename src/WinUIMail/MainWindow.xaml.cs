@@ -134,6 +134,19 @@ public sealed partial class MainWindow : Window
         NavView.IsPaneOpen = !NavView.IsPaneOpen;
     }
 
+    /// <summary>Enter or the search icon: search now, and show the results if Settings is open.</summary>
+    private async void SearchBox_QuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
+    {
+        if (!ViewModel.HasAccounts) return;
+        if (ContentFrame.CurrentSourcePageType != typeof(MailPage))
+        {
+            NavView.SelectedItem = ViewModel.SelectedFolder;
+            ContentFrame.Navigate(typeof(MailPage), null, new EntranceNavigationTransitionInfo());
+        }
+
+        await ViewModel.SearchNowAsync(args.QueryText);
+    }
+
     private void SyncErrorBar_Closed(InfoBar sender, InfoBarClosedEventArgs args)
     {
         ViewModel.ErrorMessage = null;

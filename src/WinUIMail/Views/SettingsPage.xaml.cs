@@ -32,7 +32,10 @@ public sealed partial class SettingsPage : Page
         ReadingPaneRadioButtons.SelectedIndex = (int)_settings.ReadingPane;
 
         var v = Package.Current.Id.Version;
-        VersionText.Text = $"Moth {v.Major}.{v.Minor}.{v.Build}.{v.Revision}";
+        // Builds made on a PC (not a tagged release) carry version 0.0.0.0.
+        VersionText.Text = v is { Major: 0, Minor: 0, Build: 0, Revision: 0 }
+            ? "Moth (development build)"
+            : $"Moth {v.Major}.{v.Minor}.{v.Build}.{v.Revision}";
 
         Loaded += (_, _) =>
         {

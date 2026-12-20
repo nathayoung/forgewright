@@ -23,21 +23,19 @@
             <views:NavItemTemplateSelector x:Key="NavItemTemplateSelector">
                 <views:NavItemTemplateSelector.AccountTemplate>
                     <DataTemplate x:DataType="models:AccountHeaderItem">
-                        <!-- Dropping a folder on its account's heading moves it to the top level. -->
+                        <!--
+                            Dropping a folder on its account's heading moves it to the top level.
+                            The header's built-in template only shows text, so Content must be the
+                            account's address itself (a panel with a color dot showed up blank).
+                            The account's color is on its folder icons.
+                        -->
                         <NavigationViewItemHeader
                             AllowDrop="True"
+                            Content="{x:Bind Title}"
                             DragOver="AccountHeader_DragOver"
                             Drop="AccountHeader_Drop"
-                            Tag="{x:Bind}">
-                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                <Ellipse
-                                    Width="10"
-                                    Height="10"
-                                    VerticalAlignment="Center"
-                                    Fill="{x:Bind AccountBrush}" />
-                                <TextBlock Text="{x:Bind Title}" TextTrimming="CharacterEllipsis" />
-                            </StackPanel>
-                        </NavigationViewItemHeader>
+                            Tag="{x:Bind}"
+                            ToolTipService.ToolTip="{x:Bind Title}" />
                     </DataTemplate>
                 </views:NavItemTemplateSelector.AccountTemplate>
                 <views:NavItemTemplateSelector.FolderTemplate>
@@ -98,9 +96,11 @@
                     MinWidth="320"
                     MaxWidth="560"
                     VerticalAlignment="Center"
+                    AutomationProperties.Name="Search mail"
                     PlaceholderText="Search mail"
                     QueryIcon="Find"
-                    Text="{x:Bind ViewModel.SearchText, Mode=TwoWay}" />
+                    QuerySubmitted="SearchBox_QuerySubmitted"
+                    Text="{x:Bind ViewModel.SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
             </TitleBar.Content>
         </TitleBar>
 

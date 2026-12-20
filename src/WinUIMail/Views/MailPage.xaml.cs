@@ -147,6 +147,8 @@ public sealed partial class MailPage : Page
                 page = HtmlBodyFrame.Wrap("<p>This message is too large to show here.</p>");
             }
 
+            // Hidden until this page has drawn (see Core_NavigationCompleted).
+            BodyWebView.Opacity = 0;
             _allowNextNavigation = true;
             BodyWebView.NavigateToString(page);
         }
@@ -159,6 +161,8 @@ public sealed partial class MailPage : Page
 
     private async Task SetUpWebViewAsync()
     {
+        // Mail is shown on white (color-scheme light), so the view's own background is white too.
+        Environment.SetEnvironmentVariable("WEBVIEW2_DEFAULT_BACKGROUND_COLOR", "FFFFFFFF");
         await BodyWebView.EnsureCoreWebView2Async();
         var core = BodyWebView.CoreWebView2;
 
@@ -173,7 +177,14 @@ public sealed partial class MailPage : Page
         core.Settings.IsPasswordAutosaveEnabled = false;
 
         core.NavigationStarting += Core_NavigationStarting;
+        core.NavigationCompleted += Core_NavigationCompleted;
         core.NewWindowRequested += Core_NewWindowRequested;
+    }
+
+    /// <summary>The message has drawn: show the web view (it starts hidden to avoid a black flash).</summary>
+    private void Core_NavigationCompleted(CoreWebView2 sender, CoreWebView2NavigationCompletedEventArgs args)
+    {
+        BodyWebView.Opacity = 1;
     }
 
     /// <summary>Only our own NavigateToString loads in the view; clicked links open in the default browser.</summary>

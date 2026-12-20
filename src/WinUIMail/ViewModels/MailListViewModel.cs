@@ -14,7 +14,21 @@ public sealed partial class MailListViewModel(MailService mail) : ObservableObje
     /// <summary>How many of the newest messages to show. Paging further back comes later.</summary>
     private const int PageSize = 300;
 
+    /// <summary>How many search results to show.</summary>
+    private const int SearchLimit = 300;
+
     private CancellationTokenSource? _bodyLoad;
+
+    /// <summary>Counts list changes (folder opened, search run), so a slow load can tell it is out of date.</summary>
+    private int _listVersion;
+
+    /// <summary>The words being searched for, or null when a folder is shown.</summary>
+    private string? _searchQuery;
+
+    /// <summary>The folders in the pane by id; search uses it for each result's account and color.</summary>
+    public Func<IReadOnlyDictionary<long, FolderItem>>? FolderLookup { get; set; }
+
+    public bool IsSearching => _searchQuery is not null;
 
     public ObservableCollection<MessageItem> Messages { get; } = [];
 
@@ -27,12 +41,18 @@ public sealed partial class MailListViewModel(MailService mail) : ObservableObje
     [NotifyPropertyChangedFor(nameof(AccountBrush))]
     public partial FolderItem? Folder { get; set; }
 
-    public string FolderName => Folder?.Name ?? string.Empty;
+    /// <summary>The heading above the list: the folder's name, or what is being searched for.</summary>
+    public string FolderName => _searchQuery is { } q ? $"Results for \u201C{q}\u201D" : Folder?.Name ?? string.Empty;
 
-    /// <summary>The account the open folder belongs to, shown above the open message.</summary>
-    public string AccountEmail => Folder?.AccountEmail ?? string.Empty;
+    /// <summary>Shown when the list is empty.</summary>
+    public string EmptyText => IsSearching
+        ? "No downloaded mail matches. Only mail already on this PC is searched."
+        : "Nothing in this folder";
 
-    public Microsoft.UI.Xaml.Media.SolidColorBrush? AccountBrush => Folder?.AccountBrush;
+    /// <summary>The account the open message belongs to, shown above it.</summary>
+    public string AccountEmail => SelectedMessage?.AccountEmail ?? Folder?.AccountEmail ?? string.Empty;
+
+    public Microsoft.UI.Xaml.Media.SolidColorBrush? AccountBrush => SelectedMessage?.AccountBrush ?? Folder?.AccountBrush;
 
     /// <summary>
     /// The folder pane was rebuilt (for example after an account's color changed) and this is the
@@ -42,6 +62,7 @@ public sealed partial class MailListViewModel(MailService mail) : ObservableObje
     {
         if (Folder?.Id != folder.Id || ReferenceEquals(Folder, folder)) return;
         Folder = folder;
+        if (IsSearching) return; // search results come from many folders; the next refresh recolors them
         foreach (var message in Messages)
         {
             message.AccountBrush = folder.AccountBrush;
@@ -51,6 +72,8 @@ public sealed partial class MailListViewModel(MailService mail) : ObservableObje
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSelection))]
     [NotifyPropertyChangedFor(nameof(HasNoSelection))]
+    [NotifyPropertyChangedFor(nameof(AccountEmail))]
+    [NotifyPropertyChangedFor(nameof(AccountBrush))]
     [NotifyCanExecuteChangedFor(nameof(ToggleFlagCommand))]
     [NotifyCanExecuteChangedFor(nameof(MarkUnreadCommand))]
     [NotifyCanExecuteChangedFor(nameof(DeleteCommand))]
@@ -62,6 +85,7 @@ public sealed partial class MailListViewModel(MailService mail) : ObservableObje
     public bool HasNoSelection => SelectedMessage is null;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(EmptyText))]
     public partial bool IsEmpty { get; set; }
 
     [ObservableProperty]
@@ -98,7 +122,10 @@ public sealed partial class MailListViewModel(MailService mail) : ObservableObje
     [RelayCommand]
     private async Task LoadFolderAsync(FolderItem? folder)
     {
+        var version = ++_listVersion;
+        _searchQuery = null;
         Folder = folder;
+        OnPropertyChanged(nameof(FolderName));
         SelectedMessage = null;
         ErrorMessage = null;
         Messages.Clear();
@@ -108,23 +135,92 @@ public sealed partial class MailListViewModel(MailService mail) : ObservableObje
             return;
         }
 
-        foreach (var summary in await mail.GetMessagesAsync(folder.Id, 0, PageSize))
+        var rows = await FetchAsync();
+        if (version != _listVersion) return; // another folder or a search was opened meanwhile
+        foreach (var (summary, from) in rows)
         {
-            Messages.Add(new MessageItem(summary, folder.AccountBrush));
+            Messages.Add(new MessageItem(summary, from.AccountBrush, from.AccountEmail));
         }
 
         IsEmpty = Messages.Count == 0;
     }
 
-    /// <summary>Re-reads the open folder after a sync, keeping the selection and scroll position.</summary>
+    /// <summary>
+    /// Shows the downloaded messages of every account that contain all the words in
+    /// <paramref name="query"/>, newest first. Gmail keeps a message in Inbox and All Mail at once;
+    /// such copies show once.
+    /// </summary>
+    public async Task SearchAsync(string query)
+    {
+        var version = ++_listVersion;
+        _searchQuery = query;
+        OnPropertyChanged(nameof(FolderName));
+        OnPropertyChanged(nameof(EmptyText));
+        SelectedMessage = null;
+        ErrorMessage = null;
+
+        var rows = await FetchAsync();
+        if (version != _listVersion) return;
+        Messages.Clear();
+        foreach (var (summary, from) in rows)
+        {
+            Messages.Add(new MessageItem(summary, from.AccountBrush, from.AccountEmail));
+        }
+
+        IsEmpty = Messages.Count == 0;
+    }
+
+    /// <summary>The rows for the open folder or search, each with the folder it is in.</summary>
+    private async Task<IReadOnlyList<(MessageSummary Summary, FolderItem Folder)>> FetchAsync()
+    {
+        if (_searchQuery is { } query)
+        {
+            var folders = FolderLookup?.Invoke() ?? new Dictionary<long, FolderItem>();
+            var found = await mail.Store.SearchAsync(null, query, SearchLimit * 2);
+            var rows = new List<(MessageSummary, FolderItem)>();
+            var seen = new Dictionary<(Guid, string), int>();
+            foreach (var summary in found)
+            {
+                // Hidden folders (not in the pane) are left out.
+                if (!folders.TryGetValue(summary.FolderId, out var folder)) continue;
+                if (summary.MessageId is { Length: > 0 } id)
+                {
+                    var key = (folder.AccountId, id);
+                    if (seen.TryGetValue(key, out var at))
+                    {
+                        // Prefer the copy in a real folder over Gmail's All Mail.
+                        if (rows[at].Item2.Role == FolderRole.All && folder.Role != FolderRole.All) rows[at] = (summary, folder);
+                        continue;
+                    }
+
+                    seen[key] = rows.Count;
+                }
+
+                rows.Add((summary, folder));
+                if (rows.Count == SearchLimit) break;
+            }
+
+            return rows;
+        }
+
+        if (Folder is { } open)
+        {
+            return (await mail.GetMessagesAsync(open.Id, 0, PageSize)).Select(s => (s, open)).ToList();
+        }
+
+        return [];
+    }
+
+    /// <summary>Re-reads the open folder or search after a sync, keeping the selection and scroll position.</summary>
     public async Task RefreshAsync()
     {
-        if (Folder is not { } folder) return;
-        var fresh = await mail.GetMessagesAsync(folder.Id, 0, PageSize);
-        if (Folder?.Id != folder.Id) return; // the user moved to another folder meanwhile
+        if (Folder is null && !IsSearching) return;
+        var version = _listVersion;
+        var fresh = await FetchAsync();
+        if (version != _listVersion) return; // the user moved to another folder or search meanwhile
 
         var shown = Messages.ToDictionary(m => m.Id);
-        var freshIds = fresh.Select(s => s.Id).ToHashSet();
+        var freshIds = fresh.Select(r => r.Summary.Id).ToHashSet();
 
         // Drop rows that are gone, then walk the new order, reusing rows that are still there.
         for (var i = Messages.Count - 1; i >= 0; i--)
@@ -138,15 +234,17 @@ public sealed partial class MailListViewModel(MailService mail) : ObservableObje
 
         for (var i = 0; i < fresh.Count; i++)
         {
-            if (shown.TryGetValue(fresh[i].Id, out var existing))
+            var (summary, from) = fresh[i];
+            if (shown.TryGetValue(summary.Id, out var existing))
             {
-                existing.Update(fresh[i]);
+                existing.Update(summary);
+                existing.AccountBrush = from.AccountBrush;
                 var at = Messages.IndexOf(existing);
                 if (at != i) Messages.Move(at, i);
             }
             else
             {
-                Messages.Insert(i, new MessageItem(fresh[i], folder.AccountBrush));
+                Messages.Insert(i, new MessageItem(summary, from.AccountBrush, from.AccountEmail));
             }
         }
 
@@ -184,7 +282,7 @@ public sealed partial class MailListViewModel(MailService mail) : ObservableObje
             AttachmentNames = string.Join(", ", body.Attachments.Select(a => a.FileName));
             if (await mail.Store.GetMessageAsync(message.Id) is { Preview: { } preview })
             {
-                message.Preview = preview;
+                message.Preview = Core.Sync.Previews.Clean(preview);
             }
 
             if (!message.IsRead)
@@ -238,7 +336,8 @@ public sealed partial class MailListViewModel(MailService mail) : ObservableObje
     [RelayCommand(CanExecute = nameof(HasSelection))]
     private Task ArchiveAsync() => RunAsync(async m =>
     {
-        if (Folder is not { } folder) return;
+        // The message's own folder: in search results that need not be the folder open in the pane.
+        if (await mail.Store.GetFolderAsync(m.FolderId) is not { } folder) return;
         var archive = (await mail.GetFoldersAsync(folder.AccountId))
             .FirstOrDefault(f => f.Role is FolderRole.Archive or FolderRole.All);
         if (archive is null)
