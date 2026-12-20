@@ -39,6 +39,9 @@ public sealed partial class SettingsPage
             ("Downloaded per folder", $"Newest {_settings.MailDownloadCount:N0} messages"),
             ("Rules on", rules == 0 ? "None" : rules.ToString()),
             ("Package tracking", _settings.PackageTracking ? $"On, mail from the last {_settings.PackageLookBackDays} days" : "Off"),
+            ("Contacts checked", !_settings.ContactsEnabled ? "Off (People page hidden)"
+                : !_settings.ContactsSyncOnline ? "Not synced (only On this PC)"
+                : Every(_settings.ContactSyncMinutes, "Only when you press Sync")),
         ];
 
         GlanceGrid.Children.Clear();

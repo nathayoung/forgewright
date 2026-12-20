@@ -52,7 +52,7 @@ public sealed partial class ComposeWindow : Window
         };
         AppWindow.Closing += AppWindow_Closing;
 
-        // Address suggestions under To, Cc and Bcc, from the people in mail on this PC.
+        // Address suggestions under To, Cc and Bcc, from the people in mail on this PC and saved contacts.
         ContactSuggestions? contacts = null;
         foreach (var box in new[] { ToBox, CcBox, BccBox }) AddressSuggester.Attach(box, () => contacts);
         _ = LoadContactsAsync();
@@ -60,7 +60,11 @@ public sealed partial class ComposeWindow : Window
         {
             try
             {
-                contacts = await App.Services.GetRequiredService<MailService>().GetContactSuggestionsAsync();
+                // Saved contacts (People) are suggested too, unless turned off in Settings > People.
+                var book = settings.ContactsEnabled && settings.ContactsInSuggestions
+                    ? await App.Services.GetRequiredService<WinUIMail.Core.Contacts.ContactsService>().GetAddressBookAsync()
+                    : null;
+                contacts = await App.Services.GetRequiredService<MailService>().GetContactSuggestionsAsync(book);
             }
             catch (Exception ex)
             {

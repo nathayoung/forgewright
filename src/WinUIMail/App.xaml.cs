@@ -3,6 +3,8 @@ using Microsoft.UI.Xaml;
 using Windows.Storage;
 using WinUIMail.Core;
 using WinUIMail.Core.Calendar;
+using WinUIMail.Core.Contacts;
+using WinUIMail.Core.Online;
 using WinUIMail.Core.Shipping;
 using WinUIMail.Core.Security;
 using WinUIMail.Core.Storage;
@@ -47,6 +49,7 @@ public partial class App : Application
             await Services.GetRequiredService<MailStore>().InitializeAsync();
             await Services.GetRequiredService<CalendarStore>().InitializeAsync();
             await Services.GetRequiredService<PackageStore>().InitializeAsync();
+            await Services.GetRequiredService<ContactStore>().InitializeAsync();
 
             var settings = Services.GetRequiredService<AppSettings>();
             settings.ApplyToCore();
@@ -73,7 +76,7 @@ public partial class App : Application
             var shell = Services.GetRequiredService<ShellViewModel>();
             shell.InboxUnreadChanged += (_, unread) => OnInboxUnreadChanged(unread, settings);
             settings.TaskbarBadgeChanged += (_, _) => OnInboxUnreadChanged(shell.InboxUnread, settings);
-            _ = WindowsShell.SetUpJumpListAsync(settings.PackageTracking);
+            _ = WindowsShell.SetUpJumpListAsync(settings.PackageTracking, settings.ContactsEnabled);
             Widgets.WidgetComServer.RegisterInProcess();
 
             HandleActivation(activation, firstStart: true);
@@ -160,6 +163,13 @@ public partial class App : Application
             sp.GetRequiredService<ICredentialStore>(),
             oauthProviders.OfType<ICalendarAccess>()));
 
+        // Contacts: contacts.db next to mail.db. Uses the same Microsoft/Google sign-ins as mail.
+        services.AddSingleton(new ContactStore(Path.Combine(ApplicationData.Current.LocalFolder.Path, "contacts.db")));
+        services.AddSingleton(sp => new ContactsService(
+            sp.GetRequiredService<ContactStore>(),
+            sp.GetRequiredService<ICredentialStore>(),
+            oauthProviders.OfType<IFeatureAccess>()));
+
         // Packages: packages.db next to mail.db. Found by reading shipping emails on this PC; no carrier is contacted.
         services.AddSingleton(new PackageStore(Path.Combine(ApplicationData.Current.LocalFolder.Path, "packages.db")));
         services.AddSingleton(sp => new PackageTracker(
@@ -174,6 +184,7 @@ public partial class App : Application
         services.AddSingleton<OutboxViewModel>();
         services.AddSingleton<CalendarViewModel>();
         services.AddSingleton<PackagesViewModel>();
+        services.AddSingleton<PeopleViewModel>();
         services.AddSingleton(sp => new CalendarReminders(sp.GetRequiredService<CalendarStore>()));
         services.AddSingleton<ReminderNotifier>();
         services.AddSingleton<ShellViewModel>();

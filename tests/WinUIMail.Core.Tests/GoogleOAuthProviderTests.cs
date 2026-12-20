@@ -240,4 +240,39 @@ public class GoogleOAuthProviderTests
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => provider.GrantCalendarAccessAsync(Account));
         Assert.Contains("someone-else@gmail.com", ex.Message);
     }
+
+    // ---------------------------------------------------------------- contacts and tasks
+
+    [Fact]
+    public async Task Feature_tokens_need_their_own_scope_and_are_cached_per_feature()
+    {
+        var scope = "https://mail.google.com/ " + GoogleOAuthProvider.ContactsScope;
+        var endpoint = new TokenEndpoint(_ => (HttpStatusCode.OK, new { access_token = "at", expires_in = 3600, scope }));
+        var provider = new GoogleOAuthProvider(Options, _ => Task.CompletedTask, new HttpClient(endpoint));
+
+        Assert.Equal("at", await provider.GetFeatureTokenAsync(Account, WinUIMail.Core.Online.OnlineFeature.Contacts, "rt"));
+        Assert.Equal("at", await provider.GetFeatureTokenAsync(Account, WinUIMail.Core.Online.OnlineFeature.Contacts, "rt"));
+        var ex = await Assert.ThrowsAsync<WinUIMail.Core.Online.FeatureAccessRequiredException>(() =>
+            provider.GetFeatureTokenAsync(Account, WinUIMail.Core.Online.OnlineFeature.Tasks, "rt"));
+        Assert.Equal(WinUIMail.Core.Online.OnlineFeature.Tasks, ex.Feature);
+        Assert.Contains("Connect tasks", ex.Message);
+        Assert.Equal(2, endpoint.Requests.Count);
+    }
+
+    [Fact]
+    public async Task Granting_contacts_asks_only_for_contacts()
+    {
+        var seen = new List<Dictionary<string, string>>();
+        var endpoint = new TokenEndpoint(_ => (HttpStatusCode.OK, new
+        {
+            access_token = "c-at", refresh_token = "rt-all", expires_in = 3599,
+            scope = "openid " + GoogleOAuthProvider.ContactsScope,
+            id_token = IdToken(new { email = "me@gmail.com" }),
+        }));
+        var provider = new GoogleOAuthProvider(Options, Browser(q => $"state={q["state"]}&code=c", seen), new HttpClient(endpoint));
+
+        Assert.Equal("rt-all", await provider.GrantFeatureAccessAsync(Account, WinUIMail.Core.Online.OnlineFeature.Contacts));
+        Assert.Contains(GoogleOAuthProvider.ContactsScope, seen[0]["scope"]);
+        Assert.DoesNotContain(GoogleOAuthProvider.CalendarScope, seen[0]["scope"]);
+    }
 }
