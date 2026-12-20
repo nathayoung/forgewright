@@ -10,12 +10,13 @@ namespace WinUIMail.Core.Tests.Fakes;
 
 /// <summary>
 /// A small IMAP4rev1 server on loopback, over a <see cref="FakeMailServer"/>, that speaks just
-/// enough of the protocol for MailKit's ImapClient: LOGIN, LIST, SELECT, UID SEARCH/FETCH/STORE/MOVE/EXPUNGE.
+/// enough of the protocol for MailKit's ImapClient: LOGIN, AUTHENTICATE XOAUTH2, LIST, SELECT, UID SEARCH/FETCH/STORE/MOVE/EXPUNGE.
 /// Plain text only; used to test <see cref="Sync.MailKitImapSession"/> end to end.
 /// </summary>
 public sealed partial class FakeImapServer : IAsyncDisposable
 {
-    private const string Capabilities = "IMAP4rev1 UIDPLUS MOVE";
+    private const string BaseCapabilities = "IMAP4rev1 UIDPLUS MOVE";
+    private string Capabilities => AccessToken is null ? BaseCapabilities : BaseCapabilities + " SASL-IR AUTH=XOAUTH2";
     private readonly FakeMailServer _mail;
     private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
     private readonly CancellationTokenSource _stop = new();
@@ -30,6 +31,9 @@ public sealed partial class FakeImapServer : IAsyncDisposable
 
     public int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
     public List<string> Commands { get; } = [];
+
+    /// <summary>When set, the server also offers XOAUTH2 and accepts this access token.</summary>
+    public string? AccessToken { get; init; }
 
     private async Task AcceptLoopAsync()
     {
@@ -94,6 +98,15 @@ public sealed partial class FakeImapServer : IAsyncDisposable
                     return true;
                 }
                 await c.Line($"{tag} OK [CAPABILITY {Capabilities}] Logged in");
+                return true;
+            case "AUTHENTICATE" when args[1].Equals("XOAUTH2", StringComparison.OrdinalIgnoreCase) && AccessToken is not null:
+                var sasl = Encoding.UTF8.GetString(Convert.FromBase64String(args[2]));
+                if (sasl != $"user={_mail.UserName}\u0001auth=Bearer {AccessToken}\u0001\u0001")
+                {
+                    await c.Line($"{tag} NO [AUTHENTICATIONFAILED] Invalid token");
+                    return true;
+                }
+                await c.Line($"{tag} OK [CAPABILITY {Capabilities}] Authenticated");
                 return true;
             case "LOGOUT":
                 await c.Line("* BYE Logging out");

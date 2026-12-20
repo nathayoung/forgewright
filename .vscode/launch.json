@@ -1,0 +1,23 @@
+{
+  // F5 picks the first configuration in the Run and Debug list.
+  "version": "0.2.0",
+  "configurations": [
+    {
+      // Builds, installs and starts the app (task "Run Moth"), then attaches the debugger.
+      // The debugger joins a moment after the app opens, so breakpoints in very early
+      // startup code (App's constructor) can be missed. Everything after that works.
+      "name": "Moth",
+      "type": "coreclr",
+      "request": "attach",
+      "processName": "WinUIMail.exe",
+      "preLaunchTask": "Run Moth"
+    },
+    {
+      // Attach to a copy that's already running, chosen from a list.
+      "name": "Attach to running Moth",
+      "type": "coreclr",
+      "request": "attach",
+      "processId": "${command:pickProcess}"
+    }
+  ]
+}

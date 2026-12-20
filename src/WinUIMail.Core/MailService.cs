@@ -20,10 +20,13 @@ public sealed class MailService
     private readonly IMailSender _sender;
     private readonly MailSyncEngine _sync;
     private readonly TimeProvider _clock;
+    private readonly Dictionary<AuthMethod, IOAuthProvider> _oauth;
 
+    /// <summary>Set <paramref name="oauthProviders"/> to the "Sign in with ..." services (Microsoft, Google) the app has set up.</summary>
     public MailService(MailStore store, ICredentialStore credentials, IImapSessionFactory? imap = null,
-        IMailSender? sender = null, SyncOptions? syncOptions = null)
+        IMailSender? sender = null, SyncOptions? syncOptions = null, IEnumerable<IOAuthProvider>? oauthProviders = null)
     {
+        _oauth = (oauthProviders ?? []).ToDictionary(p => p.Method);
         _store = store;
         _credentials = credentials;
         _imap = imap ?? new MailKitImapSessionFactory();
@@ -34,6 +37,9 @@ public sealed class MailService
 
     public MailStore Store => _store;
 
+    /// <summary>True if the app has a "Sign in with ..." service for <paramref name="method"/>.</summary>
+    public bool CanSignInWith(AuthMethod method) => _oauth.ContainsKey(method);
+
     // ---------------------------------------------------------------- accounts
 
     /// <summary>
@@ -43,16 +49,56 @@ public sealed class MailService
     public async Task<MailAccount> AddAccountAsync(MailAccount account, string password, CancellationToken ct = default)
     {
         account.Validate();
-        await using (await _imap.ConnectAsync(account, password, ct).ConfigureAwait(false)) { }
+        if (account.Auth != AuthMethod.Password)
+            throw new ArgumentException("Use SignInAsync for accounts that sign in with Microsoft or Google.");
+        await using (await _imap.ConnectAsync(account, MailCredential.Password(password), ct).ConfigureAwait(false)) { }
         await _store.SaveAccountAsync(account, ct).ConfigureAwait(false);
         await _credentials.SetPasswordAsync(account.Id, password, ct).ConfigureAwait(false);
         return account;
     }
 
+    /// <summary>
+    /// Runs "Sign in with Microsoft/Google", checks the IMAP login with the new token, and saves the
+    /// account. If that mailbox was already added with the same sign-in, this refreshes its sign-in
+    /// instead (the way to fix an account whose access expired) and returns the existing account.
+    /// <paramref name="displayName"/> is the name to send mail as; null uses the name from the sign-in.
+    /// </summary>
+    public async Task<MailAccount> SignInAsync(AuthMethod method, string? displayName = null, CancellationToken ct = default)
+    {
+        var provider = RequireProvider(method);
+        var signIn = await provider.SignInAsync(ct).ConfigureAwait(false);
+
+        var existing = (await _store.GetAccountsAsync(ct).ConfigureAwait(false))
+            .FirstOrDefault(a => string.Equals(a.EmailAddress, signIn.EmailAddress, StringComparison.OrdinalIgnoreCase));
+        if (existing is not null && existing.Auth != method)
+            throw new InvalidOperationException(
+                $"{signIn.EmailAddress} is already added with a password. Remove it first to switch to {method} sign-in.");
+
+        var account = existing ?? new MailAccount
+        {
+            DisplayName = string.IsNullOrWhiteSpace(displayName) ? signIn.DisplayName ?? signIn.EmailAddress : displayName.Trim(),
+            EmailAddress = signIn.EmailAddress,
+            UserName = signIn.EmailAddress,
+            Imap = signIn.Imap,
+            Smtp = signIn.Smtp,
+            Auth = method,
+        };
+        account.Validate();
+
+        await using (await _imap.ConnectAsync(account, MailCredential.OAuthToken(signIn.AccessToken), ct).ConfigureAwait(false)) { }
+        if (existing is null) await _store.SaveAccountAsync(account, ct).ConfigureAwait(false);
+        if (signIn.SecretToStore is { } secret)
+            await _credentials.SetPasswordAsync(account.Id, secret, ct).ConfigureAwait(false);
+        return account;
+    }
+
     public async Task RemoveAccountAsync(Guid accountId, CancellationToken ct = default)
     {
+        var account = await _store.GetAccountAsync(accountId, ct).ConfigureAwait(false);
         await _store.DeleteAccountAsync(accountId, ct).ConfigureAwait(false);
         await _credentials.RemoveAsync(accountId, ct).ConfigureAwait(false);
+        if (account is not null && _oauth.TryGetValue(account.Auth, out var provider))
+            await provider.SignOutAsync(account, ct).ConfigureAwait(false);
     }
 
     public Task<IReadOnlyList<MailAccount>> GetAccountsAsync(CancellationToken ct = default) => _store.GetAccountsAsync(ct);
@@ -165,18 +211,32 @@ public sealed class MailService
     public async Task SendAsync(Guid accountId, OutgoingMessage message, CancellationToken ct = default)
     {
         var account = await RequireAccountAsync(accountId, ct).ConfigureAwait(false);
-        var password = await RequirePasswordAsync(account, ct).ConfigureAwait(false);
-        await _sender.SendAsync(account, password, message.ToMimeMessage(account, _clock), ct).ConfigureAwait(false);
+        var credential = await GetCredentialAsync(account, ct).ConfigureAwait(false);
+        await _sender.SendAsync(account, credential, message.ToMimeMessage(account, _clock), ct).ConfigureAwait(false);
     }
 
     // ----------------------------------------------------------------- helpers
 
     private async Task<IImapSession> ConnectAsync(MailAccount account, CancellationToken ct) =>
-        await _imap.ConnectAsync(account, await RequirePasswordAsync(account, ct).ConfigureAwait(false), ct).ConfigureAwait(false);
+        await _imap.ConnectAsync(account, await GetCredentialAsync(account, ct).ConfigureAwait(false), ct).ConfigureAwait(false);
 
-    private async Task<string> RequirePasswordAsync(MailAccount account, CancellationToken ct) =>
-        await _credentials.GetPasswordAsync(account.Id, ct).ConfigureAwait(false)
-        ?? throw new InvalidOperationException($"No saved password for {account.EmailAddress}.");
+    /// <summary>The saved password, or a fresh access token from the account's sign-in service.</summary>
+    private async Task<MailCredential> GetCredentialAsync(MailAccount account, CancellationToken ct)
+    {
+        var stored = await _credentials.GetPasswordAsync(account.Id, ct).ConfigureAwait(false);
+        if (account.Auth == AuthMethod.Password)
+            return MailCredential.Password(stored ?? throw new InvalidOperationException($"No saved password for {account.EmailAddress}."));
+
+        var token = await RequireProvider(account.Auth).GetAccessTokenAsync(account, stored, ct).ConfigureAwait(false);
+        if (token.NewSecretToStore is { } replacement && replacement != stored)
+            await _credentials.SetPasswordAsync(account.Id, replacement, ct).ConfigureAwait(false);
+        return MailCredential.OAuthToken(token.AccessToken);
+    }
+
+    private IOAuthProvider RequireProvider(AuthMethod method) =>
+        _oauth.TryGetValue(method, out var p)
+            ? p
+            : throw new SignInRequiredException($"{method} sign-in isn't set up in this copy of the app.");
 
     private async Task<MailAccount> RequireAccountAsync(Guid id, CancellationToken ct) =>
         await _store.GetAccountAsync(id, ct).ConfigureAwait(false)

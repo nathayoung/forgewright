@@ -5,7 +5,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:models="using:WinUIMail.Models"
     xmlns:views="using:WinUIMail.Views"
-    Title="WinUI Mail">
+    Title="Moth">
 
     <Window.SystemBackdrop>
         <MicaBackdrop />
@@ -23,14 +23,24 @@
             <views:NavItemTemplateSelector x:Key="NavItemTemplateSelector">
                 <views:NavItemTemplateSelector.AccountTemplate>
                     <DataTemplate x:DataType="models:AccountHeaderItem">
-                        <NavigationViewItemHeader Content="{x:Bind Title}" />
+                        <NavigationViewItemHeader>
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Ellipse
+                                    Width="10"
+                                    Height="10"
+                                    VerticalAlignment="Center"
+                                    Fill="{x:Bind AccountBrush}" />
+                                <TextBlock Text="{x:Bind Title}" TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                        </NavigationViewItemHeader>
                     </DataTemplate>
                 </views:NavItemTemplateSelector.AccountTemplate>
                 <views:NavItemTemplateSelector.FolderTemplate>
                     <DataTemplate x:DataType="models:FolderItem">
                         <NavigationViewItem Content="{x:Bind Name}" ToolTipService.ToolTip="{x:Bind AccountEmail}">
                             <NavigationViewItem.Icon>
-                                <FontIcon Glyph="{x:Bind Glyph}" />
+                                <!-- Tinted with the account's color (Settings > Accounts). -->
+                                <FontIcon Foreground="{x:Bind AccountBrush}" Glyph="{x:Bind Glyph}" />
                             </NavigationViewItem.Icon>
                             <NavigationViewItem.InfoBadge>
                                 <InfoBadge Visibility="{x:Bind HasUnread, Mode=OneWay}" Value="{x:Bind UnreadCount, Mode=OneWay}" />
@@ -44,7 +54,7 @@
         <!-- Custom title bar: app icon, title, search, and a toggle for the folder pane. -->
         <TitleBar
             x:Name="AppTitleBar"
-            Title="WinUI Mail"
+            Title="Moth"
             IsBackButtonVisible="False"
             IsPaneToggleButtonVisible="True"
             PaneToggleRequested="AppTitleBar_PaneToggleRequested">
@@ -79,7 +89,6 @@
             IsBackButtonVisible="Collapsed"
             IsPaneToggleButtonVisible="False"
             IsSettingsVisible="True"
-            ItemInvoked="NavView_ItemInvoked"
             MenuItemTemplateSelector="{StaticResource NavItemTemplateSelector}"
             MenuItemsSource="{x:Bind ViewModel.NavItems}"
             OpenPaneLength="240"
@@ -100,16 +109,36 @@
                 </Button>
             </NavigationView.PaneHeader>
 
-            <NavigationView.FooterMenuItems>
-                <NavigationViewItem
-                    Content="Add account"
-                    SelectsOnInvoked="False"
-                    Tag="add-account">
-                    <NavigationViewItem.Icon>
-                        <FontIcon Glyph="&#xE8FA;" />
-                    </NavigationViewItem.Icon>
-                </NavigationViewItem>
-            </NavigationView.FooterMenuItems>
+            <!--
+                A plain button, not a footer menu item: NavigationView runs MenuItemTemplateSelector on
+                footer items too, and the folder template's x:Bind code crashes on anything that isn't a folder.
+            -->
+            <NavigationView.PaneFooter>
+                <StackPanel>
+                <Button
+                    Margin="4,4,12,0"
+                    HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Left"
+                    Click="Calendar_Click"
+                    Style="{StaticResource SubtleButtonStyle}">
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <FontIcon FontSize="16" Glyph="&#xE787;" />
+                        <TextBlock Text="Calendar" />
+                    </StackPanel>
+                </Button>
+                <Button
+                    Margin="4,4,12,4"
+                    HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Left"
+                    Click="AddAccount_Click"
+                    Style="{StaticResource SubtleButtonStyle}">
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <FontIcon FontSize="16" Glyph="&#xE8FA;" />
+                        <TextBlock Text="Add account" />
+                    </StackPanel>
+                </Button>
+                </StackPanel>
+            </NavigationView.PaneFooter>
 
             <Frame x:Name="ContentFrame" />
         </NavigationView>

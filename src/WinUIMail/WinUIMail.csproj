@@ -19,6 +19,8 @@
 
   <ItemGroup>
     <Content Include="Assets\**\*.png" />
+    <!-- Sign-in app IDs (not in git; see docs/sign-in-setup.md). Packaged with the app when present. -->
+    <Content Include="oauth-clients.json" Condition="Exists('oauth-clients.json')" CopyToOutputDirectory="PreserveNewest" />
     <Manifest Include="$(ApplicationManifest)" />
   </ItemGroup>
 
@@ -37,6 +39,9 @@
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.16" />
+    <PackageReference Include="Microsoft.Identity.Client" Version="4.94.0" />
+    <PackageReference Include="Microsoft.Identity.Client.Broker" Version="4.94.0" />
+    <PackageReference Include="Microsoft.Identity.Client.Extensions.Msal" Version="4.94.0" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.3231" />
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.2" />
   </ItemGroup>
@@ -73,4 +78,11 @@
     <PublishReadyToRun>true</PublishReadyToRun>
     <PublishTrimmed>true</PublishTrimmed>
   </PropertyGroup>
+
+  <!-- Keep Microsoft sign-in (MSAL) whole in trimmed Release builds; it uses reflection internally. -->
+  <ItemGroup>
+    <TrimmerRootAssembly Include="Microsoft.Identity.Client" />
+    <TrimmerRootAssembly Include="Microsoft.Identity.Client.Broker" />
+    <TrimmerRootAssembly Include="Microsoft.Identity.Client.Extensions.Msal" />
+  </ItemGroup>
 </Project>

@@ -13,6 +13,17 @@ public enum ConnectionSecurity
     None = 3,
 }
 
+/// <summary>How an account proves who it is to the mail servers.</summary>
+public enum AuthMethod
+{
+    /// <summary>A password or app password, kept in the credential store.</summary>
+    Password = 0,
+    /// <summary>Sign in with Microsoft (Outlook.com, Hotmail, MSN, Live, Microsoft 365) over OAuth.</summary>
+    Microsoft = 1,
+    /// <summary>Sign in with Google (Gmail, Google Workspace) over OAuth.</summary>
+    Google = 2,
+}
+
 /// <summary>Host, port and security for one server.</summary>
 public sealed record ServerEndpoint(string Host, int Port, ConnectionSecurity Security)
 {
@@ -26,8 +37,8 @@ public sealed record ServerEndpoint(string Host, int Port, ConnectionSecurity Se
 }
 
 /// <summary>
-/// A plain IMAP/SMTP mail account. Passwords are never stored on this object or in the
-/// database; they live in an <see cref="Security.ICredentialStore"/>.
+/// An IMAP/SMTP mail account. Secrets (passwords, sign-in tokens) are never stored on this object
+/// or in the database; they live in an <see cref="Security.ICredentialStore"/>.
 /// </summary>
 public sealed record MailAccount
 {
@@ -40,6 +51,9 @@ public sealed record MailAccount
 
     public required ServerEndpoint Imap { get; init; }
     public required ServerEndpoint Smtp { get; init; }
+
+    /// <summary>Password, or which sign-in service supplies the access tokens.</summary>
+    public AuthMethod Auth { get; init; } = AuthMethod.Password;
 
     public DateTimeOffset CreatedUtc { get; init; } = DateTimeOffset.UtcNow;
 

@@ -73,6 +73,11 @@ internal static class SchemaMigrations
         );
         CREATE INDEX ix_attachments_message ON attachments(message_id);
         """,
+
+        // 2: sign-in method (0 = password, 1 = Microsoft, 2 = Google)
+        """
+        ALTER TABLE accounts ADD COLUMN auth_method INTEGER NOT NULL DEFAULT 0;
+        """,
     ];
 
     public static int LatestVersion => Scripts.Length;

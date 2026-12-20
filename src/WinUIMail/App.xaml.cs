@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Windows.Storage;
 using WinUIMail.Core;
+using WinUIMail.Core.Calendar;
 using WinUIMail.Core.Security;
 using WinUIMail.Core.Storage;
 using WinUIMail.Services;
@@ -14,6 +15,17 @@ public partial class App : Application
     public App()
     {
         InitializeComponent();
+
+        // Record every error nobody caught, so a crash leaves a trail (see CrashReporter.LogPath).
+        UnhandledException += App_UnhandledException;
+        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+            CrashReporter.Report(e.ExceptionObject as Exception ?? new Exception(e.ExceptionObject?.ToString()), "AppDomain");
+        TaskScheduler.UnobservedTaskException += (_, e) =>
+        {
+            CrashReporter.Report(e.Exception, "Background task");
+            e.SetObserved();
+        };
+
         Services = ConfigureServices();
     }
 
@@ -25,11 +37,53 @@ public partial class App : Application
 
     protected override async void OnLaunched(LaunchActivatedEventArgs args)
     {
-        // Create or upgrade the local mail cache before any page reads from it.
-        await Services.GetRequiredService<MailStore>().InitializeAsync();
+        try
+        {
+            // Create or upgrade the local mail cache before any page reads from it.
+            await Services.GetRequiredService<MailStore>().InitializeAsync();
+            await Services.GetRequiredService<CalendarStore>().InitializeAsync();
 
-        MainWindow = new MainWindow();
-        MainWindow.Activate();
+            MainWindow = new MainWindow();
+            MainWindow.Activate();
+        }
+        catch (Exception ex)
+        {
+            ShowStartupError(CrashReporter.Report(ex, "Startup"));
+        }
+    }
+
+    private void App_UnhandledException(object sender, Microsoft.UI.Xaml.UnhandledExceptionEventArgs e)
+    {
+        var text = CrashReporter.Report(e.Exception, "Unhandled");
+
+        // Keep running and show the error once the main window is up; before that, show it on its own.
+        e.Handled = true;
+        if (MainWindow is { } window)
+        {
+            window.ShowError(text);
+        }
+        else
+        {
+            ShowStartupError(text);
+        }
+    }
+
+    /// <summary>A bare window with the error text, for failures before the main window exists.</summary>
+    private static void ShowStartupError(string text)
+    {
+        var window = new Window { Title = "Moth couldn't start" };
+        window.Content = new Microsoft.UI.Xaml.Controls.ScrollViewer
+        {
+            Padding = new Thickness(24),
+            Content = new Microsoft.UI.Xaml.Controls.TextBlock
+            {
+                Text = $"Moth couldn't start. This text is also saved in {CrashReporter.LogPath}{Environment.NewLine}{Environment.NewLine}{text}",
+                IsTextSelectionEnabled = true,
+                TextWrapping = TextWrapping.Wrap,
+                FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Consolas"),
+            },
+        };
+        window.Activate();
     }
 
     private static ServiceProvider ConfigureServices()
@@ -44,11 +98,39 @@ public partial class App : Application
         // Passwords: Windows Credential Manager.
         services.AddSingleton<ICredentialStore, PasswordVaultCredentialStore>();
 
+        // "Sign in with Microsoft/Google": only the ones set up in oauth-clients.json (docs/sign-in-setup.md).
+        var oauth = OAuthClientSettings.Load(AppContext.BaseDirectory);
+        var oauthProviders = new List<IOAuthProvider>();
+        if (oauth.MicrosoftClientId is { } msClient)
+        {
+            oauthProviders.Add(new MicrosoftOAuthProvider(msClient,
+                () => MainWindow is { } w ? WinRT.Interop.WindowNative.GetWindowHandle(w) : IntPtr.Zero,
+                ApplicationData.Current.LocalFolder.Path));
+        }
+        if (oauth is { GoogleClientId: { } gId, GoogleClientSecret: { } gSecret })
+        {
+            oauthProviders.Add(new GoogleOAuthProvider(
+                new GoogleOAuthOptions { ClientId = gId, ClientSecret = gSecret },
+                async uri => await Windows.System.Launcher.LaunchUriAsync(uri)));
+        }
+
         services.AddSingleton(sp => new MailService(
             sp.GetRequiredService<MailStore>(),
-            sp.GetRequiredService<ICredentialStore>()));
+            sp.GetRequiredService<ICredentialStore>(),
+            oauthProviders: oauthProviders));
+
+        // Calendar copy: calendar.db next to mail.db. Uses the same Microsoft/Google sign-ins as mail.
+        services.AddSingleton(new CalendarStore(Path.Combine(ApplicationData.Current.LocalFolder.Path, "calendar.db")));
+        services.AddSingleton(sp => new CalendarService(
+            sp.GetRequiredService<CalendarStore>(),
+            sp.GetRequiredService<ICredentialStore>(),
+            oauthProviders.OfType<ICalendarAccess>()));
+
+        // Theme, reading pane and account colors (Windows app settings store).
+        services.AddSingleton<AppSettings>();
 
         services.AddSingleton<MailListViewModel>();
+        services.AddSingleton<CalendarViewModel>();
         services.AddSingleton<ShellViewModel>();
         services.AddTransient<AccountSetupViewModel>();
 
