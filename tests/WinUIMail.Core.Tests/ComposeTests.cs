@@ -149,6 +149,7 @@ public class MailComposerTests
         var message = MailComposer.Build(start, ComposedText.FromPlainText("Yes!"), start.To, [], [], start.Subject, []);
 
         Assert.Contains("<div>Yes!</div>", message.HtmlBody);
+        Assert.Contains("data-moth=\"text\"", message.HtmlBody);
         Assert.Contains("<blockquote", message.HtmlBody);
         Assert.Contains("<p>Lunch?</p>", message.HtmlBody);
         Assert.DoesNotContain("color:red", message.HtmlBody);

@@ -40,8 +40,14 @@ public sealed partial class ComposeViewModel : ObservableObject
         SelectedAccount = accounts.FirstOrDefault(a => a.Id == start.AccountId) ?? accounts.FirstOrDefault();
         To = AddressList.Format(start.To);
         Cc = AddressList.Format(start.Cc);
+        Bcc = AddressList.Format(start.Bcc);
         Subject = start.Subject;
-        ShowCcBcc = start.Cc.Count > 0;
+        ShowCcBcc = start.Cc.Count + start.Bcc.Count > 0;
+        foreach (var file in start.Attachments) Attachments.Add(new ComposeAttachment(file));
+        _draftAccountId = start.MessageId is not null ? start.AccountId : null;
+        // One Message-ID for the window's life: each draft save replaces the last, and sending removes the draft.
+        MessageId = start.MessageId ?? MimeKit.Utils.MimeUtils.GenerateMessageId(
+            SelectedAccount?.EmailAddress.Split('@').LastOrDefault() is { Length: > 0 } domain ? domain : "moth.local");
         Title = start.Kind switch
         {
             ComposeKind.Reply or ComposeKind.ReplyAll => "Reply",
@@ -51,6 +57,31 @@ public sealed partial class ComposeViewModel : ObservableObject
     }
 
     public ComposeStart Start { get; }
+
+    public string MessageId { get; }
+
+    /// <summary>The account whose Drafts folder holds this message's draft, if one was saved.</summary>
+    private Guid? _draftAccountId;
+
+    /// <summary>After switching From to another account, the old account's copy of the draft goes.</summary>
+    private async Task DeleteDraftElsewhereAsync(Guid currentAccountId)
+    {
+        if (_draftAccountId is not { } old || old == currentAccountId) return;
+        try
+        {
+            await _mail.DeleteDraftAsync(old, MessageId);
+        }
+        catch (Exception)
+        {
+            // Offline: that copy stays in the other account's Drafts.
+        }
+    }
+
+    /// <summary>What the last saved draft held, to tell whether there is anything new to save.</summary>
+    private string? _savedSnapshot;
+
+    [ObservableProperty]
+    public partial string DraftStatus { get; set; } = string.Empty;
 
     public IReadOnlyList<MailAccount> Accounts { get; }
 
@@ -103,10 +134,66 @@ public sealed partial class ComposeViewModel : ObservableObject
     public bool HasWarning => !string.IsNullOrEmpty(WarningMessage);
     public bool CanEdit => !IsSending && !IsSent;
 
-    /// <summary>Anything worth asking about before the window closes unsent.</summary>
-    public bool HasChanges(ComposedText typed) =>
-        !IsSent && (!typed.IsBlank || Attachments.Count > 0 || Bcc.Length > 0 ||
-                    To != AddressList.Format(Start.To) || Cc != AddressList.Format(Start.Cc) || Subject != Start.Subject);
+    /// <summary>Anything not yet sent or saved as a draft, worth asking about before the window closes.</summary>
+    public bool HasChanges(ComposedText typed)
+    {
+        if (IsSent) return false;
+        var snapshot = Snapshot(typed);
+        if (_savedSnapshot is not null) return snapshot != _savedSnapshot;
+        return !typed.IsBlank && typed.ToPlainText() != _startText || Attachments.Count != Start.Attachments.Count ||
+               Bcc != AddressList.Format(Start.Bcc) || To != AddressList.Format(Start.To) ||
+               Cc != AddressList.Format(Start.Cc) || Subject != Start.Subject;
+    }
+
+    /// <summary>The editor's text when the window opened (a draft or a signature), which alone isn't worth keeping.</summary>
+    private string _startText = string.Empty;
+
+    public void SetStartText(ComposedText text) => _startText = text.ToPlainText();
+
+    private string Snapshot(ComposedText typed) =>
+        string.Join("\u0001", SelectedAccount?.Id, To, Cc, Bcc, Subject, typed.ToHtml(), string.Join("|", Attachments.Select(a => a.Name)));
+
+    private OutgoingMessage Build(ComposedText typed) => MailComposer.Build(Start, typed,
+        AddressList.Parse(To).Addresses, AddressList.Parse(ShowCcBcc ? Cc : string.Empty).Addresses,
+        AddressList.Parse(ShowCcBcc ? Bcc : string.Empty).Addresses, Subject, Attachments.Select(a => a.File).ToList(), MessageId);
+
+    /// <summary>Saves to the account's Drafts folder. Quiet saves (every minute) don't show errors in the bar.</summary>
+    public async Task<bool> SaveDraftAsync(ComposedText typed, bool quiet = false)
+    {
+        if (SelectedAccount is not { } account || IsSent || IsSending) return false;
+        var snapshot = Snapshot(typed);
+        if (snapshot == _savedSnapshot) return true;
+        try
+        {
+            DraftStatus = "Saving draft...";
+            await _mail.SaveDraftAsync(account.Id, Build(typed));
+            await DeleteDraftElsewhereAsync(account.Id);
+            _draftAccountId = account.Id;
+            _savedSnapshot = snapshot;
+            DraftStatus = $"Draft saved at {DateTime.Now:t}";
+            return true;
+        }
+        catch (Exception ex)
+        {
+            DraftStatus = "Draft not saved";
+            if (!quiet) ErrorMessage = $"Couldn't save the draft. {MailErrorMessages.Describe(ex)}";
+            return false;
+        }
+    }
+
+    /// <summary>Throws the message away, deleting its saved draft too.</summary>
+    public async Task DiscardAsync()
+    {
+        if (_draftAccountId is not { } account) return;
+        try
+        {
+            await _mail.DeleteDraftAsync(account, MessageId);
+        }
+        catch (Exception)
+        {
+            // Offline: the draft stays in Drafts, where it can be deleted later.
+        }
+    }
 
     /// <summary>For a forward: the earlier message's attached files come along (they can be removed).</summary>
     public async Task LoadForwardedAttachmentsAsync()
@@ -169,7 +256,7 @@ public sealed partial class ComposeViewModel : ObservableObject
         }
 
         var message = MailComposer.Build(Start, typed, to.Addresses, cc.Addresses, bcc.Addresses, Subject,
-            Attachments.Select(a => a.File).ToList());
+            Attachments.Select(a => a.File).ToList(), MessageId);
         IsSending = true;
         try
         {
@@ -177,6 +264,7 @@ public sealed partial class ComposeViewModel : ObservableObject
             WarningMessage = await _mail.SendAndFileAsync(account.Id, message, Start.Kind,
                 account.Id == Start.AccountId ? Start.OriginalMessageId : null);
             IsSent = true;
+            await DeleteDraftElsewhereAsync(account.Id);
             return true;
         }
         catch (Exception ex)

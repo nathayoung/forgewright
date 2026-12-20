@@ -550,6 +550,12 @@
                             <KeyboardAccelerator Key="Escape" />
                         </AppBarButton.KeyboardAccelerators>
                     </AppBarButton>
+                    <!-- A draft opens again in the new mail window, to finish and send. -->
+                    <AppBarButton
+                        Click="EditDraft_Click"
+                        Icon="Edit"
+                        Label="Edit draft"
+                        Visibility="{x:Bind ViewModel.IsDraftOpen, Mode=OneWay}" />
                     <!-- Each opens a new mail window with this message quoted under the text. -->
                     <AppBarButton
                         Click="Reply_Click"

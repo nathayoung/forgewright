@@ -78,6 +78,21 @@
                                             </StackPanel>
                                         </Button>
                                     </toolkit:SettingsCard>
+                                    <toolkit:SettingsCard
+                                        HorizontalContentAlignment="Stretch"
+                                        ContentAlignment="Vertical"
+                                        Description="Added under new mail sent from this account"
+                                        Header="Signature">
+                                        <TextBox
+                                            MinHeight="72"
+                                            AcceptsReturn="True"
+                                            AutomationProperties.Name="Signature"
+                                            LostFocus="Signature_LostFocus"
+                                            PlaceholderText="For example, your name and phone number"
+                                            Tag="{x:Bind}"
+                                            Text="{x:Bind Signature}"
+                                            TextWrapping="Wrap" />
+                                    </toolkit:SettingsCard>
                                     <toolkit:SettingsCard Description="Deletes this account's mail and saved sign-in from this PC. Nothing changes on the mail server." Header="Remove account">
                                         <Button
                                             Click="RemoveAccount_Click"
@@ -159,6 +174,15 @@
                         <x:String>When I move to another message</x:String>
                         <x:String>Never (I'll mark them myself)</x:String>
                     </ComboBox>
+                </toolkit:SettingsCard>
+
+                <!-- ===== Writing ===== -->
+                <TextBlock Style="{StaticResource SectionHeaderStyle}" Text="Writing" />
+                <toolkit:SettingsCard Description="Each account's signature is set under Accounts" Header="Add my signature to replies and forwards">
+                    <toolkit:SettingsCard.HeaderIcon>
+                        <FontIcon Glyph="&#xEE56;" />
+                    </toolkit:SettingsCard.HeaderIcon>
+                    <ToggleSwitch x:Name="SignatureOnRepliesSwitch" Toggled="SignatureOnRepliesSwitch_Toggled" />
                 </toolkit:SettingsCard>
 
                 <!-- ===== Packages ===== -->

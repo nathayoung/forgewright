@@ -17,14 +17,23 @@ public sealed record OutgoingMessage
     public string? HtmlBody { get; init; }
     public IReadOnlyList<OutgoingAttachment> Attachments { get; init; } = [];
 
+    /// <summary>
+    /// This message's own Message-ID, without angle brackets; a new one is made when null. The new mail window keeps
+    /// one for its whole life, so each saved draft replaces the last and sending removes the draft.
+    /// </summary>
+    public string? MessageId { get; init; }
+
     /// <summary>Message-ID of the message being replied to, without angle brackets.</summary>
     public string? InReplyTo { get; init; }
     public IReadOnlyList<string> References { get; init; } = [];
 
     /// <summary>Builds the MIME message sent from <paramref name="account"/>.</summary>
-    public MimeMessage ToMimeMessage(MailAccount account, TimeProvider? clock = null)
+    /// <param name="account">The account it is sent from.</param>
+    /// <param name="clock">For the Date header (tests pass a fixed one).</param>
+    /// <param name="requireRecipients">False for a draft, which may not have any yet.</param>
+    public MimeMessage ToMimeMessage(MailAccount account, TimeProvider? clock = null, bool requireRecipients = true)
     {
-        if (To.Count + Cc.Count + Bcc.Count == 0)
+        if (requireRecipients && To.Count + Cc.Count + Bcc.Count == 0)
             throw new InvalidOperationException("A message needs at least one recipient.");
 
         var message = new MimeMessage();
@@ -34,7 +43,7 @@ public sealed record OutgoingMessage
         message.Bcc.AddRange(Bcc.Select(ToMailbox));
         message.Subject = Subject;
         message.Date = (clock ?? TimeProvider.System).GetLocalNow();
-        message.MessageId = MimeKit.Utils.MimeUtils.GenerateMessageId(DomainOf(account.EmailAddress));
+        message.MessageId = MessageId ?? MimeKit.Utils.MimeUtils.GenerateMessageId(DomainOf(account.EmailAddress));
         if (InReplyTo is not null) message.InReplyTo = InReplyTo;
         foreach (var r in References) message.References.Add(r);
 

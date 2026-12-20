@@ -277,6 +277,11 @@ public sealed partial class MailPage : Page
 
     private async void ForwardRow_Click(object sender, RoutedEventArgs e) => await ComposeAsync(RowMessage(sender), ComposeKind.Forward);
 
+    private async void EditDraft_Click(object sender, RoutedEventArgs e)
+    {
+        if (ViewModel.SelectedMessage is { } m) await ComposeWindow.OpenDraftAsync(m.Id, error => ViewModel.ErrorMessage = error);
+    }
+
     /// <summary>Opens a new mail window replying to or forwarding the message.</summary>
     private async Task ComposeAsync(MessageItem? message, ComposeKind kind)
     {

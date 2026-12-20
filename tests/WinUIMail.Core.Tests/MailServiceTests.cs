@@ -131,6 +131,59 @@ public class MailServiceTests : IAsyncLifetime
         Assert.Equal("hello"u8.ToArray(), file.Content);
     }
 
+    [Fact]
+    public async Task Drafts_are_replaced_on_each_save_reopen_as_written_and_go_away_when_sent()
+    {
+        _server.AddFolder("Drafts", @"\Drafts");
+        _server.AddFolder("Sent", @"\Sent");
+        await _service.SyncAccountAsync(_account.Id);
+        var start = ComposeStart.New(_account.Id);
+        var id = MimeKit.Utils.MimeUtils.GenerateMessageId("example.com");
+        OutgoingMessage Version(string text) => MailComposer.Build(start,
+            new ComposedText([new([new("Hello "), new(text, Bold: true)])]),
+            [new("Bob", "bob@example.com")], [], [], "Plans", [], id);
+
+        await _service.SaveDraftAsync(_account.Id, Version("first"));
+        await _service.SaveDraftAsync(_account.Id, Version("second"));
+
+        var saved = Assert.Single(_server.Folders["Drafts"].Messages);
+        Assert.True(saved.Flags.HasFlag(MessageFlags.Draft));
+        var cached = Assert.Single(await _service.GetMessagesAsync((await Folder("Drafts")).Id));
+
+        var reopened = await _service.OpenDraftAsync(cached.Id);
+        Assert.Equal(id, reopened.MessageId);
+        Assert.Equal("Plans", reopened.Subject);
+        Assert.Equal("bob@example.com", reopened.To.Single().Address);
+        var runs = reopened.Text!.Paragraphs.SelectMany(p => p.Runs).ToList();
+        Assert.Contains(runs, r => r.Text.Trim() == "second" && r.Bold);
+        Assert.Null(reopened.Original);
+
+        await _service.SendAndFileAsync(_account.Id, MailComposer.Build(reopened, reopened.Text, reopened.To, [], [],
+            reopened.Subject, []));
+        Assert.Empty(_server.Folders["Drafts"].Messages);
+        Assert.Equal(id, _server.Folders["Sent"].Messages.Single().Mime.MessageId);
+    }
+
+    [Fact]
+    public async Task A_reply_draft_reopens_with_the_quoted_message_kept_apart()
+    {
+        _server.AddFolder("Drafts", @"\Drafts");
+        var m = await SyncAndGetSingleInboxMessageAfterAdding("Plans");
+        var body = await _service.GetBodyAsync(m.Id);
+        var start = ComposeStart.For(ComposeKind.Reply, _account.Id, _account.EmailAddress, m, body);
+        await _service.SaveDraftAsync(_account.Id,
+            MailComposer.Build(start, ComposedText.FromPlainText("Sure"), start.To, [], [], start.Subject, [], "d1@example.com"));
+        var cached = Assert.Single(await _service.GetMessagesAsync((await Folder("Drafts")).Id));
+
+        var reopened = await _service.OpenDraftAsync(cached.Id);
+
+        Assert.Equal(ComposeKind.Reply, reopened.Kind);
+        Assert.Equal("Sure", reopened.Text!.ToPlainText().Trim());
+        Assert.Equal(start.Original!.Header, reopened.Original!.Header);
+        Assert.Contains("Lunch?", reopened.Original.Html);
+        Assert.Equal(m.MessageId, reopened.InReplyTo);
+    }
+
     private async Task<MessageSummary> SyncAndGetSingleInboxMessageAfterAdding(string subject)
     {
         _server.Add("INBOX", subject, body: "Lunch?");

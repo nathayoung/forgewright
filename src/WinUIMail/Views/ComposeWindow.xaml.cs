@@ -6,6 +6,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Windows.System;
 using WinUIMail.Core;
+using WinUIMail.Core.Accounts;
 using WinUIMail.Core.Appearance;
 using WinUIMail.Core.Rendering;
 using WinUIMail.Core.Sending;
@@ -42,7 +43,23 @@ public sealed partial class ComposeWindow : Window
         }
 
         ShowOriginal(settings);
+        FillEditor(settings);
+        _signatureAccount = ViewModel.SelectedAccount;
+        ViewModel.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(ComposeViewModel.SelectedAccount)) SwapSignature(settings);
+        };
         AppWindow.Closing += AppWindow_Closing;
+
+        // Saves a draft every minute while there is something new, so a crash or power cut loses little.
+        _autosave = DispatcherQueue.CreateTimer();
+        _autosave.Interval = TimeSpan.FromMinutes(1);
+        _autosave.Tick += async (_, _) =>
+        {
+            if (ViewModel.CanEdit && ViewModel.HasChanges(Typed())) await ViewModel.SaveDraftAsync(Typed(), quiet: true);
+        };
+        _autosave.Start();
+        Closed += (_, _) => _autosave.Stop();
         RootGrid.Loaded += (_, _) =>
         {
             // A reply starts in the text; a new mail or forward starts in To.
@@ -54,6 +71,74 @@ public sealed partial class ComposeWindow : Window
     }
 
     public ComposeViewModel ViewModel { get; }
+
+    private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _autosave;
+
+    private MailAccount? _signatureAccount;
+
+    /// <summary>Picking another From account swaps the old account's signature (if still there, unchanged) for the new one's.</summary>
+    private void SwapSignature(AppSettings settings)
+    {
+        var previous = _signatureAccount;
+        _signatureAccount = ViewModel.SelectedAccount;
+        if (previous is null || ViewModel.SelectedAccount is not { } account || previous.Id == account.Id) return;
+
+        var oldSignature = settings.GetSignature(previous.Id).Replace("\n", "\r");
+        var newSignature = settings.GetSignature(account.Id).Replace("\n", "\r");
+        Editor.Document.GetText(TextGetOptions.None, out var text);
+        var body = text.TrimEnd('\r');
+        if (oldSignature.Length > 0)
+        {
+            if (!body.EndsWith(oldSignature, StringComparison.Ordinal)) return; // edited by hand: leave it
+            var start = body.Length - oldSignature.Length;
+            Editor.Document.GetRange(start, start + oldSignature.Length).SetText(TextSetOptions.None, newSignature);
+        }
+        else if (newSignature.Length > 0)
+        {
+            // Before the story's closing paragraph mark, which can't have text after it.
+            var end = Math.Max(0, Editor.Document.GetRange(0, TextConstants.MaxUnitCount).EndPosition - 1);
+            Editor.Document.GetRange(end, end).SetText(TextSetOptions.None, "\r\r" + newSignature);
+        }
+    }
+
+    /// <summary>
+    /// Starts the editor with a reopened draft's text, or with the account's signature under two empty lines (new mail
+    /// always; replies and forwards when Settings > Writing says so). The cursor starts at the top.
+    /// </summary>
+    private void FillEditor(AppSettings settings)
+    {
+        var listIndent = (float)Editor.FontSize;
+        if (ViewModel.Start.Text is { } draft)
+        {
+            ComposedTextWriter.Write(Editor.Document, draft, listIndent);
+            ViewModel.SetStartText(draft);
+            return;
+        }
+
+        if (ViewModel.SelectedAccount is not { } account) return;
+        if (ViewModel.Start.Kind != ComposeKind.New && !settings.SignatureOnReplies) return;
+        var signature = settings.GetSignature(account.Id);
+        if (signature.Length == 0) return;
+
+        var text = ComposedText.FromPlainText("\n\n" + signature);
+        ComposedTextWriter.Write(Editor.Document, text, listIndent);
+        ViewModel.SetStartText(text);
+    }
+
+    /// <summary>Opens a saved draft (from a Drafts folder) in a new mail window.</summary>
+    public static async Task<bool> OpenDraftAsync(long messageId, Action<string> showError)
+    {
+        try
+        {
+            Open(await App.Services.GetRequiredService<MailService>().OpenDraftAsync(messageId));
+            return true;
+        }
+        catch (Exception ex)
+        {
+            showError($"Couldn't open the draft. {MailErrorMessages.Describe(ex)}");
+            return false;
+        }
+    }
 
     /// <summary>Opens a new mail window for <paramref name="start"/>.</summary>
     public static void Open(ComposeStart start)
@@ -135,13 +220,15 @@ public sealed partial class ComposeWindow : Window
 
     private async void Discard_Click(object sender, RoutedEventArgs e)
     {
-        if (ViewModel.HasChanges(Typed()) &&
-            !await ConfirmAsync("Discard this message?", "What you wrote will be lost.", "Discard", "Keep writing"))
+        if (!await ConfirmAsync("Discard this message?", "What you wrote will be lost, and its draft deleted.", "Discard", "Keep writing"))
             return;
 
         _closingConfirmed = true;
         Close();
+        await ViewModel.DiscardAsync();
     }
+
+    private async void SaveDraft_Click(object sender, RoutedEventArgs e) => await ViewModel.SaveDraftAsync(Typed());
 
     private void CloseWindow_Click(object sender, RoutedEventArgs e)
     {
@@ -149,34 +236,45 @@ public sealed partial class ComposeWindow : Window
         Close();
     }
 
-    /// <summary>Closing with unsent writing asks first (drafts are not kept yet).</summary>
+    /// <summary>Closing with unsaved writing offers to keep it as a draft.</summary>
     private async void AppWindow_Closing(AppWindow sender, AppWindowClosingEventArgs args)
     {
-        if (_closingConfirmed || ViewModel.IsSending == false && !ViewModel.HasChanges(Typed())) return;
+        if (_closingConfirmed || !ViewModel.IsSending && !ViewModel.HasChanges(Typed())) return;
         args.Cancel = true;
         if (ViewModel.IsSending) return; // let it finish; the window closes itself when sent
 
-        if (await ConfirmAsync("Discard this message?", "It hasn't been sent, and what you wrote will be lost.", "Discard", "Keep writing"))
+        var dialog = Dialog("Save this message as a draft?",
+            "It hasn't been sent. A draft goes in your Drafts folder, where you can finish it later.", "Save draft", "Keep writing");
+        dialog.SecondaryButtonText = "Don't save";
+        dialog.DefaultButton = ContentDialogButton.Primary;
+        switch (await dialog.ShowAsync())
         {
-            _closingConfirmed = true;
-            Close();
+            case ContentDialogResult.Primary:
+                if (!await ViewModel.SaveDraftAsync(Typed())) return; // the error shows; the window stays
+                break;
+            case ContentDialogResult.Secondary:
+                break;
+            default:
+                return;
         }
+
+        _closingConfirmed = true;
+        Close();
     }
 
-    private async Task<bool> ConfirmAsync(string title, string text, string yes, string no)
+    private ContentDialog Dialog(string title, string text, string yes, string no) => new()
     {
-        var dialog = new ContentDialog
-        {
-            XamlRoot = Content.XamlRoot,
-            Title = title,
-            Content = text,
-            PrimaryButtonText = yes,
-            CloseButtonText = no,
-            DefaultButton = ContentDialogButton.Close,
-            RequestedTheme = (Content as FrameworkElement)?.RequestedTheme ?? ElementTheme.Default,
-        };
-        return await dialog.ShowAsync() == ContentDialogResult.Primary;
-    }
+        XamlRoot = Content.XamlRoot,
+        Title = title,
+        Content = text,
+        PrimaryButtonText = yes,
+        CloseButtonText = no,
+        DefaultButton = ContentDialogButton.Close,
+        RequestedTheme = (Content as FrameworkElement)?.RequestedTheme ?? ElementTheme.Default,
+    };
+
+    private async Task<bool> ConfirmAsync(string title, string text, string yes, string no) =>
+        await Dialog(title, text, yes, no).ShowAsync() == ContentDialogResult.Primary;
 
     // ------------------------------------------------------------ attachments
 
