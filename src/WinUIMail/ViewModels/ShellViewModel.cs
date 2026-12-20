@@ -17,9 +17,6 @@ namespace WinUIMail.ViewModels;
 /// </summary>
 public sealed partial class ShellViewModel : ObservableObject
 {
-    /// <summary>How often mail is checked in the background while the app is open.</summary>
-    private static readonly TimeSpan AutoSyncInterval = TimeSpan.FromMinutes(5);
-
     private readonly MailService _mail;
     private readonly AppSettings _settings;
     private bool _autoSyncStarted;
@@ -42,7 +39,16 @@ public sealed partial class ShellViewModel : ObservableObject
         MailList.FolderLookup = () => FolderItems().Where(f => !f.IsVirtual).ToDictionary(f => f.Id);
         MailList.MarksChanged += async (_, _) => await RebuildNavAsync();
         _settings.ConversationViewChanged += (_, _) => MailList.ConversationViewChanged();
-        Accounts.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasAccounts));
+        Accounts.CollectionChanged += (_, _) =>
+        {
+            OnPropertyChanged(nameof(HasAccounts));
+            if (_autoSyncStarted) UpdateWatchers();
+        };
+        _settings.MailCheckingChanged += (_, _) =>
+        {
+            _intervalChanged?.Cancel();
+            UpdateWatchers();
+        };
     }
 
     public MailListViewModel MailList { get; }
@@ -280,6 +286,20 @@ public sealed partial class ShellViewModel : ObservableObject
     }
 
     private async Task SyncOneAsync(MailAccount account)
+    {
+        // One check at a time, so a live Inbox update and a full sync don't both report the same new mail.
+        await _syncGate.WaitAsync();
+        try
+        {
+            await SyncOneUnlockedAsync(account);
+        }
+        finally
+        {
+            _syncGate.Release();
+        }
+    }
+
+    private async Task SyncOneUnlockedAsync(MailAccount account)
     {
         // Progress is reported before each folder starts, so the folder before it has finished.
         // Refreshing then lets the Inbox appear while the other folders are still downloading.
@@ -611,10 +631,25 @@ public sealed partial class ShellViewModel : ObservableObject
         // Snoozed mail comes back on time, checked every half minute.
         _ = WatchSnoozesAsync();
 
-        // Runs on the UI thread for the life of the app; each tick is one sync of every account.
-        using var timer = new PeriodicTimer(AutoSyncInterval);
-        while (await timer.WaitForNextTickAsync())
+        // Live Inbox connections (Settings > Notifications and background).
+        UpdateWatchers();
+
+        // Runs on the UI thread for the life of the app; each round is one sync of every account, every
+        // SyncIntervalMinutes (Settings). Changing the setting starts the wait over.
+        while (true)
         {
+            var minutes = _settings.SyncIntervalMinutes;
+            using var changed = new CancellationTokenSource();
+            _intervalChanged = changed;
+            try
+            {
+                await Task.Delay(minutes == 0 ? Timeout.InfiniteTimeSpan : TimeSpan.FromMinutes(minutes), changed.Token);
+            }
+            catch (OperationCanceledException)
+            {
+                continue;
+            }
+
             if (HasAccounts && !IsSyncing)
             {
                 await SyncAllAsync();

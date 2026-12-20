@@ -29,7 +29,7 @@ public sealed class PackageTracker(PackageStore store, IPackageMailSource mail, 
     private readonly SemaphoreSlim _gate = new(1, 1);
 
     /// <summary>How far back to look for shipping emails.</summary>
-    public static readonly TimeSpan LookBack = TimeSpan.FromDays(30);
+    public static TimeSpan LookBack { get; set; } = TimeSpan.FromDays(30);
 
     public PackageStore Store => store;
 

@@ -39,11 +39,15 @@ public sealed partial class SettingsPage : Page
         PackageAutoFindSwitch.IsOn = _settings.PackageAutoFind;
         PackageNotificationsSwitch.IsOn = _settings.PackageNotifications;
         PackageAutoFindCard.IsEnabled = PackageNotificationsCard.IsEnabled = _settings.PackageTracking;
+        PackageLookBackCard.IsEnabled = PackageStaleCard.IsEnabled = _settings.PackageTracking;
         ConversationSwitch.IsOn = _settings.ConversationView;
         NewMailAlertsSwitch.IsOn = _settings.NewMailAlerts;
         RunInBackgroundSwitch.IsOn = _settings.RunInBackground;
         TaskbarBadgeSwitch.IsOn = _settings.TaskbarBadge;
         SwipeSwitch.IsOn = _settings.SwipeEnabled;
+        LiveInboxSwitch.IsOn = _settings.LiveInbox;
+        FillNumberChoices();
+        SyncIntervalCombo.SelectedIndex = AppSettings.SyncIntervalChoices.ToList().IndexOf(_settings.SyncIntervalMinutes);
         SwipeRightCombo.SelectedIndex = (int)_settings.SwipeRight;
         SwipeLeftCombo.SelectedIndex = (int)_settings.SwipeLeft;
         SwipeRightCard.IsEnabled = SwipeLeftCard.IsEnabled = _settings.SwipeEnabled;
@@ -60,6 +64,7 @@ public sealed partial class SettingsPage : Page
             _settings.AccountColorChanged += Settings_AccountColorChanged;
             RebuildAccountRows();
             _ = ShowStartupStateAsync();
+            _ = ShowGlanceAsync();
             _ = LoadRulesAsync();
         };
         Unloaded += (_, _) =>
@@ -75,6 +80,8 @@ public sealed partial class SettingsPage : Page
     {
         _settings.PackageTracking = PackageTrackingSwitch.IsOn;
         PackageAutoFindCard.IsEnabled = PackageNotificationsCard.IsEnabled = PackageTrackingSwitch.IsOn;
+        PackageLookBackCard.IsEnabled = PackageStaleCard.IsEnabled = PackageTrackingSwitch.IsOn;
+        _ = ShowGlanceAsync();
     }
 
     private void PackageAutoFindSwitch_Toggled(object sender, RoutedEventArgs e) =>

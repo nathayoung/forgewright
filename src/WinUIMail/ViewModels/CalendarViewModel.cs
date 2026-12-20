@@ -18,7 +18,6 @@ namespace WinUIMail.ViewModels;
 public sealed partial class CalendarViewModel : ObservableObject
 {
     /// <summary>How often calendars are refreshed while the app is open.</summary>
-    private static readonly TimeSpan AutoSyncInterval = TimeSpan.FromMinutes(10);
 
     /// <summary>Colors for calendars that don't come with one.</summary>
     private static readonly string[] FallbackColors = ["#0078D4", "#8764B8", "#038387", "#CA5010", "#498205", "#C239B3"];
@@ -302,11 +301,24 @@ public sealed partial class CalendarViewModel : ObservableObject
         await ReloadAsync();
     }
 
+    /// <summary>Checks the calendars every Settings > Calendar > "Check calendars" minutes (0 = only on Refresh).</summary>
     private async Task AutoSyncLoopAsync()
     {
-        using var timer = new PeriodicTimer(AutoSyncInterval);
-        while (await timer.WaitForNextTickAsync())
+        CancellationTokenSource? changed = null;
+        _settings.CalendarCheckingChanged += (_, _) => changed?.Cancel();
+        while (true)
         {
+            var minutes = _settings.CalendarSyncMinutes;
+            using var wait = new CancellationTokenSource();
+            changed = wait;
+            try
+            {
+                await Task.Delay(minutes == 0 ? Timeout.InfiniteTimeSpan : TimeSpan.FromMinutes(minutes), wait.Token);
+            }
+            catch (OperationCanceledException)
+            {
+                continue;
+            }
             await SyncAsync();
         }
     }
