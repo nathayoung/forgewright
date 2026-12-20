@@ -3,8 +3,10 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using WinUIMail.Core;
 using WinUIMail.Core.Accounts;
+using WinUIMail.Core.Appearance;
 using WinUIMail.Core.Model;
 using WinUIMail.Models;
+using WinUIMail.Services;
 
 namespace WinUIMail.ViewModels;
 
@@ -19,14 +21,17 @@ public sealed partial class ShellViewModel : ObservableObject
     private static readonly TimeSpan AutoSyncInterval = TimeSpan.FromMinutes(5);
 
     private readonly MailService _mail;
+    private readonly AppSettings _settings;
     private bool _autoSyncStarted;
     private bool _refreshing;
     private bool _refreshAgain;
     private int _activeSyncs;
 
-    public ShellViewModel(MailService mail, MailListViewModel mailList)
+    public ShellViewModel(MailService mail, MailListViewModel mailList, AppSettings settings)
     {
         _mail = mail;
+        _settings = settings;
+        _settings.AccountColorChanged += async (_, _) => await RebuildNavAsync();
         MailList = mailList;
         MailList.FolderChanged += async (_, folderId) => await RefreshUnreadCountAsync(folderId);
         Accounts.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasAccounts));
@@ -37,6 +42,23 @@ public sealed partial class ShellViewModel : ObservableObject
     public ObservableCollection<MailAccount> Accounts { get; } = [];
 
     public bool HasAccounts => Accounts.Count > 0;
+
+    /// <summary>
+    /// The account's color as "#RRGGBB". An account without one gets the first palette color
+    /// no other account uses, and keeps it.
+    /// </summary>
+    public string ColorFor(MailAccount account)
+    {
+        if (_settings.GetAccountColor(account.Id) is { } saved) return saved;
+        var inUse = Accounts.Where(a => a.Id != account.Id)
+            .Select(a => _settings.GetAccountColor(a.Id))
+            .OfType<string>();
+        var color = AccountColors.PickUnused(inUse, Math.Max(0, Accounts.IndexOf(account))).Hex;
+        _settings.SetAccountColor(account.Id, color, raiseChanged: false);
+        return color;
+    }
+
+    public void SetAccountColor(MailAccount account, string hex) => _settings.SetAccountColor(account.Id, hex);
 
     /// <summary>Navigation pane items: <see cref="AccountHeaderItem"/>s and <see cref="FolderItem"/>s.</summary>
     public ObservableCollection<object> NavItems { get; } = [];
@@ -136,6 +158,7 @@ public sealed partial class ShellViewModel : ObservableObject
     {
         await _mail.RemoveAccountAsync(account.Id);
         Accounts.Remove(account);
+        _settings.RemoveAccountColor(account.Id);
         if (SelectedFolder?.AccountId == account.Id)
         {
             SelectedFolder = null;
@@ -148,7 +171,12 @@ public sealed partial class ShellViewModel : ObservableObject
     partial void OnSelectedFolderChanged(FolderItem? oldValue, FolderItem? newValue)
     {
         // The nav list is rebuilt with new objects after a sync; same folder means nothing to reload.
-        if (oldValue?.Id == newValue?.Id && newValue is not null) return;
+        if (oldValue?.Id == newValue?.Id && newValue is not null)
+        {
+            MailList.FolderReplaced(newValue);
+            return;
+        }
+
         MailList.LoadFolderCommand.Execute(newValue);
     }
 
@@ -195,18 +223,19 @@ public sealed partial class ShellViewModel : ObservableObject
     private async Task RebuildNavAsync()
     {
         var items = new List<object>();
-        foreach (var account in Accounts)
+        foreach (var account in Accounts.ToList())
         {
+            var color = ColorFor(account);
             if (Accounts.Count > 1)
             {
-                items.Add(new AccountHeaderItem(account.Id, account.EmailAddress));
+                items.Add(new AccountHeaderItem(account.Id, account.EmailAddress, color));
             }
 
             var folders = (await _mail.GetFoldersAsync(account.Id)).Where(f => f.CanSelect).ToList();
             var byName = new Dictionary<string, FolderItem>(StringComparer.Ordinal);
             foreach (var folder in folders)
             {
-                byName[folder.FullName] = new FolderItem(folder, account.EmailAddress)
+                byName[folder.FullName] = new FolderItem(folder, account.EmailAddress, color)
                 {
                     UnreadCount = await _mail.Store.GetUnreadCountAsync(folder.Id),
                 };
@@ -286,8 +315,8 @@ public sealed partial class ShellViewModel : ObservableObject
 
     private static string Key(object item) => item switch
     {
-        FolderItem f => $"f{f.Id}:{f.Name}:{f.Folder.FullName}:{f.Children.Count}",
-        AccountHeaderItem h => $"a{h.AccountId}",
+        FolderItem f => $"f{f.Id}:{f.Name}:{f.Folder.FullName}:{f.Children.Count}:{f.AccountColor}",
+        AccountHeaderItem h => $"a{h.AccountId}:{h.AccountColor}",
         _ => "",
     };
 

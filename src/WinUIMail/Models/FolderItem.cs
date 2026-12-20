@@ -1,13 +1,20 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
+using Microsoft.UI.Xaml.Media;
 using WinUIMail.Core.Model;
 
 namespace WinUIMail.Models;
 
 /// <summary>A folder in the navigation pane: a cached folder, its unread count and the folders shown inside it.</summary>
-public sealed partial class FolderItem(MailFolder folder, string accountEmail) : ObservableObject
+public sealed partial class FolderItem(MailFolder folder, string accountEmail, string accountColor) : ObservableObject
 {
     public MailFolder Folder { get; } = folder;
+
+    /// <summary>The account's color as "#RRGGBB" (see Settings).</summary>
+    public string AccountColor { get; } = accountColor;
+
+    /// <summary>The account's color, for the folder icon and the message list.</summary>
+    public SolidColorBrush AccountBrush { get; } = AccountBrushes.For(accountColor);
 
     public long Id => Folder.Id;
 
@@ -61,4 +68,7 @@ public sealed partial class FolderItem(MailFolder folder, string accountEmail) :
 }
 
 /// <summary>A non-clickable heading in the navigation pane, one per account when there are several.</summary>
-public sealed record AccountHeaderItem(Guid AccountId, string Title);
+public sealed record AccountHeaderItem(Guid AccountId, string Title, string AccountColor)
+{
+    public SolidColorBrush AccountBrush { get; } = AccountBrushes.For(AccountColor);
+}

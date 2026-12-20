@@ -3,7 +3,7 @@
     x:Class="WinUIMail.Views.SettingsPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:accounts="using:WinUIMail.Core.Accounts"
+    xmlns:models="using:WinUIMail.Models"
     Background="Transparent">
 
     <Grid
@@ -24,11 +24,23 @@
                     <x:String>Light</x:String>
                     <x:String>Dark</x:String>
                 </RadioButtons>
+                <RadioButtons
+                    x:Name="ReadingPaneRadioButtons"
+                    Header="Reading pane"
+                    SelectionChanged="ReadingPaneRadioButtons_SelectionChanged">
+                    <x:String>On the right</x:String>
+                    <x:String>At the bottom</x:String>
+                    <x:String>Off (open messages full size)</x:String>
+                </RadioButtons>
 
                 <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="Accounts" />
-                <ItemsControl ItemsSource="{x:Bind Shell.Accounts}">
+                <TextBlock
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Text="Each account's color marks its folders and messages."
+                    TextWrapping="Wrap" />
+                <ItemsControl ItemsSource="{x:Bind AccountRows}">
                     <ItemsControl.ItemTemplate>
-                        <DataTemplate x:DataType="accounts:MailAccount">
+                        <DataTemplate x:DataType="models:AccountSettingsItem">
                             <Grid
                                 Margin="0,0,0,4"
                                 Padding="16,12"
@@ -41,6 +53,7 @@
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <PersonPicture
                                     Width="32"
@@ -51,10 +64,24 @@
                                     <TextBlock
                                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                         Style="{StaticResource CaptionTextBlockStyle}"
-                                        Text="{x:Bind Imap.Host}" />
+                                        Text="{x:Bind Host}" />
                                 </StackPanel>
                                 <Button
                                     Grid.Column="2"
+                                    Click="ChangeColor_Click"
+                                    Tag="{x:Bind}"
+                                    ToolTipService.ToolTip="Change this account's color">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <Ellipse
+                                            Width="14"
+                                            Height="14"
+                                            Fill="{x:Bind Brush, Mode=OneWay}" />
+                                        <TextBlock Text="{x:Bind ColorName, Mode=OneWay}" />
+                                        <FontIcon FontSize="10" Glyph="&#xE70D;" />
+                                    </StackPanel>
+                                </Button>
+                                <Button
+                                    Grid.Column="3"
                                     Click="RemoveAccount_Click"
                                     Content="Remove"
                                     Tag="{x:Bind}" />

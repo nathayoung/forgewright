@@ -1,46 +1,166 @@
+using System.Collections.ObjectModel;
+using System.Collections.Specialized;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Shapes;
 using Windows.ApplicationModel;
-using WinUIMail.Core.Accounts;
+using WinUIMail.Core.Appearance;
+using WinUIMail.Models;
+using WinUIMail.Services;
 using WinUIMail.ViewModels;
 
 namespace WinUIMail.Views;
 
 public sealed partial class SettingsPage : Page
 {
+    private readonly AppSettings _settings;
+
     public SettingsPage()
     {
         Shell = App.Services.GetRequiredService<ShellViewModel>();
+        _settings = App.Services.GetRequiredService<AppSettings>();
         InitializeComponent();
 
-        var root = App.MainWindow?.Content as FrameworkElement;
-        ThemeRadioButtons.SelectedIndex = root?.RequestedTheme switch
+        ThemeRadioButtons.SelectedIndex = _settings.Theme switch
         {
             ElementTheme.Light => 1,
             ElementTheme.Dark => 2,
             _ => 0,
         };
+        ReadingPaneRadioButtons.SelectedIndex = (int)_settings.ReadingPane;
 
         var v = Package.Current.Id.Version;
         VersionText.Text = $"Moth {v.Major}.{v.Minor}.{v.Build}.{v.Revision}";
+
+        Loaded += (_, _) =>
+        {
+            Shell.Accounts.CollectionChanged += Accounts_CollectionChanged;
+            _settings.AccountColorChanged += Settings_AccountColorChanged;
+            RebuildAccountRows();
+        };
+        Unloaded += (_, _) =>
+        {
+            Shell.Accounts.CollectionChanged -= Accounts_CollectionChanged;
+            _settings.AccountColorChanged -= Settings_AccountColorChanged;
+        };
+    }
+
+    public ShellViewModel Shell { get; }
+
+    /// <summary>The accounts, each with its color.</summary>
+    public ObservableCollection<AccountSettingsItem> AccountRows { get; } = [];
+
+    private void Accounts_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs e) => RebuildAccountRows();
+
+    private void Settings_AccountColorChanged(object? sender, Guid accountId)
+    {
+        if (AccountRows.FirstOrDefault(r => r.Account.Id == accountId) is { } row)
+        {
+            row.ColorHex = Shell.ColorFor(row.Account);
+        }
+    }
+
+    private void RebuildAccountRows()
+    {
+        AccountRows.Clear();
+        foreach (var account in Shell.Accounts)
+        {
+            AccountRows.Add(new AccountSettingsItem(account, Shell.ColorFor(account)));
+        }
     }
 
     private void ThemeRadioButtons_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        // Placeholder: applies for this session only. Persisting the choice comes with real settings storage.
-        if (App.MainWindow?.Content is FrameworkElement root)
+        _settings.Theme = ThemeRadioButtons.SelectedIndex switch
         {
-            root.RequestedTheme = ThemeRadioButtons.SelectedIndex switch
-            {
-                1 => ElementTheme.Light,
-                2 => ElementTheme.Dark,
-                _ => ElementTheme.Default,
-            };
+            1 => ElementTheme.Light,
+            2 => ElementTheme.Dark,
+            _ => ElementTheme.Default,
+        };
+    }
+
+    private void ReadingPaneRadioButtons_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (ReadingPaneRadioButtons.SelectedIndex >= 0)
+        {
+            _settings.ReadingPane = (ReadingPanePosition)ReadingPaneRadioButtons.SelectedIndex;
         }
     }
 
-    public ShellViewModel Shell { get; }
+    /// <summary>Opens a menu of colors under the account's color button, with a custom color picker below.</summary>
+    private void ChangeColor_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: AccountSettingsItem row } button) return;
+
+        var flyout = new Flyout();
+        var swatches = new GridView
+        {
+            SelectionMode = ListViewSelectionMode.None,
+            IsItemClickEnabled = true,
+            MaxWidth = 260,
+        };
+        foreach (var choice in AccountColorChoice.All)
+        {
+            var swatch = new Grid { Width = 32, Height = 32, Tag = choice.Hex };
+            swatch.Children.Add(new Ellipse { Fill = choice.Brush });
+            if (choice.Hex == row.ColorHex)
+            {
+                // A check mark on the current color.
+                swatch.Children.Add(new FontIcon
+                {
+                    Glyph = "\uE73E",
+                    FontSize = 14,
+                    Foreground = new SolidColorBrush(Microsoft.UI.Colors.White),
+                });
+            }
+
+            ToolTipService.SetToolTip(swatch, choice.Name);
+            swatches.Items.Add(swatch);
+        }
+
+        swatches.ItemClick += (_, args) =>
+        {
+            var hex = args.ClickedItem switch
+            {
+                FrameworkElement { Tag: string h } => h,
+                ContentControl { Content: FrameworkElement { Tag: string h } } => h,
+                _ => null,
+            };
+            if (hex is not null) Apply(hex);
+        };
+
+        var custom = new HyperlinkButton { Content = "Custom color…" };
+        var panel = new StackPanel { Spacing = 8 };
+        panel.Children.Add(swatches);
+        panel.Children.Add(custom);
+        flyout.Content = panel;
+
+        custom.Click += (_, _) =>
+        {
+            var picker = new ColorPicker
+            {
+                IsAlphaEnabled = false,
+                IsMoreButtonVisible = true,
+                Color = row.Brush.Color,
+            };
+            var use = new Button { Content = "Use this color", Style = (Style)Application.Current.Resources["AccentButtonStyle"] };
+            use.Click += (_, _) => Apply($"#{picker.Color.R:X2}{picker.Color.G:X2}{picker.Color.B:X2}");
+            var customPanel = new StackPanel { Spacing = 8 };
+            customPanel.Children.Add(picker);
+            customPanel.Children.Add(use);
+            flyout.Content = customPanel;
+        };
+
+        flyout.ShowAt(button);
+
+        void Apply(string hex)
+        {
+            Shell.SetAccountColor(row.Account, hex);
+            flyout.Hide();
+        }
+    }
 
     private async void AddAccount_Click(object sender, RoutedEventArgs e)
     {
@@ -52,7 +172,7 @@ public sealed partial class SettingsPage : Page
 
     private async void RemoveAccount_Click(object sender, RoutedEventArgs e)
     {
-        if ((sender as FrameworkElement)?.Tag is not MailAccount account) return;
+        if ((sender as FrameworkElement)?.Tag is not AccountSettingsItem { Account: var account }) return;
 
         var confirm = new ContentDialog
         {

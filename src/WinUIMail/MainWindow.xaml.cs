@@ -24,6 +24,9 @@ public sealed partial class MainWindow : Window
 
         AppWindow.Resize(new Windows.Graphics.SizeInt32(1280, 800));
 
+        // The theme picked in Settings (light, dark, or follow Windows).
+        App.Services.GetRequiredService<Services.AppSettings>().ApplyTheme(this);
+
         ViewModel.NavItemsRebuilt += (_, _) => SyncNavigationWithViewModel();
         ViewModel.PropertyChanged += (_, e) =>
         {
