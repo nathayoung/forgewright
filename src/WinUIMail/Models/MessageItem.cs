@@ -1,20 +1,25 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using Microsoft.UI.Xaml.Media;
 using WinUIMail.Core.Model;
+using WinUIMail.Core.Sync;
 
 namespace WinUIMail.Models;
 
 /// <summary>One row of the message list. Read and flagged state can change while it is shown.</summary>
 public sealed partial class MessageItem : ObservableObject
 {
-    public MessageItem(MessageSummary summary, SolidColorBrush accountBrush)
+    public MessageItem(MessageSummary summary, SolidColorBrush accountBrush, string accountEmail)
     {
         AccountBrush = accountBrush;
+        AccountEmail = accountEmail;
         Summary = summary;
         IsRead = summary.IsRead;
         IsFlagged = summary.IsFlagged;
-        Preview = summary.Preview ?? string.Empty;
+        Preview = Previews.Clean(summary.Preview);
     }
+
+    /// <summary>The account this message is in.</summary>
+    public string AccountEmail { get; }
 
     public MessageSummary Summary { get; private set; }
 
@@ -78,6 +83,23 @@ public sealed partial class MessageItem : ObservableObject
         Summary = summary;
         IsRead = summary.IsRead;
         IsFlagged = summary.IsFlagged;
-        if (!string.IsNullOrEmpty(summary.Preview)) Preview = summary.Preview;
+        if (!string.IsNullOrEmpty(summary.Preview)) Preview = Previews.Clean(summary.Preview);
+    }
+
+    /// <summary>
+    /// What screen readers say for the row (a list row is read out by its ToString), such as
+    /// "Unread, from XBOX, Your order, Tue 16 Dec, has attachments".
+    /// </summary>
+    public override string ToString()
+    {
+        var parts = new List<string>();
+        if (IsUnread) parts.Add("Unread");
+        parts.Add($"from {FromName}");
+        parts.Add(Subject);
+        parts.Add(ReceivedDisplay);
+        if (IsFlagged) parts.Add("flagged");
+        if (HasAttachments) parts.Add("has attachments");
+        if (Preview.Length > 0) parts.Add(Preview);
+        return string.Join(", ", parts);
     }
 }

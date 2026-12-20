@@ -49,6 +49,43 @@ public class FolderMoveTests
     }
 
     [Fact]
+    public void Special_folders_are_never_move_targets()
+    {
+        Assert.False(F("Work").CanMoveTo(F("Trash", FolderRole.Trash)));
+        Assert.False(F("Work").CanMoveTo(F("Sent", FolderRole.Sent)));
+        Assert.False(F("Work").CanMoveTo(F("[Gmail]/All Mail", FolderRole.All)));
+        Assert.False(F("Work").CanMoveTo(F("[Gmail]/Starred", FolderRole.Flagged)));
+    }
+
+    [Fact]
+    public void Folders_inside_Gmails_system_container_are_never_move_targets()
+    {
+        // Gmail lists "[Gmail]" as a container that can't be opened, holding its special folders
+        // and "Important", which has no special-use role.
+        var gmail = new[]
+        {
+            F("INBOX", FolderRole.Inbox), F("[Gmail]", canSelect: false), F("[Gmail]/Trash", FolderRole.Trash),
+            F("[Gmail]/Sent Mail", FolderRole.Sent), F("[Gmail]/Important"), F("Space Force"), F("Hobbies"),
+        };
+        var spaceForce = gmail.Single(f => f.FullName == "Space Force");
+
+        Assert.False(spaceForce.CanMoveTo(gmail.Single(f => f.FullName == "[Gmail]/Important"), gmail));
+        Assert.False(spaceForce.CanMoveTo(gmail.Single(f => f.FullName == "[Gmail]/Trash"), gmail));
+        Assert.True(spaceForce.CanMoveTo(gmail.Single(f => f.FullName == "Hobbies"), gmail));
+        Assert.True(spaceForce.CanMoveTo(gmail.Single(f => f.FullName == "INBOX"), gmail));
+        Assert.Equal(["[Gmail]"], MailFolder.SystemContainers(gmail));
+    }
+
+    [Fact]
+    public void A_parent_that_can_be_opened_is_not_a_system_container()
+    {
+        // Some servers keep Sent and Trash inside INBOX ("INBOX/Sent"); INBOX still takes folders.
+        var folders = new[] { F("INBOX", FolderRole.Inbox), F("INBOX/Sent", FolderRole.Sent), F("INBOX/Work"), F("Hobbies") };
+        Assert.Empty(MailFolder.SystemContainers(folders));
+        Assert.True(folders[3].CanMoveTo(folders[2], folders));
+    }
+
+    [Fact]
     public async Task Move_folder_renames_the_whole_tree_in_the_cache()
     {
         var mail = new FakeMailServer();

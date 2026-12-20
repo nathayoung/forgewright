@@ -168,13 +168,14 @@ public sealed class MailService
     /// <summary>
     /// Moves a folder, with everything inside it, into <paramref name="newParentFolderId"/>, or to the
     /// top level of its account when that is null. The move happens on the server (IMAP RENAME), so
-    /// other mail apps see it too. Check <see cref="MailFolder.CanMoveTo"/> first.
+    /// other mail apps see it too. Check <see cref="MailFolder.CanMoveTo(MailFolder?, IEnumerable{MailFolder})"/> first.
     /// </summary>
     public async Task MoveFolderAsync(long folderId, long? newParentFolderId, CancellationToken ct = default)
     {
         var folder = await RequireFolderAsync(folderId, ct).ConfigureAwait(false);
         var parent = newParentFolderId is { } pid ? await RequireFolderAsync(pid, ct).ConfigureAwait(false) : null;
-        if (!folder.CanMoveTo(parent))
+        var accountFolders = await _store.GetFoldersAsync(folder.AccountId, ct).ConfigureAwait(false);
+        if (!folder.CanMoveTo(parent, accountFolders))
             throw new InvalidOperationException($"\"{folder.DisplayName}\" can't be moved there.");
         var account = await RequireAccountAsync(folder.AccountId, ct).ConfigureAwait(false);
 

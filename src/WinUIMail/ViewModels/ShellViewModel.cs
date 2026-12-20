@@ -26,6 +26,10 @@ public sealed partial class ShellViewModel : ObservableObject
     private bool _refreshing;
     private bool _refreshAgain;
     private int _activeSyncs;
+    private CancellationTokenSource? _searchDelay;
+
+    /// <summary>Every folder of each account, containers included, as of the last pane rebuild.</summary>
+    private readonly Dictionary<Guid, IReadOnlyList<MailFolder>> _accountFolders = [];
 
     public ShellViewModel(MailService mail, MailListViewModel mailList, AppSettings settings)
     {
@@ -34,6 +38,7 @@ public sealed partial class ShellViewModel : ObservableObject
         _settings.AccountColorChanged += async (_, _) => await RebuildNavAsync();
         MailList = mailList;
         MailList.FolderChanged += async (_, folderId) => await RefreshUnreadCountAsync(folderId);
+        MailList.FolderLookup = () => FolderItems().ToDictionary(f => f.Id);
         Accounts.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasAccounts));
     }
 
@@ -83,8 +88,46 @@ public sealed partial class ShellViewModel : ObservableObject
 
     public bool HasError => !string.IsNullOrEmpty(ErrorMessage);
 
+    /// <summary>The search box. Typing searches the downloaded mail of every account; clearing it goes back to the folder.</summary>
     [ObservableProperty]
     public partial string SearchText { get; set; } = string.Empty;
+
+    partial void OnSearchTextChanged(string value) => _ = SearchSoonAsync(value);
+
+    /// <summary>Waits for a pause in typing, then searches (or goes back to the folder when the box is empty).</summary>
+    private async Task SearchSoonAsync(string text)
+    {
+        _searchDelay?.Cancel();
+        var cts = _searchDelay = new CancellationTokenSource();
+        try
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(250), cts.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        await RunSearchAsync(text);
+    }
+
+    /// <summary>Enter in the search box: searches straight away.</summary>
+    public Task SearchNowAsync(string text)
+    {
+        _searchDelay?.Cancel();
+        return RunSearchAsync(text);
+    }
+
+    private async Task RunSearchAsync(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            if (MailList.IsSearching) await MailList.LoadFolderCommand.ExecuteAsync(SelectedFolder);
+            return;
+        }
+
+        await MailList.SearchAsync(text.Trim());
+    }
 
     /// <summary>Loads accounts and folders from the cache, then starts a sync.</summary>
     [RelayCommand]
@@ -177,6 +220,18 @@ public sealed partial class ShellViewModel : ObservableObject
             return;
         }
 
+        // Picking a folder ends a search. Its results stay only while the box has text.
+        if (MailList.IsSearching && newValue is not null)
+        {
+            _searchDelay?.Cancel();
+            SearchText = string.Empty;
+            _searchDelay?.Cancel();
+        }
+        else if (MailList.IsSearching)
+        {
+            return; // a rebuild dropped the folder; keep showing the results
+        }
+
         MailList.LoadFolderCommand.Execute(newValue);
     }
 
@@ -231,7 +286,9 @@ public sealed partial class ShellViewModel : ObservableObject
                 items.Add(new AccountHeaderItem(account.Id, account.EmailAddress, color));
             }
 
-            var folders = (await _mail.GetFoldersAsync(account.Id)).Where(f => f.CanSelect).ToList();
+            var all = await _mail.GetFoldersAsync(account.Id);
+            _accountFolders[account.Id] = all;
+            var folders = all.Where(f => f.CanSelect).ToList();
             var byName = new Dictionary<string, FolderItem>(StringComparer.Ordinal);
             foreach (var folder in folders)
             {
@@ -334,12 +391,17 @@ public sealed partial class ShellViewModel : ObservableObject
     public IReadOnlyList<FolderItem?> MoveTargets(FolderItem folder)
     {
         var targets = new List<FolderItem?>();
-        if (folder.Folder.CanMoveTo(null)) targets.Add(null);
-        targets.AddRange(FolderItems().Where(t => folder.Folder.CanMoveTo(t.Folder)));
+        if (CanMoveFolder(folder, null)) targets.Add(null);
+        targets.AddRange(FolderItems().Where(t => CanMoveFolder(folder, t)));
         return targets;
     }
 
-    public bool CanMoveFolder(FolderItem folder, FolderItem? newParent) => folder.Folder.CanMoveTo(newParent?.Folder);
+    /// <summary>
+    /// False for moves the server would refuse, such as into Trash, Sent or anything inside Gmail's
+    /// "[Gmail]" (Starred, All Mail, Important and the rest).
+    /// </summary>
+    public bool CanMoveFolder(FolderItem folder, FolderItem? newParent) =>
+        folder.Folder.CanMoveTo(newParent?.Folder, _accountFolders.GetValueOrDefault(folder.AccountId) ?? []);
 
     /// <summary>
     /// Moves a folder (and the folders inside it) into <paramref name="newParent"/>, or to the top

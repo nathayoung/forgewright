@@ -61,14 +61,47 @@ public sealed record MailFolder
     /// <summary>
     /// True if this folder can be moved under <paramref name="newParent"/> (null = top level):
     /// only ordinary folders move (not Inbox, Sent, Trash and the like), only within one account,
-    /// never into themselves or their own subfolders, and not to where they already are.
+    /// only into ordinary folders or Inbox (never into Sent, Trash and the like), never into
+    /// themselves or their own subfolders, and not to where they already are.
     /// </summary>
     public bool CanMoveTo(MailFolder? newParent) =>
         Role == FolderRole.Other && CanSelect && Delimiter is not null &&
         (newParent is null
             ? ParentFullName is not null
-            : newParent.AccountId == AccountId && newParent.CanSelect && !Contains(newParent) &&
-              newParent.FullName != ParentFullName);
+            : newParent.AccountId == AccountId && newParent.CanSelect &&
+              newParent.Role is FolderRole.Other or FolderRole.Inbox &&
+              !Contains(newParent) && newParent.FullName != ParentFullName);
+
+    /// <summary>
+    /// Like <see cref="CanMoveTo(MailFolder?)"/>, and also refuses folders inside a system
+    /// container: a container that can't be opened and holds special folders, like Gmail's
+    /// "[Gmail]" (its "Important" folder has no role but still can't hold other folders).
+    /// <paramref name="accountFolders"/> is every folder of the account, containers included.
+    /// </summary>
+    public bool CanMoveTo(MailFolder? newParent, IEnumerable<MailFolder> accountFolders)
+    {
+        if (!CanMoveTo(newParent)) return false;
+        if (newParent is null) return true;
+        var containers = SystemContainers(accountFolders);
+        for (var p = newParent.ParentFullName; p is not null; p = ParentOf(p, newParent.Delimiter))
+            if (containers.Contains(p)) return false;
+        return true;
+    }
+
+    /// <summary>Full names of containers that can't be opened and hold special folders (Gmail's "[Gmail]").</summary>
+    public static IReadOnlySet<string> SystemContainers(IEnumerable<MailFolder> accountFolders)
+    {
+        var list = accountFolders.ToList();
+        var selectable = list.Where(f => f.CanSelect).Select(f => f.FullName).ToHashSet(StringComparer.Ordinal);
+        return list
+            .Where(f => f.Role is not (FolderRole.Other or FolderRole.Inbox) && f.ParentFullName is not null)
+            .Select(f => f.ParentFullName!)
+            .Where(p => !selectable.Contains(p))
+            .ToHashSet(StringComparer.Ordinal);
+    }
+
+    private static string? ParentOf(string fullName, char? delimiter) =>
+        delimiter is { } d && fullName.LastIndexOf(d) is var i and > 0 ? fullName[..i] : null;
 }
 
 /// <summary>The list-view data for one message. The body is loaded on demand.</summary>

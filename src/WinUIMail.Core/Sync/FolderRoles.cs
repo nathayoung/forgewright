@@ -20,6 +20,17 @@ public static class FolderRoles
         ["Starred"] = FolderRole.Flagged,
     };
 
+    /// <summary>
+    /// Folders other mail apps hide, so Moth doesn't list or sync them: Outlook's "Sync Issues"
+    /// (with "Conflicts", "Local Failures" and "Server Failures" inside it), which holds Outlook's
+    /// own sync logs rather than mail.
+    /// </summary>
+    public static bool IsHidden(string fullName, char? delimiter)
+    {
+        var top = delimiter is { } d && fullName.IndexOf(d) is var i and > 0 ? fullName[..i] : fullName;
+        return top.Equals("Sync Issues", StringComparison.OrdinalIgnoreCase);
+    }
+
     public static FolderRole Detect(FolderAttributes attributes, string fullName, string name)
     {
         if (attributes.HasFlag(FolderAttributes.Inbox) || fullName.Equals("INBOX", StringComparison.OrdinalIgnoreCase))

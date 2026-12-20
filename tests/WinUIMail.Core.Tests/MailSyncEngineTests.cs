@@ -140,6 +140,24 @@ public class MailSyncEngineTests
     }
 
     [Fact]
+    public async Task Outlooks_sync_issues_folders_are_not_listed_or_synced()
+    {
+        _server.AddFolder("Sync Issues");
+        _server.AddFolder("Sync Issues/Conflicts");
+        _server.AddFolder("Sync Issues/Local Failures");
+        _server.AddFolder("Sync Issues/Server Failures");
+        _server.AddFolder("Sync Issues Archive");
+        _server.Add("Sync Issues/Conflicts", "Modification resolution");
+        var (t, engine, session) = await SetupAsync();
+        await using var _ = t;
+
+        var result = await engine.SyncAccountAsync(_account, session);
+
+        Assert.Equal(0, result.Added);
+        Assert.Equal(["INBOX", "Sync Issues Archive"], (await t.Store.GetFoldersAsync(_account.Id)).Select(f => f.FullName));
+    }
+
+    [Fact]
     public async Task Empty_folder_syncs_cleanly()
     {
         var (t, engine, session) = await SetupAsync();

@@ -370,22 +370,46 @@ public sealed class MailStore
         return list.Count == 0 ? null : list[0];
     }
 
-    /// <summary>Simple subject/sender search across an account, newest first.</summary>
-    public async Task<IReadOnlyList<MessageSummary>> SearchAsync(Guid accountId, string text, int limit = 100,
+    /// <summary>
+    /// Searches the cached mail, newest first. Every word must appear somewhere in the subject,
+    /// sender, recipients, preview or downloaded text. <paramref name="accountId"/> null searches
+    /// every account. Only what has been downloaded can be found.
+    /// </summary>
+    public async Task<IReadOnlyList<MessageSummary>> SearchAsync(Guid? accountId, string text, int limit = 100,
         CancellationToken ct = default)
     {
+        var words = text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        if (words.Length == 0) return [];
+
         await using var db = await OpenAsync(ct).ConfigureAwait(false);
         await using var cmd = db.CreateCommand();
-        cmd.CommandText = """
-            SELECT m.* FROM messages m JOIN folders f ON f.id = m.folder_id
-            WHERE f.account_id = $a AND (
-                m.subject LIKE $q ESCAPE '\' OR m.from_name LIKE $q ESCAPE '\'
-                OR m.from_address LIKE $q ESCAPE '\' OR m.preview LIKE $q ESCAPE '\')
+        var where = new List<string>();
+        if (accountId is { } a)
+        {
+            where.Add("f.account_id = $a");
+            cmd.Parameters.AddWithValue("$a", a.ToString());
+        }
+
+        for (var i = 0; i < words.Length; i++)
+        {
+            var q = $"$q{i}";
+            where.Add($"""
+                (m.subject LIKE {q} ESCAPE '\' OR m.from_name LIKE {q} ESCAPE '\'
+                 OR m.from_address LIKE {q} ESCAPE '\' OR m.to_list LIKE {q} ESCAPE '\'
+                 OR m.cc_list LIKE {q} ESCAPE '\' OR m.preview LIKE {q} ESCAPE '\'
+                 OR b.text_body LIKE {q} ESCAPE '\')
+                """);
+            var escaped = words[i].Replace(@"\", @"\\").Replace("%", @"\%").Replace("_", @"\_");
+            cmd.Parameters.AddWithValue(q, $"%{escaped}%");
+        }
+
+        cmd.CommandText = $"""
+            SELECT m.* FROM messages m
+            JOIN folders f ON f.id = m.folder_id
+            LEFT JOIN message_bodies b ON b.message_id = m.id
+            WHERE {string.Join(" AND ", where)}
             ORDER BY m.date_utc DESC LIMIT $limit;
             """;
-        var escaped = text.Replace(@"\", @"\\").Replace("%", @"\%").Replace("_", @"\_");
-        cmd.Parameters.AddWithValue("$a", accountId.ToString());
-        cmd.Parameters.AddWithValue("$q", $"%{escaped}%");
         cmd.Parameters.AddWithValue("$limit", limit);
         return await ReadMessagesAsync(cmd, ct).ConfigureAwait(false);
     }
