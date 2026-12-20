@@ -14,7 +14,7 @@ Named after the moth Gandalf sends as his messenger. A native Windows 11 mail ap
 
 ## Adding an account
 
-Open the app and choose **Add account** (on the welcome screen, at the bottom of the folder pane, or in Settings).
+Open the app and choose **Add account** (on the welcome screen, or in Settings under Accounts).
 
 - **Sign in with Microsoft**: Outlook.com, Hotmail, MSN, Live and Microsoft 365. Uses the Windows account picker.
 - **Sign in with Google**: Gmail and Google Workspace. Opens Google's sign-in page in your browser; works with your passkey.
@@ -22,7 +22,7 @@ Open the app and choose **Add account** (on the welcome screen, at the bottom of
 
 The two sign-in buttons need a one-time setup: registering Moth with Microsoft and Google and putting the IDs in `src/WinUIMail/oauth-clients.json`. Steps: [docs/sign-in-setup.md](docs/sign-in-setup.md). Until then the buttons are greyed out.
 
-If an account's access runs out (for example, Google asks again every 7 days while the Google app is in Testing mode), sync shows a message; choose **Add account** and sign in with the same account again to renew it.
+If an account's access runs out (for example, Google asks again every 7 days while the Google app is in Testing mode), sync shows a message; open **Settings**, choose **Add account** and sign in with the same account again to renew it.
 
 The code, the Windows package and the saved-password entry keep the internal name `WinUIMail`; renaming those would make Windows treat Moth as a different app and forget saved accounts.
 

@@ -18,6 +18,14 @@ public sealed partial class AccountSettingsItem(MailAccount account, string colo
 
     public string Host => Account.Imap.Host;
 
+    /// <summary>The line under the address: how the account signs in.</summary>
+    public string Summary => Account.Auth switch
+    {
+        AuthMethod.Microsoft => "Signed in with Microsoft",
+        AuthMethod.Google => "Signed in with Google",
+        _ => $"Password · {Host}",
+    };
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Brush))]
     [NotifyPropertyChangedFor(nameof(ColorName))]

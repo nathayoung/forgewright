@@ -159,7 +159,7 @@
                 footer items too, and the folder template's x:Bind code crashes on anything that isn't a folder.
             -->
             <NavigationView.PaneFooter>
-                <StackPanel>
+                <StackPanel Margin="0,0,0,4">
                 <Button
                     Margin="4,4,12,0"
                     HorizontalAlignment="Stretch"
@@ -193,17 +193,6 @@
                             Value="{x:Bind ViewModel.Packages.ActiveCount, Mode=OneWay}"
                             Visibility="{x:Bind ViewModel.Packages.HasActiveCount, Mode=OneWay}" />
                     </Grid>
-                </Button>
-                <Button
-                    Margin="4,4,12,4"
-                    HorizontalAlignment="Stretch"
-                    HorizontalContentAlignment="Left"
-                    Click="AddAccount_Click"
-                    Style="{StaticResource SubtleButtonStyle}">
-                    <StackPanel Orientation="Horizontal" Spacing="12">
-                        <FontIcon FontSize="16" Glyph="&#xE8FA;" />
-                        <TextBlock Text="Add account" />
-                    </StackPanel>
                 </Button>
                 </StackPanel>
             </NavigationView.PaneFooter>

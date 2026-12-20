@@ -96,7 +96,7 @@ public sealed class MicrosoftOAuthProvider : IOAuthProvider, ICalendarAccess
         catch (MsalUiRequiredException ex)
         {
             throw new SignInRequiredException(
-                $"Microsoft needs you to sign in to {account.EmailAddress} again: Add account > Sign in with Microsoft.", ex);
+                $"Microsoft needs you to sign in to {account.EmailAddress} again: Settings > Add account > Sign in with Microsoft.", ex);
         }
     }
 
@@ -112,7 +112,7 @@ public sealed class MicrosoftOAuthProvider : IOAuthProvider, ICalendarAccess
         await _cacheReady.Value.ConfigureAwait(false);
         var msalAccount = await FindAsync(account).ConfigureAwait(false)
             ?? throw new SignInRequiredException(
-                $"Microsoft needs you to sign in to {account.EmailAddress} again: Add account > Sign in with Microsoft.");
+                $"Microsoft needs you to sign in to {account.EmailAddress} again: Settings > Add account > Sign in with Microsoft.");
         try
         {
             var result = await _app.AcquireTokenSilent(CalendarScopes, msalAccount).ExecuteAsync(ct).ConfigureAwait(false);

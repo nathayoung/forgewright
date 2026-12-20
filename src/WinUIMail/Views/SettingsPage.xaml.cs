@@ -23,20 +23,20 @@ public sealed partial class SettingsPage : Page
         _settings = App.Services.GetRequiredService<AppSettings>();
         InitializeComponent();
 
-        ThemeRadioButtons.SelectedIndex = _settings.Theme switch
+        ThemeCombo.SelectedIndex = _settings.Theme switch
         {
             ElementTheme.Light => 1,
             ElementTheme.Dark => 2,
             _ => 0,
         };
-        ReadingPaneRadioButtons.SelectedIndex = (int)_settings.ReadingPane;
-        DensityRadioButtons.SelectedIndex = (int)_settings.ListDensity;
+        ReadingPaneCombo.SelectedIndex = (int)_settings.ReadingPane;
+        DensityCombo.SelectedIndex = (int)_settings.ListDensity;
         MarkReadSwitch.IsOn = _settings.MarkReadOnOpen;
-        TextSizeRadioButtons.SelectedIndex = (int)_settings.ReadingTextSize;
+        TextSizeCombo.SelectedIndex = (int)_settings.ReadingTextSize;
         PackageTrackingSwitch.IsOn = _settings.PackageTracking;
         PackageAutoFindSwitch.IsOn = _settings.PackageAutoFind;
         PackageNotificationsSwitch.IsOn = _settings.PackageNotifications;
-        PackageAutoFindSwitch.IsEnabled = PackageNotificationsSwitch.IsEnabled = _settings.PackageTracking;
+        PackageAutoFindCard.IsEnabled = PackageNotificationsCard.IsEnabled = _settings.PackageTracking;
 
         var v = Package.Current.Id.Version;
         // Builds made on a PC (not a tagged release) carry version 0.0.0.0.
@@ -62,7 +62,7 @@ public sealed partial class SettingsPage : Page
     private void PackageTrackingSwitch_Toggled(object sender, RoutedEventArgs e)
     {
         _settings.PackageTracking = PackageTrackingSwitch.IsOn;
-        PackageAutoFindSwitch.IsEnabled = PackageNotificationsSwitch.IsEnabled = PackageTrackingSwitch.IsOn;
+        PackageAutoFindCard.IsEnabled = PackageNotificationsCard.IsEnabled = PackageTrackingSwitch.IsOn;
     }
 
     private void PackageAutoFindSwitch_Toggled(object sender, RoutedEventArgs e) =>
@@ -81,6 +81,21 @@ public sealed partial class SettingsPage : Page
     {
         ContentColumn.Width = Math.Max(0, Math.Min(MaxContentWidth, e.NewSize.Width - 2 * SideMargin));
     }
+
+    /// <summary>The shortcuts listed under Keyboard. Keep in step with MainWindow and MailPage key handling.</summary>
+    public IReadOnlyList<ShortcutItem> Shortcuts { get; } =
+    [
+        new("Search mail", "Ctrl+F", "Ctrl+E"),
+        new("Mail, Calendar, Packages", "Ctrl+1", "Ctrl+2", "Ctrl+3"),
+        new("Settings", "Ctrl+,"),
+        new("Check for new mail", "F5"),
+        new("Delete the open message", "Delete"),
+        new("Archive the open message", "Backspace"),
+        new("Flag or unflag", "Insert"),
+        new("Mark read / unread", "Ctrl+Q", "Ctrl+U"),
+        new("Back to the list (one pane at a time)", "Esc"),
+        new("Bigger / smaller / normal message text", "Ctrl+Plus", "Ctrl+Minus", "Ctrl+0"),
+    ];
 
     /// <summary>The accounts, each with its color.</summary>
     public ObservableCollection<AccountSettingsItem> AccountRows { get; } = [];
@@ -104,9 +119,9 @@ public sealed partial class SettingsPage : Page
         }
     }
 
-    private void ThemeRadioButtons_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void ThemeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        _settings.Theme = ThemeRadioButtons.SelectedIndex switch
+        _settings.Theme = ThemeCombo.SelectedIndex switch
         {
             1 => ElementTheme.Light,
             2 => ElementTheme.Dark,
@@ -114,27 +129,27 @@ public sealed partial class SettingsPage : Page
         };
     }
 
-    private void ReadingPaneRadioButtons_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void ReadingPaneCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (ReadingPaneRadioButtons.SelectedIndex >= 0)
+        if (ReadingPaneCombo.SelectedIndex >= 0)
         {
-            _settings.ReadingPane = (ReadingPanePosition)ReadingPaneRadioButtons.SelectedIndex;
+            _settings.ReadingPane = (ReadingPanePosition)ReadingPaneCombo.SelectedIndex;
         }
     }
 
-    private void TextSizeRadioButtons_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void TextSizeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (TextSizeRadioButtons.SelectedIndex >= 0)
-            _settings.ReadingTextSize = (ReadingTextSize)TextSizeRadioButtons.SelectedIndex;
+        if (TextSizeCombo.SelectedIndex >= 0)
+            _settings.ReadingTextSize = (ReadingTextSize)TextSizeCombo.SelectedIndex;
     }
 
     private void MarkReadSwitch_Toggled(object sender, RoutedEventArgs e) => _settings.MarkReadOnOpen = MarkReadSwitch.IsOn;
 
-    private void DensityRadioButtons_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void DensityCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (DensityRadioButtons.SelectedIndex >= 0)
+        if (DensityCombo.SelectedIndex >= 0)
         {
-            _settings.ListDensity = (MessageListDensity)DensityRadioButtons.SelectedIndex;
+            _settings.ListDensity = (MessageListDensity)DensityCombo.SelectedIndex;
         }
     }
 
