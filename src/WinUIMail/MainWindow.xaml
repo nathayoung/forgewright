@@ -5,7 +5,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:models="using:WinUIMail.Models"
     xmlns:views="using:WinUIMail.Views"
-    Title="WinUI Mail">
+    Title="Moth">
 
     <Window.SystemBackdrop>
         <MicaBackdrop />
@@ -44,7 +44,7 @@
         <!-- Custom title bar: app icon, title, search, and a toggle for the folder pane. -->
         <TitleBar
             x:Name="AppTitleBar"
-            Title="WinUI Mail"
+            Title="Moth"
             IsBackButtonVisible="False"
             IsPaneToggleButtonVisible="True"
             PaneToggleRequested="AppTitleBar_PaneToggleRequested">

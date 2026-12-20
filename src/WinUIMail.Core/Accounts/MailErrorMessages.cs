@@ -3,6 +3,7 @@ using MailKit;
 using MailKit.Net.Imap;
 using MailKit.Net.Smtp;
 using MailKit.Security;
+using WinUIMail.Core.Security;
 
 namespace WinUIMail.Core.Accounts;
 
@@ -12,8 +13,19 @@ public static class MailErrorMessages
     public static string Describe(Exception error, MailAccount? account = null)
     {
         var inner = error is AggregateException { InnerExceptions.Count: 1 } agg ? agg.InnerExceptions[0] : error;
+        var signedIn = account is { Auth: not AuthMethod.Password };
         return inner switch
         {
+            SignInRequiredException or SignInTimeoutException => inner.Message,
+            OAuthErrorException oauth => $"The sign-in service refused the request: {oauth.Message}",
+            _ when inner.Message.Contains("SmtpClientAuthentication is disabled", StringComparison.OrdinalIgnoreCase) =>
+                "Microsoft hasn't turned on sending from other mail apps for this mailbox yet. New Outlook.com " +
+                "mailboxes often start this way. Reading mail still works; send from outlook.com for now.",
+            AuthenticationException when signedIn =>
+                "The mail server didn't accept the sign-in. Try adding the account again to refresh it." +
+                (account!.Auth == AuthMethod.Microsoft
+                    ? " For work or school accounts, your admin may have turned off IMAP."
+                    : " For Google Workspace accounts, your admin may have turned off IMAP."),
             AuthenticationException =>
                 "The server didn't accept the user name or password. Gmail, iCloud, Yahoo and Fastmail " +
                 "need an app password here, not your normal password.",

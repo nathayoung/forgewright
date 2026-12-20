@@ -1,6 +1,7 @@
 using MailKit.Net.Smtp;
 using MimeKit;
 using WinUIMail.Core.Accounts;
+using WinUIMail.Core.Security;
 using WinUIMail.Core.Sync;
 
 namespace WinUIMail.Core.Sending;
@@ -8,7 +9,7 @@ namespace WinUIMail.Core.Sending;
 /// <summary>Sends mail for an account.</summary>
 public interface IMailSender
 {
-    Task SendAsync(MailAccount account, string password, MimeMessage message, CancellationToken ct = default);
+    Task SendAsync(MailAccount account, MailCredential credential, MimeMessage message, CancellationToken ct = default);
 }
 
 /// <summary><see cref="IMailSender"/> over MailKit's <see cref="SmtpClient"/>.</summary>
@@ -28,14 +29,14 @@ public sealed class SmtpMailSender : IMailSender
         return options;
     }
 
-    public async Task SendAsync(MailAccount account, string password, MimeMessage message, CancellationToken ct = default)
+    public async Task SendAsync(MailAccount account, MailCredential credential, MimeMessage message, CancellationToken ct = default)
     {
         using var client = new SmtpClient();
         ConfigureClient?.Invoke(client);
         await client.ConnectAsync(account.Smtp.Host, account.Smtp.Port,
             MailKitMapping.ToSocketOptions(account.Smtp.Security), ct).ConfigureAwait(false);
         if (client.Capabilities.Contains(SmtpCapability.Authentication))
-            await client.AuthenticateAsync(account.UserName, password, ct).ConfigureAwait(false);
+            await MailKitMapping.AuthenticateAsync(client, account, credential, ct).ConfigureAwait(false);
         await client.SendAsync(SendOptions, new SmtpSendRequest(message), ct).ConfigureAwait(false);
         await client.DisconnectAsync(quit: true, ct).ConfigureAwait(false);
     }

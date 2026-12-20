@@ -1,5 +1,6 @@
 using WinUIMail.Core.Accounts;
 using WinUIMail.Core.Model;
+using WinUIMail.Core.Security;
 using WinUIMail.Core.Sending;
 using WinUIMail.Core.Sync;
 using WinUIMail.Core.Tests.Fakes;
@@ -29,7 +30,7 @@ public class MailKitIntegrationTests
         var mail = new FakeMailServer();
         await using var server = new FakeImapServer(mail);
         await Assert.ThrowsAsync<MailKit.Security.AuthenticationException>(() =>
-            Factory.ConnectAsync(Account(server.Port, 1), "wrong"));
+            Factory.ConnectAsync(Account(server.Port, 1), MailCredential.Password("wrong")));
     }
 
     [Fact]
@@ -40,7 +41,7 @@ public class MailKitIntegrationTests
         mail.AddFolder("Bin", @"\Trash");
         mail.AddFolder("Work/Projects");
         await using var server = new FakeImapServer(mail);
-        await using var session = await Factory.ConnectAsync(Account(server.Port, 1), mail.Password);
+        await using var session = await Factory.ConnectAsync(Account(server.Port, 1), MailCredential.Password(mail.Password));
 
         var folders = await session.ListFoldersAsync();
 
@@ -120,7 +121,7 @@ public class MailKitIntegrationTests
             TextBody = "Hi Bob",
         }.ToMimeMessage(account);
 
-        await new SmtpMailSender { ConfigureClient = c => c.Timeout = 10_000 }.SendAsync(account, "pw", message);
+        await new SmtpMailSender { ConfigureClient = c => c.Timeout = 10_000 }.SendAsync(account, MailCredential.Password("pw"), message);
 
         var received = Assert.Single(smtp.Messages);
         Assert.Equal("user@example.com", received.AuthUser);
@@ -138,8 +139,36 @@ public class MailKitIntegrationTests
         var account = Account(1, smtp.Port);
         var message = new OutgoingMessage { To = [new EmailAddress(null, "bob@example.com")], TextBody = "x" }.ToMimeMessage(account);
 
-        await new SmtpMailSender().SendAsync(account, "pw", message);
+        await new SmtpMailSender().SendAsync(account, MailCredential.Password("pw"), message);
 
         Assert.Null(Assert.Single(smtp.Messages).AuthUser);
+    }
+
+    [Fact]
+    public async Task Imap_signs_in_with_an_OAuth_token_over_XOAUTH2()
+    {
+        var mail = new FakeMailServer();
+        await using var server = new FakeImapServer(mail) { AccessToken = "tok-123" };
+
+        await using (await Factory.ConnectAsync(Account(server.Port, 1), MailCredential.OAuthToken("tok-123"))) { }
+        Assert.Contains(server.Commands, c => c.Contains("AUTHENTICATE XOAUTH2", StringComparison.Ordinal));
+
+        await Assert.ThrowsAsync<MailKit.Security.AuthenticationException>(() =>
+            Factory.ConnectAsync(Account(server.Port, 1), MailCredential.OAuthToken("expired")));
+    }
+
+    [Fact]
+    public async Task Smtp_sender_signs_in_with_an_OAuth_token_over_XOAUTH2()
+    {
+        await using var smtp = new FakeSmtpServer(offerOAuth: true);
+        var account = Account(1, smtp.Port);
+        var message = new OutgoingMessage { To = [new EmailAddress(null, "bob@example.com")], TextBody = "x" }.ToMimeMessage(account);
+
+        await new SmtpMailSender { ConfigureClient = c => c.Timeout = 10_000 }
+            .SendAsync(account, MailCredential.OAuthToken("tok-456"), message);
+
+        var received = Assert.Single(smtp.Messages);
+        Assert.Equal("user@example.com", received.AuthUser);
+        Assert.Equal("Bearer tok-456", received.AuthPassword);
     }
 }

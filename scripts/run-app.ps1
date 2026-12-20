@@ -1,9 +1,9 @@
 <#
 .SYNOPSIS
-    Builds WinUI Mail, installs the build on this PC for development, and starts it.
+    Builds Moth, installs the build on this PC for development, and starts it.
 
 .DESCRIPTION
-    WinUI Mail is a packaged (MSIX) Windows app. A packaged app can't be started by running
+    Moth is a packaged (MSIX) Windows app. A packaged app can't be started by running
     its .exe: Windows has to register ("install") the package first, then start it by its
     app ID. Visual Studio does this for you on F5. This script does the same so the app can
     be run from VS Code or a terminal:
@@ -28,7 +28,7 @@
     Register the app but don't start it.
 
 .PARAMETER Reinstall
-    Remove the installed WinUI Mail package first. Use this if registering fails because the
+    Remove the installed Moth package first. Use this if registering fails because the
     app was installed some other way (for example from Visual Studio). This deletes the app's
     local data (cached mail and account list); saved passwords stay in Credential Manager.
 
@@ -90,7 +90,7 @@ if ($running) {
 
 # --- Build ----------------------------------------------------------------------------
 if (-not $NoBuild) {
-    Write-Step "Building WinUI Mail ($Platform, $Configuration)"
+    Write-Step "Building Moth ($Platform, $Configuration)"
     & dotnet build $project -c $Configuration "-p:Platform=$Platform" -nologo
     if ($LASTEXITCODE -ne 0) { Stop-WithError 'Build failed. See the errors above.' }
 }
@@ -157,7 +157,7 @@ catch {
     if ($existing -and $existing.InstallLocation -and
         ((Resolve-Path $existing.InstallLocation).Path.TrimEnd('\') -ne (Resolve-Path $layoutDir).Path.TrimEnd('\'))) {
         Write-Host ''
-        Write-Host "WinUI Mail is already installed from another folder:" -ForegroundColor Yellow
+        Write-Host "Moth is already installed from another folder:" -ForegroundColor Yellow
         Write-Host "  $($existing.InstallLocation)" -ForegroundColor Yellow
         Write-Host 'Run again with -Reinstall to replace it. That deletes the app''s cached mail and' -ForegroundColor Yellow
         Write-Host 'account list on this PC (saved passwords and the mail on the server are kept).' -ForegroundColor Yellow
@@ -186,5 +186,5 @@ while (-not $process -and (Get-Date) -lt $deadline) {
 }
 if (-not $process) { Stop-WithError "The app didn't start within 30 seconds." }
 
-Write-Step "WinUI Mail is running (process ID $($process.Id))"
+Write-Step "Moth is running (process ID $($process.Id))"
 exit 0

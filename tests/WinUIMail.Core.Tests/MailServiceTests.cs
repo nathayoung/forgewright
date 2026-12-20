@@ -143,9 +143,10 @@ public class MailServiceTests : IAsyncLifetime
             TextBody = "Hello Bob",
         });
 
-        var (account, password, message) = Assert.Single(_sender.Sent);
+        var (account, credential, message) = Assert.Single(_sender.Sent);
         Assert.Equal(_account.Id, account.Id);
-        Assert.Equal(_server.Password, password);
+        Assert.Equal(_server.Password, credential.Secret);
+        Assert.False(credential.IsOAuthToken);
         Assert.Equal(_account.EmailAddress, message.From.Mailboxes.Single().Address);
     }
 }

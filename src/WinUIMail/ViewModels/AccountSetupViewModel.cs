@@ -5,9 +5,10 @@ using WinUIMail.Core.Accounts;
 namespace WinUIMail.ViewModels;
 
 /// <summary>
-/// The add-account form. Typing an email address fills in the server settings: known providers
-/// (Gmail, iCloud, Fastmail, Yahoo) from presets, anything else with a best guess the user can edit.
-/// Signing in checks the password against the IMAP server before anything is saved.
+/// The add-account form. The quick way is a "Sign in with Microsoft/Google" button. The password
+/// way: typing an email address fills in the server settings (known providers from presets,
+/// anything else with a best guess the user can edit), and signing in checks the password against
+/// the IMAP server before anything is saved.
 /// </summary>
 public sealed partial class AccountSetupViewModel(MailService mail) : ObservableObject
 {
@@ -66,9 +67,22 @@ public sealed partial class AccountSetupViewModel(MailService mail) : Observable
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsNotBusy))]
+    [NotifyPropertyChangedFor(nameof(MicrosoftButtonEnabled))]
+    [NotifyPropertyChangedFor(nameof(GoogleButtonEnabled))]
     public partial bool IsBusy { get; set; }
 
     public bool IsNotBusy => !IsBusy;
+
+    /// <summary>What the progress line under the form says while <see cref="IsBusy"/>.</summary>
+    [ObservableProperty]
+    public partial string BusyText { get; set; } = string.Empty;
+
+    public bool MicrosoftButtonEnabled => IsNotBusy && mail.CanSignInWith(AuthMethod.Microsoft);
+
+    public bool GoogleButtonEnabled => IsNotBusy && mail.CanSignInWith(AuthMethod.Google);
+
+    /// <summary>True when a sign-in button is off because its app ID isn't set up yet.</summary>
+    public bool SignInNeedsSetup => !mail.CanSignInWith(AuthMethod.Microsoft) || !mail.CanSignInWith(AuthMethod.Google);
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasError))]
@@ -194,6 +208,7 @@ public sealed partial class AccountSetupViewModel(MailService mail) : Observable
         }
 
         IsBusy = true;
+        BusyText = "Checking your sign-in with the server...";
         try
         {
             AddedAccount = await mail.AddAccountAsync(account, Password);
@@ -206,6 +221,60 @@ public sealed partial class AccountSetupViewModel(MailService mail) : Observable
 
             // Anything other than a rejected password is usually a server setting to fix.
             ShowServerSettings |= ex is not MailKit.Security.AuthenticationException;
+            return false;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    /// <summary>Sign in with Microsoft (Outlook.com, Hotmail, MSN, Live, Microsoft 365).</summary>
+    public Task<bool> SignInWithMicrosoftAsync() => SignInWithAsync(AuthMethod.Microsoft, "Microsoft");
+
+    /// <summary>Sign in with Google (Gmail, Google Workspace).</summary>
+    public Task<bool> SignInWithGoogleAsync() => SignInWithAsync(AuthMethod.Google, "Google");
+
+    /// <summary>
+    /// Runs the provider's sign-in and saves the account. Returns false, with <see cref="ErrorMessage"/>
+    /// set, if it didn't work; returns false quietly if the user closed the sign-in window.
+    /// </summary>
+    private async Task<bool> SignInWithAsync(AuthMethod method, string provider)
+    {
+        ErrorMessage = null;
+        IsBusy = true;
+        BusyText = method == AuthMethod.Google
+            ? "Finish signing in with Google in your browser..."
+            : "Finish signing in with Microsoft in the window that opened...";
+        try
+        {
+            AddedAccount = await mail.SignInAsync(method, string.IsNullOrWhiteSpace(DisplayName) ? null : DisplayName);
+            return true;
+        }
+        catch (OperationCanceledException)
+        {
+            return false;
+        }
+        catch (MailKit.Security.AuthenticationException)
+        {
+            ErrorMessage = method == AuthMethod.Google
+                ? "You signed in, but Gmail refused the connection. For Google Workspace accounts, your admin may have turned off IMAP."
+                : "You signed in, but Outlook refused the connection. For work or school accounts, your admin may have turned off IMAP.";
+            return false;
+        }
+        catch (InvalidOperationException ex)
+        {
+            // Our own messages, such as "already added with a password".
+            ErrorMessage = ex.Message;
+            return false;
+        }
+        catch (Exception ex)
+        {
+            // Connection problems get the usual advice; anything else (from the sign-in service) is shown as is.
+            var described = MailErrorMessages.Describe(ex);
+            ErrorMessage = described.StartsWith("Something went wrong", StringComparison.Ordinal)
+                ? $"{provider} sign-in didn't work: {ex.Message}"
+                : described;
             return false;
         }
         finally

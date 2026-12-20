@@ -4,7 +4,7 @@ using System.Text;
 
 namespace WinUIMail.Core.Tests.Fakes;
 
-/// <summary>Minimal ESMTP server on loopback that records what it receives. AUTH PLAIN/LOGIN only.</summary>
+/// <summary>Minimal ESMTP server on loopback that records what it receives. AUTH PLAIN/LOGIN, plus XOAUTH2 when asked.</summary>
 public sealed class FakeSmtpServer : IAsyncDisposable
 {
     private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
@@ -12,14 +12,16 @@ public sealed class FakeSmtpServer : IAsyncDisposable
 
     public sealed record Received(string? AuthUser, string? AuthPassword, string MailFrom, List<string> RcptTo, string Data);
 
-    public FakeSmtpServer(bool requireAuth = true)
+    public FakeSmtpServer(bool requireAuth = true, bool offerOAuth = false)
     {
         RequireAuth = requireAuth;
+        OfferOAuth = offerOAuth;
         _listener.Start();
         _loop = Task.Run(AcceptAsync);
     }
 
     public bool RequireAuth { get; }
+    public bool OfferOAuth { get; }
     public int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
     public List<Received> Messages { get; } = [];
 
@@ -41,7 +43,7 @@ public sealed class FakeSmtpServer : IAsyncDisposable
                 if (upper.StartsWith("EHLO"))
                 {
                     await writer.WriteLineAsync("250-fake.smtp");
-                    if (RequireAuth) await writer.WriteLineAsync("250-AUTH PLAIN LOGIN");
+                    if (RequireAuth) await writer.WriteLineAsync(OfferOAuth ? "250-AUTH XOAUTH2" : "250-AUTH PLAIN LOGIN");
                     await writer.WriteLineAsync("250 8BITMIME");
                 }
                 else if (upper.StartsWith("AUTH PLAIN"))
@@ -49,6 +51,13 @@ public sealed class FakeSmtpServer : IAsyncDisposable
                     var payload = line.Length > 11 ? line[11..] : await Challenge(writer, reader, "");
                     var parts = Encoding.UTF8.GetString(Convert.FromBase64String(payload)).Split('\0');
                     (user, pass) = (parts[1], parts[2]);
+                    await writer.WriteLineAsync("235 2.7.0 Authentication successful");
+                }
+                else if (upper.StartsWith("AUTH XOAUTH2 "))
+                {
+                    // user=<user>^Aauth=Bearer <token>^A^A; recorded as AuthUser and AuthPassword = "Bearer <token>".
+                    var fields = Encoding.UTF8.GetString(Convert.FromBase64String(line[13..])).Split('\u0001');
+                    (user, pass) = (fields[0]["user=".Length..], fields[1]["auth=".Length..]);
                     await writer.WriteLineAsync("235 2.7.0 Authentication successful");
                 }
                 else if (upper.StartsWith("AUTH LOGIN"))

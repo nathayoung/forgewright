@@ -4,6 +4,7 @@ using MailKit.Search;
 using MimeKit;
 using WinUIMail.Core.Accounts;
 using WinUIMail.Core.Model;
+using WinUIMail.Core.Security;
 
 namespace WinUIMail.Core.Sync;
 
@@ -13,7 +14,7 @@ public sealed class MailKitImapSessionFactory : IImapSessionFactory
     /// <summary>Optional hook to adjust each client before connecting (timeouts, certificate checks, logging).</summary>
     public Action<ImapClient>? ConfigureClient { get; init; }
 
-    public async Task<IImapSession> ConnectAsync(MailAccount account, string password, CancellationToken ct = default)
+    public async Task<IImapSession> ConnectAsync(MailAccount account, MailCredential credential, CancellationToken ct = default)
     {
         var client = new ImapClient();
         try
@@ -21,7 +22,7 @@ public sealed class MailKitImapSessionFactory : IImapSessionFactory
             ConfigureClient?.Invoke(client);
             await client.ConnectAsync(account.Imap.Host, account.Imap.Port,
                 MailKitMapping.ToSocketOptions(account.Imap.Security), ct).ConfigureAwait(false);
-            await client.AuthenticateAsync(account.UserName, password, ct).ConfigureAwait(false);
+            await MailKitMapping.AuthenticateAsync(client, account, credential, ct).ConfigureAwait(false);
             return new MailKitImapSession(client);
         }
         catch
@@ -191,6 +192,13 @@ internal static class MailKitMapping
         ConnectionSecurity.None => MailKit.Security.SecureSocketOptions.None,
         _ => MailKit.Security.SecureSocketOptions.Auto,
     };
+
+    /// <summary>Logs in with a password, or with an OAuth access token over SASL XOAUTH2 (Gmail, Outlook).</summary>
+    public static Task AuthenticateAsync(MailKit.MailService client, Accounts.MailAccount account, MailCredential credential,
+        CancellationToken ct) =>
+        credential.IsOAuthToken
+            ? client.AuthenticateAsync(new MailKit.Security.SaslMechanismOAuth2(account.UserName, credential.Secret), ct)
+            : client.AuthenticateAsync(account.UserName, credential.Secret, ct);
 
     public static Model.MessageFlags FromMailKit(MailKit.MessageFlags f)
     {

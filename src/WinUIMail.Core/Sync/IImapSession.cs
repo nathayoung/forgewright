@@ -1,3 +1,4 @@
+using WinUIMail.Core.Security;
 using WinUIMail.Core.Accounts;
 using WinUIMail.Core.Model;
 
@@ -56,5 +57,5 @@ public interface IImapSession : IAsyncDisposable
 /// <summary>Opens authenticated IMAP sessions.</summary>
 public interface IImapSessionFactory
 {
-    Task<IImapSession> ConnectAsync(MailAccount account, string password, CancellationToken ct = default);
+    Task<IImapSession> ConnectAsync(MailAccount account, MailCredential credential, CancellationToken ct = default);
 }

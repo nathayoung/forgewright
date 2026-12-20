@@ -1,23 +1,28 @@
 # WinUIMail.Core
 
-The mail engine behind WinUI Mail: accounts, a local SQLite cache, and IMAP/SMTP through
+The mail engine behind Moth: accounts, a local SQLite cache, and IMAP/SMTP through
 [MailKit](https://github.com/jstedfast/MailKit). It targets plain `net10.0` and has no UI or
 Windows dependencies.
 
-First account type: **plain IMAP/SMTP with a password or app password** (Gmail, iCloud,
-Fastmail, Yahoo, and most hosts). Outlook / Microsoft 365 OAuth (MSAL) comes later and plugs in
-at `IImapSessionFactory` / `IMailSender` plus the credential store.
+Accounts sign in one of two ways (`MailAccount.Auth`):
+
+- **Password**: plain IMAP/SMTP with a password or app password (iCloud, Fastmail, Yahoo, most hosts).
+- **OAuth** ("Sign in with Microsoft/Google"): an `IOAuthProvider` hands out access tokens, which
+  IMAP and SMTP send with SASL XOAUTH2. Google's provider (`GoogleOAuthProvider`) lives here; the
+  Microsoft one uses MSAL and the Windows account broker, so it lives in the app.
 
 ## Pieces
 
 | Type | What it does |
 | --- | --- |
 | `MailService` | The one entry point for the app: add/remove accounts, sync, list folders and messages, load bodies, mark read/flagged, move, delete, send. |
-| `Accounts/MailAccount` | Account settings (IMAP and SMTP host, port, security, login name). No password. |
-| `Accounts/ProviderPresets` | Server settings for common providers, looked up by email domain; a best guess (`imap.`/`smtp.` + domain) for others; flags Outlook.com/Hotmail as not supported yet. |
+| `Accounts/MailAccount` | Account settings (IMAP and SMTP host, port, security, login name, sign-in method). No secrets. |
+| `Accounts/ProviderPresets` | Server settings for common providers, looked up by email domain; a best guess (`imap.`/`smtp.` + domain) for others; points Outlook.com/Hotmail to Sign in with Microsoft. |
 | `Accounts/MailErrorMessages` | Turns IMAP/SMTP exceptions into short messages for the user. |
 | `Rendering/HtmlBodyFrame` | Puts a Content-Security-Policy in front of HTML mail so the reading pane loads no scripts or remote content. |
-| `Security/ICredentialStore` | Where passwords live. The app should implement it over Windows Credential Manager (`PasswordVault`); `InMemoryCredentialStore` is for tests. Passwords never go into SQLite. |
+| `Security/ICredentialStore` | Where secrets live: passwords, and Google refresh tokens. The app implements it over Windows Credential Manager (`PasswordVault`); `InMemoryCredentialStore` is for tests. Secrets never go into SQLite. |
+| `Security/IOAuthProvider`, `MailCredential` | A "Sign in with ..." service, and the password-or-token that IMAP/SMTP logins present. |
+| `Security/GoogleOAuthProvider` | Sign in with Google: system browser, loopback redirect on 127.0.0.1, PKCE; refreshes access tokens and caches them in memory. |
 | `Storage/MailStore` | SQLite cache (`Microsoft.Data.Sqlite`, WAL). Schema versioned with `PRAGMA user_version`; add new scripts to `SchemaMigrations`, never edit shipped ones. |
 | `Sync/MailSyncEngine` | UID-based sync that works on every IMAP server (see below). |
 | `Sync/IImapSession`, `MailKitImapSession` | The IMAP operations sync needs, and their MailKit implementation. |
@@ -49,6 +54,8 @@ var mail = new MailService(store, credentialStore);
 
 var account = ProviderPresets.CreateAccount("Nate", "nate@gmail.com")!;
 await mail.AddAccountAsync(account, appPassword);   // checks the login first
+// or, with providers passed to the MailService constructor:
+// var account = await mail.SignInAsync(AuthMethod.Google);
 await mail.SyncAccountAsync(account.Id);
 
 var inbox = (await mail.GetFoldersAsync(account.Id)).First(f => f.Role == FolderRole.Inbox);

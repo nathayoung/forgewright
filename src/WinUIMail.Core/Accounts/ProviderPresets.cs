@@ -8,7 +8,7 @@ public static class ProviderPresets
     private static readonly Preset Gmail = new("Gmail",
         new("imap.gmail.com", 993, ConnectionSecurity.SslOnConnect),
         new("smtp.gmail.com", 465, ConnectionSecurity.SslOnConnect),
-        "Requires 2-step verification and an app password.");
+        "Easiest: use Sign in with Google above. A password here only works as an app password, which needs 2-step verification.");
 
     private static readonly Preset ICloud = new("iCloud Mail",
         new("imap.mail.me.com", 993, ConnectionSecurity.SslOnConnect),
@@ -44,15 +44,15 @@ public static class ProviderPresets
     };
 
     /// <summary>
-    /// True for providers that no longer accept a plain IMAP password (Outlook.com and Hotmail need
-    /// Microsoft sign-in, which comes later). <paramref name="reason"/> is a message for the user.
+    /// True for providers that no longer accept a plain IMAP password (Outlook.com, Hotmail, MSN and
+    /// Live need Sign in with Microsoft). <paramref name="reason"/> is a message for the user.
     /// </summary>
     public static bool IsUnsupported(string emailAddress, out string reason)
     {
         reason = "";
         var domain = DomainOf(emailAddress);
         if (domain is null || !MicrosoftDomains.Contains(domain)) return false;
-        reason = "Outlook.com and Hotmail accounts need Microsoft sign-in, which WinUI Mail doesn't support yet.";
+        reason = "Outlook.com, Hotmail, MSN and Live accounts don't accept passwords here any more. Use Sign in with Microsoft above.";
         return true;
     }
 
