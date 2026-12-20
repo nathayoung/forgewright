@@ -231,28 +231,11 @@ public sealed class CalendarStore
         await using (var up = db.CreateCommand())
         {
             up.Transaction = tx;
-            up.CommandText = """
-                INSERT INTO events (calendar_id, remote_id, title, location, description, start_utc, end_utc, is_all_day,
-                    organizer_name, organizer_email, my_response, show_as, series_id, online_meeting_url, web_link, etag)
-                VALUES ($c, $r, $t, $l, $d, $s, $e, $ad, $on, $oe, $resp, $show, $series, $meet, $web, $etag)
-                ON CONFLICT(calendar_id, remote_id) DO UPDATE SET
-                    title = excluded.title, location = excluded.location, description = excluded.description,
-                    start_utc = excluded.start_utc, end_utc = excluded.end_utc, is_all_day = excluded.is_all_day,
-                    organizer_name = excluded.organizer_name, organizer_email = excluded.organizer_email,
-                    my_response = excluded.my_response, show_as = excluded.show_as, series_id = excluded.series_id,
-                    online_meeting_url = excluded.online_meeting_url, web_link = excluded.web_link, etag = excluded.etag;
-                """;
-            string[] names = ["$c", "$r", "$t", "$l", "$d", "$s", "$e", "$ad", "$on", "$oe", "$resp", "$show", "$series", "$meet", "$web", "$etag"];
-            foreach (var n in names) up.Parameters.Add(new SqliteParameter { ParameterName = n });
+            up.CommandText = UpsertEventSql;
+            foreach (var n in EventParameterNames) up.Parameters.Add(new SqliteParameter { ParameterName = n });
             foreach (var e in list)
             {
-                object?[] values =
-                [
-                    calendarId, e.RemoteId, e.Title, e.Location, e.Description,
-                    e.StartUtc.ToUnixTimeMilliseconds(), e.EndUtc.ToUnixTimeMilliseconds(), e.IsAllDay ? 1 : 0,
-                    e.OrganizerName, e.OrganizerEmail, (int)e.MyResponse, (int)e.ShowAs, e.SeriesId,
-                    e.OnlineMeetingUrl, e.WebLink, e.ETag,
-                ];
+                var values = EventValues(calendarId, e);
                 for (var i = 0; i < values.Length; i++) up.Parameters[i].Value = values[i] ?? DBNull.Value;
                 await up.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
             }
@@ -267,6 +250,68 @@ public sealed class CalendarStore
             await stamp.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
         }
         await tx.CommitAsync(ct).ConfigureAwait(false);
+    }
+
+    private const string UpsertEventSql = """
+                INSERT INTO events (calendar_id, remote_id, title, location, description, start_utc, end_utc, is_all_day,
+                    organizer_name, organizer_email, my_response, show_as, series_id, online_meeting_url, web_link, etag)
+                VALUES ($c, $r, $t, $l, $d, $s, $e, $ad, $on, $oe, $resp, $show, $series, $meet, $web, $etag)
+                ON CONFLICT(calendar_id, remote_id) DO UPDATE SET
+                    title = excluded.title, location = excluded.location, description = excluded.description,
+                    start_utc = excluded.start_utc, end_utc = excluded.end_utc, is_all_day = excluded.is_all_day,
+                    organizer_name = excluded.organizer_name, organizer_email = excluded.organizer_email,
+                    my_response = excluded.my_response, show_as = excluded.show_as, series_id = excluded.series_id,
+                    online_meeting_url = excluded.online_meeting_url, web_link = excluded.web_link, etag = excluded.etag;
+                """;
+
+    private static object?[] EventValues(long calendarId, CalendarEvent e) =>
+    [
+        calendarId, e.RemoteId, e.Title, e.Location, e.Description,
+        e.StartUtc.ToUnixTimeMilliseconds(), e.EndUtc.ToUnixTimeMilliseconds(), e.IsAllDay ? 1 : 0,
+        e.OrganizerName, e.OrganizerEmail, (int)e.MyResponse, (int)e.ShowAs, e.SeriesId,
+        e.OnlineMeetingUrl, e.WebLink, e.ETag,
+    ];
+
+    private static readonly string[] EventParameterNames =
+        ["$c", "$r", "$t", "$l", "$d", "$s", "$e", "$ad", "$on", "$oe", "$resp", "$show", "$series", "$meet", "$web", "$etag"];
+
+    /// <summary>Adds or replaces one event (after Moth created or changed it on the server). Returns it with its local ID.</summary>
+    public async Task<CalendarEvent> UpsertEventAsync(long calendarId, CalendarEvent e, CancellationToken ct = default)
+    {
+        await using var db = await OpenAsync(ct).ConfigureAwait(false);
+        await using (var up = db.CreateCommand())
+        {
+            up.CommandText = UpsertEventSql;
+            var values = EventValues(calendarId, e);
+            for (var i = 0; i < values.Length; i++) up.Parameters.AddWithValue(EventParameterNames[i], values[i] ?? DBNull.Value);
+            await up.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+        }
+        await using var sel = db.CreateCommand();
+        sel.CommandText = "SELECT * FROM events WHERE calendar_id = $c AND remote_id = $r;";
+        sel.Parameters.AddWithValue("$c", calendarId);
+        sel.Parameters.AddWithValue("$r", e.RemoteId);
+        await using var r = await sel.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        await r.ReadAsync(ct).ConfigureAwait(false);
+        return ReadEvent(r);
+    }
+
+    public async Task DeleteEventAsync(long eventId, CancellationToken ct = default)
+    {
+        await using var db = await OpenAsync(ct).ConfigureAwait(false);
+        await using var cmd = db.CreateCommand();
+        cmd.CommandText = "DELETE FROM events WHERE id = $id;";
+        cmd.Parameters.AddWithValue("$id", eventId);
+        await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+    }
+
+    public async Task SetResponseAsync(long eventId, EventResponse response, CancellationToken ct = default)
+    {
+        await using var db = await OpenAsync(ct).ConfigureAwait(false);
+        await using var cmd = db.CreateCommand();
+        cmd.CommandText = "UPDATE events SET my_response = $r WHERE id = $id;";
+        cmd.Parameters.AddWithValue("$r", (int)response);
+        cmd.Parameters.AddWithValue("$id", eventId);
+        await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -294,6 +339,16 @@ public sealed class CalendarStore
         await using var r = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
         while (await r.ReadAsync(ct).ConfigureAwait(false)) list.Add(ReadEvent(r));
         return list;
+    }
+
+    public async Task<CalendarInfo?> GetCalendarAsync(long calendarId, CancellationToken ct = default)
+    {
+        await using var db = await OpenAsync(ct).ConfigureAwait(false);
+        await using var cmd = db.CreateCommand();
+        cmd.CommandText = "SELECT * FROM calendars WHERE id = $id;";
+        cmd.Parameters.AddWithValue("$id", calendarId);
+        await using var r = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        return await r.ReadAsync(ct).ConfigureAwait(false) ? ReadCalendar(r) : null;
     }
 
     public async Task<CalendarEvent?> GetEventAsync(long eventId, CancellationToken ct = default)

@@ -142,6 +142,78 @@ public sealed class CalendarService
         return await SyncAccountAsync(account, ct).ConfigureAwait(false);
     }
 
+    // ----------------------------------------------------------------- changes
+    // Each change goes to Microsoft or Google first; the local copy is updated only once the server
+    // accepted it, so Moth never shows something that isn't really in the calendar.
+
+    /// <summary>Creates an event in a calendar and returns the stored copy.</summary>
+    public async Task<CalendarEvent> CreateEventAsync(MailAccount account, long calendarId, EventDraft draft,
+        CancellationToken ct = default)
+    {
+        var calendar = await RequireCalendarAsync(account, calendarId, ct).ConfigureAwait(false);
+        var token = await GetTokenAsync(account, ct).ConfigureAwait(false);
+        var created = await _apis[account.Auth].CreateEventAsync(token, calendar.RemoteId, Clean(draft), ct).ConfigureAwait(false);
+        var stored = await _store.UpsertEventAsync(calendar.Id, created, ct).ConfigureAwait(false);
+        Changed?.Invoke(this, EventArgs.Empty);
+        return stored;
+    }
+
+    /// <summary>Changes an event (one occurrence, for repeating events) and returns the stored copy.</summary>
+    public async Task<CalendarEvent> UpdateEventAsync(MailAccount account, CalendarEvent existing, EventDraft draft,
+        CancellationToken ct = default)
+    {
+        var calendar = await RequireCalendarAsync(account, existing.CalendarId, ct).ConfigureAwait(false);
+        var token = await GetTokenAsync(account, ct).ConfigureAwait(false);
+        var updated = await _apis[account.Auth].UpdateEventAsync(token, calendar.RemoteId, existing.RemoteId, Clean(draft), ct)
+            .ConfigureAwait(false);
+        var stored = await _store.UpsertEventAsync(calendar.Id, updated, ct).ConfigureAwait(false);
+        Changed?.Invoke(this, EventArgs.Empty);
+        return stored;
+    }
+
+    /// <summary>Deletes an event (one occurrence, for repeating events).</summary>
+    public async Task DeleteEventAsync(MailAccount account, CalendarEvent existing, CancellationToken ct = default)
+    {
+        var calendar = await RequireCalendarAsync(account, existing.CalendarId, ct).ConfigureAwait(false);
+        var token = await GetTokenAsync(account, ct).ConfigureAwait(false);
+        await _apis[account.Auth].DeleteEventAsync(token, calendar.RemoteId, existing.RemoteId, ct).ConfigureAwait(false);
+        await _store.DeleteEventAsync(existing.Id, ct).ConfigureAwait(false);
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Answers an invitation: Accepted, Tentative or Declined. The organizer is told.</summary>
+    public async Task RespondAsync(MailAccount account, CalendarEvent existing, EventResponse response, CancellationToken ct = default)
+    {
+        if (response is not (EventResponse.Accepted or EventResponse.Tentative or EventResponse.Declined))
+            throw new ArgumentOutOfRangeException(nameof(response), "Answer with Accepted, Tentative or Declined.");
+        var calendar = await RequireCalendarAsync(account, existing.CalendarId, ct).ConfigureAwait(false);
+        var token = await GetTokenAsync(account, ct).ConfigureAwait(false);
+        await _apis[account.Auth].RespondAsync(token, calendar.RemoteId, existing.RemoteId, response, ct).ConfigureAwait(false);
+        await _store.SetResponseAsync(existing.Id, response, ct).ConfigureAwait(false);
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    private async Task<CalendarInfo> RequireCalendarAsync(MailAccount account, long calendarId, CancellationToken ct)
+    {
+        if (!Supports(account))
+            throw new InvalidOperationException($"{account.EmailAddress} has no calendar Moth can change.");
+        var calendar = await _store.GetCalendarAsync(calendarId, ct).ConfigureAwait(false)
+            ?? throw new InvalidOperationException("That calendar isn't there any more. Click Sync and try again.");
+        if (calendar.AccountId != account.Id)
+            throw new InvalidOperationException("That calendar belongs to a different account.");
+        if (!calendar.CanEdit)
+            throw new InvalidOperationException($"\"{calendar.Name}\" is read-only, so Moth can't change it.");
+        return calendar;
+    }
+
+    /// <summary>Trims the text fields and gives untitled events a name, the way Outlook and Google do.</summary>
+    private static EventDraft Clean(EventDraft d) => d with
+    {
+        Title = string.IsNullOrWhiteSpace(d.Title) ? "(No title)" : d.Title.Trim(),
+        Location = string.IsNullOrWhiteSpace(d.Location) ? null : d.Location.Trim(),
+        Description = string.IsNullOrWhiteSpace(d.Description) ? null : d.Description.Trim(),
+    };
+
     public Task<IReadOnlyList<CalendarInfo>> GetCalendarsAsync(CancellationToken ct = default) =>
         _store.GetCalendarsAsync(null, ct);
 

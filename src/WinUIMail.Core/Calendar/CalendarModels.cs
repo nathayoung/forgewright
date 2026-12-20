@@ -123,3 +123,65 @@ public sealed record CalendarWindow(DateTimeOffset StartUtc, DateTimeOffset EndU
         return new CalendarWindow(month.AddMonths(-MonthsBack), month.AddMonths(MonthsAhead + 1));
     }
 }
+
+/// <summary>
+/// What the user typed in the event editor. For timed events <see cref="Start"/> and <see cref="End"/>
+/// are wall-clock times in <see cref="TimeZone"/>; for all-day events only their dates count, and
+/// <see cref="End"/> is the last day (inclusive).
+/// </summary>
+public sealed record EventDraft
+{
+    public string Title { get; init; } = "";
+    public string? Location { get; init; }
+    public string? Description { get; init; }
+    public bool IsAllDay { get; init; }
+    public DateTime Start { get; init; }
+    public DateTime End { get; init; }
+
+    /// <summary>The zone the times were entered in (the PC's zone by default).</summary>
+    public TimeZoneInfo TimeZone { get; init; } = TimeZoneInfo.Local;
+
+    public DateOnly StartDate => DateOnly.FromDateTime(Start);
+    public DateOnly LastDate => DateOnly.FromDateTime(End) < StartDate ? StartDate : DateOnly.FromDateTime(End);
+
+    /// <summary>Start as an instant (timed events).</summary>
+    public DateTimeOffset StartUtc => ToUtc(Start);
+
+    /// <summary>End as an instant (timed events); never before the start.</summary>
+    public DateTimeOffset EndUtc => ToUtc(End) < StartUtc ? StartUtc : ToUtc(End);
+
+    private DateTimeOffset ToUtc(DateTime local)
+    {
+        local = DateTime.SpecifyKind(local, DateTimeKind.Unspecified);
+        while (TimeZone.IsInvalidTime(local)) local = local.AddMinutes(30);
+        return new DateTimeOffset(local, TimeZone.GetUtcOffset(local)).ToUniversalTime();
+    }
+
+    /// <summary>The zone's IANA name (like "America/Chicago"), which Google wants.</summary>
+    public string IanaTimeZone => TimeZone.HasIanaId
+        ? TimeZone.Id
+        : TimeZoneInfo.TryConvertWindowsIdToIanaId(TimeZone.Id, out var iana) ? iana : "UTC";
+
+    /// <summary>The zone's Windows name (like "Central Standard Time"), which Microsoft Graph prefers.</summary>
+    public string WindowsTimeZone => !TimeZone.HasIanaId
+        ? TimeZone.Id
+        : TimeZoneInfo.TryConvertIanaIdToWindowsId(TimeZone.Id, out var win) ? win : "UTC";
+
+    /// <summary>A draft filled in from an existing event, for editing.</summary>
+    public static EventDraft From(CalendarEvent e, TimeZoneInfo? zone = null)
+    {
+        zone ??= TimeZoneInfo.Local;
+        return e.IsAllDay
+            ? new EventDraft
+            {
+                Title = e.Title, Location = e.Location, Description = e.Description, IsAllDay = true, TimeZone = zone,
+                Start = e.StartDate.ToDateTime(TimeOnly.MinValue), End = e.LastDate.ToDateTime(TimeOnly.MinValue),
+            }
+            : new EventDraft
+            {
+                Title = e.Title, Location = e.Location, Description = e.Description, TimeZone = zone,
+                Start = TimeZoneInfo.ConvertTime(e.StartUtc, zone).DateTime,
+                End = TimeZoneInfo.ConvertTime(e.EndUtc, zone).DateTime,
+            };
+    }
+}

@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
+using WinUIMail.Core.Calendar;
 using WinUIMail.Models;
 using WinUIMail.ViewModels;
 
@@ -84,6 +85,7 @@ public sealed partial class CalendarPage : Page
                 BorderThickness = new Thickness(1),
             };
             cell.Click += Cell_Click;
+            cell.DoubleTapped += Cell_DoubleTapped;
             Grid.SetRow(cell, i / 7);
             Grid.SetColumn(cell, i % 7);
             MonthGrid.Children.Add(cell);
@@ -182,6 +184,58 @@ public sealed partial class CalendarPage : Page
         {
             await ViewModel.SelectDayAsync(day.Date);
         }
+    }
+
+    private async void Cell_DoubleTapped(object sender, Microsoft.UI.Xaml.Input.DoubleTappedRoutedEventArgs e)
+    {
+        if (sender is Button { Tag: CalendarDayItem day })
+        {
+            await ViewModel.SelectDayAsync(day.Date);
+            await NewEventAsync(day.Date);
+        }
+    }
+
+    private async void NewEvent_Click(object sender, RoutedEventArgs e) => await NewEventAsync(ViewModel.SelectedDay);
+
+    private async Task NewEventAsync(DateOnly day)
+    {
+        var calendars = ViewModel.EditableCalendars;
+        if (calendars.Count == 0)
+        {
+            ViewModel.ErrorMessage = "There's no calendar to add events to yet. Connect a calendar first, then click Sync.";
+            return;
+        }
+        var preferred = calendars.FirstOrDefault(c => c.Calendar.Id == ViewModel.LastUsedCalendar?.Calendar.Id);
+        var dialog = new EventEditorDialog(calendars, day, preferred) { XamlRoot = XamlRoot };
+        if (await dialog.ShowAsync() == ContentDialogResult.Primary && dialog.Draft is { } draft && dialog.ChosenCalendar is { } target)
+        {
+            await ViewModel.CreateEventAsync(target, draft);
+        }
+    }
+
+    private async void Edit_Click(object sender, RoutedEventArgs e)
+    {
+        if (ViewModel.SelectedEvent is not { } item) return;
+        var dialog = new EventEditorDialog(item) { XamlRoot = XamlRoot };
+        if (await dialog.ShowAsync() == ContentDialogResult.Primary && dialog.Draft is { } draft)
+        {
+            await ViewModel.UpdateEventAsync(item, draft);
+        }
+    }
+
+    private async void ConfirmDelete_Click(object sender, RoutedEventArgs e)
+    {
+        DeleteFlyout.Hide();
+        if (ViewModel.SelectedEvent is { } item) await ViewModel.DeleteEventAsync(item);
+    }
+
+    private async void Accept_Click(object sender, RoutedEventArgs e) => await RespondAsync(EventResponse.Accepted);
+    private async void Maybe_Click(object sender, RoutedEventArgs e) => await RespondAsync(EventResponse.Tentative);
+    private async void Decline_Click(object sender, RoutedEventArgs e) => await RespondAsync(EventResponse.Declined);
+
+    private async Task RespondAsync(EventResponse response)
+    {
+        if (ViewModel.SelectedEvent is { } item) await ViewModel.RespondAsync(item, response);
     }
 
     private async void Connect_Click(object sender, RoutedEventArgs e)

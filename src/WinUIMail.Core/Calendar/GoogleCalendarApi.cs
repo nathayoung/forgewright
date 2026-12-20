@@ -61,6 +61,99 @@ public sealed partial class GoogleCalendarApi(HttpClient? http = null) : Calenda
         return list;
     }
 
+    private string EventsUrl(string calendarRemoteId) => $"{BaseUrl}/calendars/{Uri.EscapeDataString(calendarRemoteId)}/events";
+
+    public async Task<CalendarEvent> CreateEventAsync(string accessToken, string calendarRemoteId, EventDraft draft,
+        CancellationToken ct = default)
+    {
+        var json = await SendJsonAsync(HttpMethod.Post, EventsUrl(calendarRemoteId), accessToken, Body(draft), ct)
+            .ConfigureAwait(false);
+        return ReadEvent(json) ?? throw new HttpRequestException("Google didn't return the new event.");
+    }
+
+    public async Task<CalendarEvent> UpdateEventAsync(string accessToken, string calendarRemoteId, string eventRemoteId,
+        EventDraft draft, CancellationToken ct = default)
+    {
+        // sendUpdates=all tells guests about the change, like Google Calendar's "Send" choice.
+        var json = await SendJsonAsync(HttpMethod.Patch,
+            $"{EventsUrl(calendarRemoteId)}/{Uri.EscapeDataString(eventRemoteId)}?sendUpdates=all",
+            accessToken, Body(draft), ct).ConfigureAwait(false);
+        return ReadEvent(json) ?? throw new HttpRequestException("Google didn't return the changed event.");
+    }
+
+    public Task DeleteEventAsync(string accessToken, string calendarRemoteId, string eventRemoteId, CancellationToken ct = default) =>
+        SendJsonAsync(HttpMethod.Delete, $"{EventsUrl(calendarRemoteId)}/{Uri.EscapeDataString(eventRemoteId)}?sendUpdates=all",
+            accessToken, null, ct);
+
+    /// <summary>
+    /// Google has no "accept" call: the user's own entry in the guest list gets the new answer, and
+    /// the whole guest list is sent back (Google replaces the list as a unit).
+    /// </summary>
+    public async Task RespondAsync(string accessToken, string calendarRemoteId, string eventRemoteId, EventResponse response,
+        CancellationToken ct = default)
+    {
+        var status = response switch
+        {
+            EventResponse.Accepted => "accepted",
+            EventResponse.Tentative => "tentative",
+            EventResponse.Declined => "declined",
+            _ => throw new ArgumentOutOfRangeException(nameof(response), "Answer with Accepted, Tentative or Declined."),
+        };
+        var url = $"{EventsUrl(calendarRemoteId)}/{Uri.EscapeDataString(eventRemoteId)}";
+        var current = await GetJsonAsync(url, accessToken, ct).ConfigureAwait(false);
+
+        var found = false;
+        var attendees = new List<Dictionary<string, object?>>();
+        foreach (var a in Items(current, "attendees"))
+        {
+            var copy = JsonSerializer.Deserialize<Dictionary<string, object?>>(a.GetRawText())!;
+            if (Bool(a, "self"))
+            {
+                copy["responseStatus"] = status;
+                found = true;
+            }
+            attendees.Add(copy);
+        }
+        if (!found)
+            throw new InvalidOperationException("You aren't on this event's guest list, so there's nothing to answer.");
+
+        await SendJsonAsync(HttpMethod.Patch, url + "?sendUpdates=all", accessToken,
+            new Dictionary<string, object?> { ["attendees"] = attendees }, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>Google wants a "date" for all-day events (end = the day after) and a "dateTime" plus IANA zone otherwise.</summary>
+    internal static Dictionary<string, object?> Body(EventDraft d)
+    {
+        Dictionary<string, object?> start, end;
+        if (d.IsAllDay)
+        {
+            start = new() { ["date"] = d.StartDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) };
+            end = new() { ["date"] = d.LastDate.AddDays(1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) };
+        }
+        else
+        {
+            const string format = "yyyy-MM-dd'T'HH:mm:ss'Z'";
+            start = new()
+            {
+                ["dateTime"] = d.StartUtc.UtcDateTime.ToString(format, CultureInfo.InvariantCulture),
+                ["timeZone"] = d.IanaTimeZone,
+            };
+            end = new()
+            {
+                ["dateTime"] = d.EndUtc.UtcDateTime.ToString(format, CultureInfo.InvariantCulture),
+                ["timeZone"] = d.IanaTimeZone,
+            };
+        }
+        return new Dictionary<string, object?>
+        {
+            ["summary"] = d.Title,
+            ["location"] = d.Location ?? "",
+            ["description"] = d.Description ?? "",
+            ["start"] = start,
+            ["end"] = end,
+        };
+    }
+
     internal static CalendarEvent? ReadEvent(JsonElement e)
     {
         var id = Str(e, "id");

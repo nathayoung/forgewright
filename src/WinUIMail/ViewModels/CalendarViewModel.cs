@@ -167,6 +167,84 @@ public sealed partial class CalendarViewModel : ObservableObject
 
     private bool CanSync() => !IsSyncing;
 
+    // ----------------------------------------------------------------- changes
+
+    /// <summary>Calendars new events can go in (the account's main calendar first).</summary>
+    public IReadOnlyList<CalendarChoice> EditableCalendars => _calendars.Values
+        .Where(c => c.Info.CanEdit && c.Info.IsVisible)
+        .OrderBy(c => c.Email, StringComparer.OrdinalIgnoreCase)
+        .ThenByDescending(c => c.Info.IsDefault)
+        .ThenBy(c => c.Info.Name, StringComparer.CurrentCultureIgnoreCase)
+        .Select(c => new CalendarChoice(c.Info, c.Email))
+        .ToList();
+
+    /// <summary>The calendar the last new event went in, offered first next time.</summary>
+    public CalendarChoice? LastUsedCalendar { get; private set; }
+
+    public Task CreateEventAsync(CalendarChoice target, EventDraft draft) => ChangeAsync(async () =>
+    {
+        var created = await _calendar.CreateEventAsync(AccountOf(target.Calendar.AccountId), target.Calendar.Id, draft);
+        LastUsedCalendar = target;
+        return created;
+    });
+
+    public Task UpdateEventAsync(CalendarEventItem item, EventDraft draft) => ChangeAsync(async () =>
+        await _calendar.UpdateEventAsync(AccountOf(item), item.Event, draft));
+
+    public Task DeleteEventAsync(CalendarEventItem item) => ChangeAsync(async () =>
+    {
+        await _calendar.DeleteEventAsync(AccountOf(item), item.Event);
+        return null;
+    });
+
+    public Task RespondAsync(CalendarEventItem item, EventResponse response) => ChangeAsync(async () =>
+    {
+        await _calendar.RespondAsync(AccountOf(item), item.Event, response);
+        return item.Event;
+    });
+
+    /// <summary>Runs a change, shows any error, then redraws and selects the changed event's day.</summary>
+    private async Task ChangeAsync(Func<Task<CalendarEvent?>> change)
+    {
+        CalendarEvent? result = null;
+        IsSyncing = true;
+        try
+        {
+            result = await change();
+            ErrorMessage = null;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Services.CrashReporter.Report(ex, "Changing calendar");
+            ErrorMessage = $"Couldn't save the change: {ex.Message}";
+        }
+        finally
+        {
+            IsSyncing = false;
+        }
+
+        if (result is not null)
+        {
+            var day = result.IsAllDay ? result.StartDate : DateOnly.FromDateTime(result.StartUtc.LocalDateTime);
+            var keepId = result.Id;
+            await ShowMonthAsync(new DateOnly(day.Year, day.Month, 1), day);
+            SelectedEvent = DayEvents.FirstOrDefault(e => e.Event.Id == keepId);
+        }
+        else
+        {
+            await ReloadEventsAsync();
+        }
+    }
+
+    private MailAccount AccountOf(CalendarEventItem item) =>
+        _calendars.TryGetValue(item.Event.CalendarId, out var c)
+            ? AccountOf(c.Info.AccountId)
+            : throw new InvalidOperationException("That event's calendar isn't there any more. Click Sync and try again.");
+
+    private MailAccount AccountOf(Guid accountId) =>
+        _accounts.FirstOrDefault(a => a.Id == accountId)
+            ?? throw new InvalidOperationException("That account was removed.");
+
     /// <summary>Shows the account's permission screen for its calendar, then downloads it.</summary>
     public async Task ConnectAsync(CalendarAccountItem item)
     {
