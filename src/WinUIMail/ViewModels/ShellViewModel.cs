@@ -1,41 +1,278 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using WinUIMail.Core;
+using WinUIMail.Core.Accounts;
+using WinUIMail.Core.Model;
 using WinUIMail.Models;
-using WinUIMail.Services;
 
 namespace WinUIMail.ViewModels;
 
-/// <summary>Owns the folder list (navigation pane) and the selected folder.</summary>
-public sealed partial class ShellViewModel(IMailService mailService, MailListViewModel mailList) : ObservableObject
+/// <summary>
+/// Owns the accounts, the folder list in the navigation pane, the selected folder, and syncing.
+/// Everything shown comes from the local cache, so the app opens instantly; a sync then pulls
+/// changes from the servers and the lists refresh.
+/// </summary>
+public sealed partial class ShellViewModel : ObservableObject
 {
-    public ObservableCollection<MailFolder> Folders { get; } = [];
+    /// <summary>How often mail is checked in the background while the app is open.</summary>
+    private static readonly TimeSpan AutoSyncInterval = TimeSpan.FromMinutes(5);
 
-    public MailListViewModel MailList { get; } = mailList;
+    private readonly MailService _mail;
+    private bool _autoSyncStarted;
+    private bool _refreshing;
+    private bool _refreshAgain;
+    private int _activeSyncs;
+
+    public ShellViewModel(MailService mail, MailListViewModel mailList)
+    {
+        _mail = mail;
+        MailList = mailList;
+        MailList.FolderChanged += async (_, folderId) => await RefreshUnreadCountAsync(folderId);
+        Accounts.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasAccounts));
+    }
+
+    public MailListViewModel MailList { get; }
+
+    public ObservableCollection<MailAccount> Accounts { get; } = [];
+
+    public bool HasAccounts => Accounts.Count > 0;
+
+    /// <summary>Navigation pane items: <see cref="AccountHeaderItem"/>s and <see cref="FolderItem"/>s.</summary>
+    public ObservableCollection<object> NavItems { get; } = [];
+
+    /// <summary>Raised after <see cref="NavItems"/> is replaced, so the view can restore its selection.</summary>
+    public event EventHandler? NavItemsRebuilt;
 
     [ObservableProperty]
-    public partial MailFolder? SelectedFolder { get; set; }
+    public partial FolderItem? SelectedFolder { get; set; }
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(SyncAllCommand))]
+    public partial bool IsSyncing { get; set; }
+
+    /// <summary>Short status for the sync button's tooltip, such as "Syncing Inbox".</summary>
+    [ObservableProperty]
+    public partial string StatusText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasError))]
+    public partial string? ErrorMessage { get; set; }
+
+    public bool HasError => !string.IsNullOrEmpty(ErrorMessage);
 
     [ObservableProperty]
     public partial string SearchText { get; set; } = string.Empty;
 
+    /// <summary>Loads accounts and folders from the cache, then starts a sync.</summary>
     [RelayCommand]
     private async Task LoadAsync()
     {
-        Folders.Clear();
-        foreach (var folder in await mailService.GetFoldersAsync())
+        Accounts.Clear();
+        foreach (var account in await _mail.GetAccountsAsync())
         {
-            Folders.Add(folder);
+            Accounts.Add(account);
         }
 
-        SelectedFolder ??= Folders.FirstOrDefault();
+        await RebuildNavAsync();
+        SelectedFolder ??= FirstInbox();
+
+        if (HasAccounts)
+        {
+            _ = SyncAllAsync();
+        }
+
+        StartAutoSync();
     }
 
-    partial void OnSelectedFolderChanged(MailFolder? value)
+    /// <summary>Checks every account for new mail.</summary>
+    [RelayCommand(CanExecute = nameof(CanSync))]
+    private Task SyncAllAsync() => IsSyncing ? Task.CompletedTask : SyncAsync(Accounts.ToList());
+
+    private bool CanSync() => !IsSyncing;
+
+    /// <summary>Called after the add-account dialog saved a new account: shows it and downloads its mail.</summary>
+    public async Task OnAccountAddedAsync(MailAccount account)
     {
-        if (value is not null)
+        Accounts.Add(account);
+        await RebuildNavAsync();
+        await SyncAsync([account]);
+        SelectedFolder = FolderItems().FirstOrDefault(f => f.AccountId == account.Id && f.Role == FolderRole.Inbox)
+            ?? SelectedFolder ?? FirstInbox();
+    }
+
+    private async Task SyncAsync(IReadOnlyList<MailAccount> accounts)
+    {
+        _activeSyncs++;
+        IsSyncing = true;
+        var errors = new List<string>();
+        try
         {
-            MailList.LoadFolderCommand.Execute(value);
+            foreach (var account in accounts)
+            {
+                try
+                {
+                    await SyncOneAsync(account);
+                }
+                catch (Exception ex)
+                {
+                    errors.Add($"{account.EmailAddress}: {MailErrorMessages.Describe(ex, account)}");
+                }
+            }
+        }
+        finally
+        {
+            IsSyncing = --_activeSyncs > 0;
+        }
+
+        StatusText = errors.Count == 0 ? $"Last checked at {DateTime.Now:t}" : "Some accounts couldn't be checked";
+        ErrorMessage = errors.Count == 0 ? null : string.Join("\n", errors);
+        await RefreshFromCacheAsync();
+    }
+
+    /// <summary>Removes the account, its cached mail and its saved password. Nothing changes on the server.</summary>
+    public async Task RemoveAccountAsync(MailAccount account)
+    {
+        await _mail.RemoveAccountAsync(account.Id);
+        Accounts.Remove(account);
+        if (SelectedFolder?.AccountId == account.Id)
+        {
+            SelectedFolder = null;
+        }
+
+        await RebuildNavAsync();
+        SelectedFolder ??= FirstInbox();
+    }
+
+    partial void OnSelectedFolderChanged(FolderItem? oldValue, FolderItem? newValue)
+    {
+        // The nav list is rebuilt with new objects after a sync; same folder means nothing to reload.
+        if (oldValue?.Id == newValue?.Id && newValue is not null) return;
+        MailList.LoadFolderCommand.Execute(newValue);
+    }
+
+    private async Task SyncOneAsync(MailAccount account)
+    {
+        // Progress is reported before each folder starts, so the folder before it has finished.
+        // Refreshing then lets the Inbox appear while the other folders are still downloading.
+        var progress = new Progress<string>(async folder =>
+        {
+            StatusText = $"Syncing {account.EmailAddress}: {folder}";
+            await RefreshFromCacheAsync();
+        });
+        await _mail.SyncAccountAsync(account.Id, progress);
+    }
+
+    /// <summary>Re-reads folders, unread counts and the open message list from the cache.</summary>
+    private async Task RefreshFromCacheAsync()
+    {
+        // Refreshes can be asked for while one is running; run once more at the end instead of overlapping.
+        if (_refreshing)
+        {
+            _refreshAgain = true;
+            return;
+        }
+
+        _refreshing = true;
+        try
+        {
+            do
+            {
+                _refreshAgain = false;
+                await RebuildNavAsync();
+                SelectedFolder ??= FirstInbox();
+                await MailList.RefreshAsync();
+            }
+            while (_refreshAgain);
+        }
+        finally
+        {
+            _refreshing = false;
+        }
+    }
+
+    private async Task RebuildNavAsync()
+    {
+        var items = new List<object>();
+        foreach (var account in Accounts)
+        {
+            if (Accounts.Count > 1)
+            {
+                items.Add(new AccountHeaderItem(account.Id, account.EmailAddress));
+            }
+
+            var folders = (await _mail.GetFoldersAsync(account.Id))
+                .Where(f => f.CanSelect)
+                .OrderBy(f => FolderItem.RoleOrder(f.Role))
+                .ThenBy(f => f.FullName, StringComparer.CurrentCultureIgnoreCase);
+            foreach (var folder in folders)
+            {
+                var item = new FolderItem(folder, account.EmailAddress)
+                {
+                    UnreadCount = await _mail.Store.GetUnreadCountAsync(folder.Id),
+                };
+                items.Add(item);
+            }
+        }
+
+        // Same folders as before: just update the counts so the pane doesn't flicker.
+        if (items.Count == NavItems.Count && items.Select(Key).SequenceEqual(NavItems.Select(Key)))
+        {
+            foreach (var (fresh, shown) in items.OfType<FolderItem>().Zip(NavItems.OfType<FolderItem>()))
+            {
+                shown.UnreadCount = fresh.UnreadCount;
+            }
+
+            return;
+        }
+
+        NavItems.Clear();
+        foreach (var item in items)
+        {
+            NavItems.Add(item);
+        }
+
+        if (SelectedFolder is { } selected)
+        {
+            SelectedFolder = FolderItems().FirstOrDefault(f => f.Id == selected.Id);
+        }
+
+        NavItemsRebuilt?.Invoke(this, EventArgs.Empty);
+    }
+
+    private static string Key(object item) => item switch
+    {
+        FolderItem f => $"f{f.Id}:{f.Name}",
+        AccountHeaderItem h => $"a{h.AccountId}",
+        _ => "",
+    };
+
+    private async Task RefreshUnreadCountAsync(long folderId)
+    {
+        if (FolderItems().FirstOrDefault(f => f.Id == folderId) is { } folder)
+        {
+            folder.UnreadCount = await _mail.Store.GetUnreadCountAsync(folderId);
+        }
+    }
+
+    private IEnumerable<FolderItem> FolderItems() => NavItems.OfType<FolderItem>();
+
+    private FolderItem? FirstInbox() =>
+        FolderItems().FirstOrDefault(f => f.Role == FolderRole.Inbox) ?? FolderItems().FirstOrDefault();
+
+    private async void StartAutoSync()
+    {
+        if (_autoSyncStarted) return;
+        _autoSyncStarted = true;
+
+        // Runs on the UI thread for the life of the app; each tick is one sync of every account.
+        using var timer = new PeriodicTimer(AutoSyncInterval);
+        while (await timer.WaitForNextTickAsync())
+        {
+            if (HasAccounts && !IsSyncing)
+            {
+                await SyncAllAsync();
+            }
         }
     }
 }

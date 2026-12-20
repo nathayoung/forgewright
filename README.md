@@ -2,7 +2,7 @@
 
 A native Windows 11 mail app built with **WinUI 3** on the **Windows App SDK**, written in C# with MVVM.
 
-> Status: app shell only. The UI runs on placeholder data from `SampleMailService`; no real accounts yet.
+> Status: reads real mail. Add an IMAP account (Gmail, iCloud, Yahoo, Fastmail or any IMAP host) and the app shows its folders and messages. Writing and sending mail comes next.
 
 ## What's here
 
@@ -11,6 +11,19 @@ A native Windows 11 mail app built with **WinUI 3** on the **Windows App SDK**, 
 - **Three-pane mail layout**: folders, message list, reading pane.
 - **MVVM** with [CommunityToolkit.Mvvm](https://learn.microsoft.com/dotnet/communitytoolkit/mvvm/) (source-generated observable properties and commands) and `Microsoft.Extensions.DependencyInjection`.
 - Packaged as **MSIX** (single-project packaging).
+
+## Adding an account
+
+Open the app and choose **Add account** (on the welcome screen, at the bottom of the folder pane, or in Settings). Enter your email address and password; server settings fill in by themselves for known providers and are guessed for others (open **Server settings** to change them).
+
+Gmail, iCloud, Yahoo and Fastmail don't accept your normal password over IMAP. Create an **app password** in the provider's security settings and use that. Outlook.com / Hotmail need Microsoft sign-in, which isn't supported yet.
+
+Where things are kept:
+
+- **Password**: Windows Credential Manager (Control Panel > Credential Manager > Web Credentials, listed as `WinUIMail`). Never in the database.
+- **Mail cache**: a SQLite file, `mail.db`, in the app's private data folder (`%LOCALAPPDATA%\Packages\WinUIMail_...\LocalState`). Removing an account deletes its cached mail; nothing changes on the server.
+
+The app shows the cache straight away, then checks the servers at startup, every 5 minutes, and when you press **Sync**. Message bodies download the first time you open them. HTML mail is shown with scripts and remote images blocked, and links open in your browser.
 
 ## Requirements
 
@@ -59,11 +72,13 @@ Directory.Build.props        shared C# settings (nullable, implicit usings, late
 src/WinUIMail/
   App.xaml(.cs)              startup and service registration
   MainWindow.xaml(.cs)       Mica, TitleBar, NavigationView (folder pane)
-  Views/MailPage             message list + reading pane
-  Views/SettingsPage         theme picker and about (placeholder)
-  ViewModels/                ShellViewModel, MailListViewModel
-  Models/                    MailFolder, MailMessage
-  Services/                  IMailService + SampleMailService (placeholder data)
+  Views/MailPage             message list + reading pane (HTML in a locked-down WebView2)
+  Views/AddAccountDialog     add-account form
+  Views/WelcomePage          shown until the first account is added
+  Views/SettingsPage         theme, accounts (add/remove), about
+  ViewModels/                ShellViewModel (accounts, folders, sync), MailListViewModel, AccountSetupViewModel
+  Models/                    FolderItem, MessageItem (what the lists show)
+  Services/                  PasswordVaultCredentialStore (passwords in Credential Manager)
   Package.appxmanifest       MSIX identity and capabilities
   Assets/                    placeholder logos
 src/WinUIMail.Core/          mail core library (net10.0, no UI): accounts, SQLite cache, IMAP/SMTP via MailKit
@@ -78,7 +93,7 @@ tests/WinUIMail.Core.Tests/  xUnit tests for the core; run on any OS
 dotnet test tests/WinUIMail.Core.Tests
 ```
 
-The UI only talks to `IMailService`, so the placeholder can be replaced by a real backend (IMAP/SMTP first) without touching the views.
+The app talks to the core through `MailService`. The view models are the only code that calls it; the pages only bind to view models.
 
 ## Platforms
 

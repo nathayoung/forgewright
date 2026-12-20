@@ -106,3 +106,66 @@ public class OutgoingMessageTests
     public void Requires_a_recipient() =>
         Assert.Throws<InvalidOperationException>(() => new OutgoingMessage { Subject = "x" }.ToMimeMessage(Account));
 }
+
+public class ProviderGuessTests
+{
+    [Fact]
+    public void Guesses_imap_and_smtp_hosts_from_the_domain()
+    {
+        var guess = ProviderPresets.Guess("me@Example.org")!;
+        Assert.Equal(new ServerEndpoint("imap.example.org", 993, ConnectionSecurity.SslOnConnect), guess.Imap);
+        Assert.Equal(new ServerEndpoint("smtp.example.org", 465, ConnectionSecurity.SslOnConnect), guess.Smtp);
+    }
+
+    [Theory]
+    [InlineData("no-at-sign")]
+    [InlineData("trailing@")]
+    [InlineData("me@localhost")]
+    public void No_guess_without_a_real_domain(string email) => Assert.Null(ProviderPresets.Guess(email));
+
+    [Theory]
+    [InlineData("me@outlook.com", true)]
+    [InlineData("me@Hotmail.com", true)]
+    [InlineData("me@gmail.com", false)]
+    [InlineData("me@company.example", false)]
+    public void Flags_microsoft_consumer_domains(string email, bool unsupported)
+    {
+        Assert.Equal(unsupported, ProviderPresets.IsUnsupported(email, out var reason));
+        Assert.Equal(unsupported, reason.Length > 0);
+    }
+}
+
+public class MailErrorMessagesTests
+{
+    [Fact]
+    public void Login_failure_mentions_app_passwords() =>
+        Assert.Contains("app password",
+            MailErrorMessages.Describe(new MailKit.Security.AuthenticationException("nope")));
+
+    [Fact]
+    public void Unknown_host_names_the_server()
+    {
+        var account = ProviderPresets.CreateAccount("Me", "me@gmail.com")!;
+        var text = MailErrorMessages.Describe(
+            new System.Net.Sockets.SocketException((int)System.Net.Sockets.SocketError.HostNotFound), account);
+        Assert.Contains("couldn't be found", text);
+        Assert.Contains("imap.gmail.com:993", text);
+    }
+
+    [Fact]
+    public void Unwraps_a_single_aggregate() =>
+        Assert.Equal("Cancelled.", MailErrorMessages.Describe(new AggregateException(new OperationCanceledException())));
+}
+
+public class HtmlBodyFrameTests
+{
+    [Fact]
+    public void Puts_the_policy_first_and_keeps_the_message()
+    {
+        var html = WinUIMail.Core.Rendering.HtmlBodyFrame.Wrap("<!doctype html><html><body><p>Hi</p></body></html>");
+        Assert.StartsWith("<!DOCTYPE html><meta charset=\"utf-8\"><meta http-equiv=\"Content-Security-Policy\"", html);
+        Assert.Contains("default-src 'none'", html);
+        Assert.EndsWith("<html><body><p>Hi</p></body></html>", html);
+        Assert.Equal(1, html.Split("<!DOCTYPE", StringSplitOptions.None).Length - 1);
+    }
+}
