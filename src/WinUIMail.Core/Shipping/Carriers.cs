@@ -1,0 +1,41 @@
+namespace WinUIMail.Core.Shipping;
+
+/// <summary>The shipping companies Moth recognizes tracking numbers for.</summary>
+public enum Carrier
+{
+    Unknown = 0,
+    Ups = 1,
+    FedEx = 2,
+    Usps = 3,
+    Dhl = 4,
+    Amazon = 5,
+}
+
+public static class Carriers
+{
+    /// <summary>The name people know the carrier by.</summary>
+    public static string Name(Carrier carrier) => carrier switch
+    {
+        Carrier.Ups => "UPS",
+        Carrier.FedEx => "FedEx",
+        Carrier.Usps => "USPS",
+        Carrier.Dhl => "DHL",
+        Carrier.Amazon => "Amazon",
+        _ => "Unknown carrier",
+    };
+
+    /// <summary>The carrier's own tracking page for <paramref name="trackingNumber"/>, or null for an unknown carrier.</summary>
+    public static Uri? TrackingPage(Carrier carrier, string trackingNumber)
+    {
+        var n = Uri.EscapeDataString(trackingNumber);
+        return carrier switch
+        {
+            Carrier.Ups => new Uri($"https://www.ups.com/track?tracknum={n}"),
+            Carrier.FedEx => new Uri($"https://www.fedex.com/fedextrack/?trknbr={n}"),
+            Carrier.Usps => new Uri($"https://tools.usps.com/go/TrackConfirmAction?tLabels={n}"),
+            Carrier.Dhl => new Uri($"https://www.dhl.com/global-en/home/tracking.html?tracking-id={n}&submit=1"),
+            Carrier.Amazon => new Uri($"https://track.amazon.com/tracking/{n}"),
+            _ => null,
+        };
+    }
+}

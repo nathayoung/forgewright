@@ -28,6 +28,9 @@ public sealed class AppSettings
     private const string WindowWidthKey = "WindowWidth";
     private const string WindowHeightKey = "WindowHeight";
     private const string WindowMaximizedKey = "WindowMaximized";
+    private const string PackageTrackingKey = "PackageTracking";
+    private const string PackageAutoFindKey = "PackageAutoFind";
+    private const string PackageNotificationsKey = "PackageNotifications";
 
     private readonly IPropertySet _values = ApplicationData.Current.LocalSettings.Values;
 
@@ -39,6 +42,9 @@ public sealed class AppSettings
 
     /// <summary>Raised after <see cref="ListDensity"/> changes.</summary>
     public event EventHandler? ListDensityChanged;
+
+    /// <summary>Raised after <see cref="PackageTracking"/> or <see cref="PackageAutoFind"/> changes.</summary>
+    public event EventHandler? PackageTrackingChanged;
 
     /// <summary>Raised with the account's id after its color changes.</summary>
     public event EventHandler<Guid>? AccountColorChanged;
@@ -162,6 +168,37 @@ public sealed class AppSettings
     {
         get => _values[CalendarRemindersKey] is not bool b || b;
         set => _values[CalendarRemindersKey] = value;
+    }
+
+    /// <summary>Whether package tracking is on: the Packages page and its button in the folder pane. On unless turned off.</summary>
+    public bool PackageTracking
+    {
+        get => _values[PackageTrackingKey] is not bool b || b;
+        set
+        {
+            if (value == PackageTracking) return;
+            _values[PackageTrackingKey] = value;
+            PackageTrackingChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    /// <summary>Whether new shipping emails are searched for tracking numbers after each mail check. On unless turned off.</summary>
+    public bool PackageAutoFind
+    {
+        get => _values[PackageAutoFindKey] is not bool b || b;
+        set
+        {
+            if (value == PackageAutoFind) return;
+            _values[PackageAutoFindKey] = value;
+            PackageTrackingChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    /// <summary>Whether a Windows notification says when a package is out for delivery, delivered, or has a problem. On unless turned off.</summary>
+    public bool PackageNotifications
+    {
+        get => _values[PackageNotificationsKey] is not bool b || b;
+        set => _values[PackageNotificationsKey] = value;
     }
 
     /// <summary>The account's saved color as "#RRGGBB", or null if it has none yet.</summary>

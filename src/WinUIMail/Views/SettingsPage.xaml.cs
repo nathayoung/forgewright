@@ -33,6 +33,10 @@ public sealed partial class SettingsPage : Page
         DensityRadioButtons.SelectedIndex = (int)_settings.ListDensity;
         MarkReadSwitch.IsOn = _settings.MarkReadOnOpen;
         TextSizeRadioButtons.SelectedIndex = (int)_settings.ReadingTextSize;
+        PackageTrackingSwitch.IsOn = _settings.PackageTracking;
+        PackageAutoFindSwitch.IsOn = _settings.PackageAutoFind;
+        PackageNotificationsSwitch.IsOn = _settings.PackageNotifications;
+        PackageAutoFindSwitch.IsEnabled = PackageNotificationsSwitch.IsEnabled = _settings.PackageTracking;
 
         var v = Package.Current.Id.Version;
         // Builds made on a PC (not a tagged release) carry version 0.0.0.0.
@@ -54,6 +58,18 @@ public sealed partial class SettingsPage : Page
     }
 
     public ShellViewModel Shell { get; }
+
+    private void PackageTrackingSwitch_Toggled(object sender, RoutedEventArgs e)
+    {
+        _settings.PackageTracking = PackageTrackingSwitch.IsOn;
+        PackageAutoFindSwitch.IsEnabled = PackageNotificationsSwitch.IsEnabled = PackageTrackingSwitch.IsOn;
+    }
+
+    private void PackageAutoFindSwitch_Toggled(object sender, RoutedEventArgs e) =>
+        _settings.PackageAutoFind = PackageAutoFindSwitch.IsOn;
+
+    private void PackageNotificationsSwitch_Toggled(object sender, RoutedEventArgs e) =>
+        _settings.PackageNotifications = PackageNotificationsSwitch.IsOn;
 
     /// <summary>Widest the settings column gets; it stays centered in wider windows.</summary>
     private const double MaxContentWidth = 1000;
