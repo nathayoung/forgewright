@@ -6,20 +6,18 @@
     xmlns:models="using:WinUIMail.Models"
     Background="Transparent">
 
-    <!-- Panes 2 and 3: message list and reading pane, sitting on a layer over Mica. -->
+    <!--
+        Panes 2 and 3: message list and reading pane, sitting on a layer over Mica.
+        The rows and columns are set in code (ApplyLayout) for the reading pane choice: right, bottom or off.
+    -->
     <Grid
+        x:Name="PaneGrid"
         Background="{ThemeResource LayerFillColorDefaultBrush}"
         BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
         BorderThickness="1,1,0,0"
         CornerRadius="8,0,0,0">
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="380" MinWidth="280" />
-            <ColumnDefinition Width="Auto" />
-            <ColumnDefinition Width="*" />
-        </Grid.ColumnDefinitions>
-
         <!-- Message list -->
-        <Grid>
+        <Grid x:Name="ListPane">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
@@ -28,6 +26,7 @@
             <Grid Padding="16,12,8,8" ColumnSpacing="8">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
@@ -51,6 +50,36 @@
                         <TextBlock Text="Sync" />
                     </StackPanel>
                 </Button>
+                <!-- Where the reading pane goes; also in Settings. -->
+                <DropDownButton
+                    Grid.Column="3"
+                    AutomationProperties.Name="Reading pane"
+                    Style="{StaticResource SubtleButtonStyle}"
+                    ToolTipService.ToolTip="Reading pane">
+                    <FontIcon FontSize="14" Glyph="&#xE89F;" />
+                    <DropDownButton.Flyout>
+                        <MenuFlyout Placement="BottomEdgeAlignedRight">
+                            <RadioMenuFlyoutItem
+                                x:Name="PaneRightItem"
+                                Click="ReadingPaneItem_Click"
+                                GroupName="ReadingPane"
+                                Tag="Right"
+                                Text="Reading pane on the right" />
+                            <RadioMenuFlyoutItem
+                                x:Name="PaneBottomItem"
+                                Click="ReadingPaneItem_Click"
+                                GroupName="ReadingPane"
+                                Tag="Bottom"
+                                Text="Reading pane at the bottom" />
+                            <RadioMenuFlyoutItem
+                                x:Name="PaneOffItem"
+                                Click="ReadingPaneItem_Click"
+                                GroupName="ReadingPane"
+                                Tag="Off"
+                                Text="No reading pane" />
+                        </MenuFlyout>
+                    </DropDownButton.Flyout>
+                </DropDownButton>
             </Grid>
 
             <TextBlock
@@ -73,17 +102,27 @@
                         <Grid Padding="0,10" ColumnSpacing="12">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
 
+                            <!-- The account's color (Settings > Accounts). -->
+                            <Rectangle
+                                Width="4"
+                                Margin="-4,0,-6,0"
+                                Fill="{x:Bind AccountBrush, Mode=OneWay}"
+                                RadiusX="2"
+                                RadiusY="2" />
+
                             <PersonPicture
+                                Grid.Column="1"
                                 Width="36"
                                 Height="36"
                                 VerticalAlignment="Top"
                                 DisplayName="{x:Bind FromName}" />
 
-                            <StackPanel Grid.Column="1" Spacing="2">
+                            <StackPanel Grid.Column="2" Spacing="2">
                                 <TextBlock
                                     Style="{StaticResource BodyStrongTextBlockStyle}"
                                     Text="{x:Bind FromName}"
@@ -106,7 +145,7 @@
                             </StackPanel>
 
                             <StackPanel
-                                Grid.Column="2"
+                                Grid.Column="3"
                                 HorizontalAlignment="Right"
                                 Spacing="6">
                                 <TextBlock
@@ -137,13 +176,10 @@
             </ListView>
         </Grid>
 
-        <Rectangle
-            Grid.Column="1"
-            Width="1"
-            Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
+        <Rectangle x:Name="PaneDivider" Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
 
         <!-- Reading pane -->
-        <Grid Grid.Column="2">
+        <Grid x:Name="ReadingPane">
             <Grid Visibility="{x:Bind ViewModel.HasSelection, Mode=OneWay}">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
@@ -157,6 +193,16 @@
                     Background="Transparent"
                     DefaultLabelPosition="Right"
                     IsOpen="False">
+                    <!-- Back to the list; only shown when the reading pane is off. -->
+                    <AppBarButton
+                        x:Name="BackButton"
+                        Click="BackButton_Click"
+                        Icon="Back"
+                        Label="Back">
+                        <AppBarButton.KeyboardAccelerators>
+                            <KeyboardAccelerator Key="Escape" />
+                        </AppBarButton.KeyboardAccelerators>
+                    </AppBarButton>
                     <!-- Reply and forward arrive with the compose window in the next update. -->
                     <AppBarButton
                         Icon="MailReply"
@@ -202,6 +248,18 @@
                     Grid.Row="2"
                     Padding="24,8,24,16"
                     Spacing="12">
+                    <!-- Which account this message is in, in the account's color. -->
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <Ellipse
+                            Width="8"
+                            Height="8"
+                            VerticalAlignment="Center"
+                            Fill="{x:Bind ViewModel.AccountBrush, Mode=OneWay}" />
+                        <TextBlock
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Style="{StaticResource CaptionTextBlockStyle}"
+                            Text="{x:Bind ViewModel.AccountEmail, Mode=OneWay}" />
+                    </StackPanel>
                     <TextBlock
                         IsTextSelectionEnabled="True"
                         Style="{StaticResource TitleTextBlockStyle}"
