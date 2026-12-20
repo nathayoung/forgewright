@@ -10,7 +10,8 @@ using WinUIMail.Models;
 namespace WinUIMail.ViewModels;
 
 /// <summary>
-/// The calendar page: a month grid, the selected day's events, and the selected event's details.
+/// The calendar page: a month grid, week columns or an agenda list, the selected day's events,
+/// and the selected event's details.
 /// Everything shown comes from the local calendar database; syncing refreshes it from Microsoft
 /// and Google in the background (when the page first opens, then every few minutes).
 /// </summary>
@@ -64,13 +65,32 @@ public sealed partial class CalendarViewModel : ObservableObject
     public static DayOfWeek FirstDayOfWeek => CultureInfo.CurrentCulture.DateTimeFormat.FirstDayOfWeek;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(MonthTitle))]
+    [NotifyPropertyChangedFor(nameof(MonthTitle), nameof(PeriodTitle))]
     public partial DateOnly VisibleMonth { get; set; }
 
     public string MonthTitle => VisibleMonth.ToString("Y", CultureInfo.CurrentCulture);
 
+    /// <summary>
+    /// The view the page shows right now (it picks a smaller one when the window is too small for
+    /// the person's choice). Decides what the arrows step by and what the title says.
+    /// </summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(SelectedDayTitle))]
+    [NotifyPropertyChangedFor(nameof(PeriodTitle), nameof(PreviousLabel), nameof(NextLabel))]
+    public partial CalendarViewMode View { get; set; }
+
+    /// <summary>"December 2026", or "December 13 – 19, 2026" in the week view.</summary>
+    public string PeriodTitle => View == CalendarViewMode.Week
+        ? CalendarLayout.WeekTitle(WeekStart, CultureInfo.CurrentCulture)
+        : MonthTitle;
+
+    public string PreviousLabel => View == CalendarViewMode.Week ? "Previous week" : "Previous month";
+    public string NextLabel => View == CalendarViewMode.Week ? "Next week" : "Next month";
+
+    /// <summary>First day of the week that holds <see cref="SelectedDay"/> (the week view shows that week).</summary>
+    public DateOnly WeekStart => CalendarLayout.WeekStart(SelectedDay, FirstDayOfWeek);
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SelectedDayTitle), nameof(PeriodTitle))]
     public partial DateOnly SelectedDay { get; set; }
 
     public string SelectedDayTitle => SelectedDay == Today
@@ -115,11 +135,17 @@ public sealed partial class CalendarViewModel : ObservableObject
         _ = AutoSyncLoopAsync();
     }
 
+    /// <summary>Back a week in the week view, else back a month.</summary>
     [RelayCommand]
-    private Task PreviousMonthAsync() => ShowMonthAsync(VisibleMonth.AddMonths(-1), null);
+    private Task PreviousAsync() => View == CalendarViewMode.Week
+        ? SelectDayAsync(SelectedDay.AddDays(-7))
+        : ShowMonthAsync(VisibleMonth.AddMonths(-1), null);
 
+    /// <summary>On a week in the week view, else on a month.</summary>
     [RelayCommand]
-    private Task NextMonthAsync() => ShowMonthAsync(VisibleMonth.AddMonths(1), null);
+    private Task NextAsync() => View == CalendarViewMode.Week
+        ? SelectDayAsync(SelectedDay.AddDays(7))
+        : ShowMonthAsync(VisibleMonth.AddMonths(1), null);
 
     [RelayCommand]
     private Task TodayAsync()
@@ -385,11 +411,7 @@ public sealed partial class CalendarViewModel : ObservableObject
     }
 
     /// <summary>First cell of the grid: the start of the week that contains the 1st.</summary>
-    public static DateOnly GridStart(DateOnly month)
-    {
-        var offset = ((int)month.DayOfWeek - (int)FirstDayOfWeek + 7) % 7;
-        return month.AddDays(-offset);
-    }
+    public static DateOnly GridStart(DateOnly month) => CalendarLayout.WeekStart(month, FirstDayOfWeek);
 
     private static Windows.UI.Color? ParseColor(string? hex)
     {

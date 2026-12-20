@@ -21,18 +21,26 @@ public sealed partial class MailPage : Page
         _settings = App.Services.GetRequiredService<AppSettings>();
         InitializeComponent();
         ApplyLayout();
+        ApplyDensity();
+        SizeChanged += Page_SizeChanged;
+        PaneDivider.Dragging += Divider_Dragging;
+        PaneDivider.DragCompleted += Divider_DragCompleted;
+        PaneDivider.ResetRequested += Divider_ResetRequested;
 
         Loaded += (_, _) =>
         {
             ViewModel.PropertyChanged += ViewModel_PropertyChanged;
             _settings.ReadingPaneChanged += Settings_ReadingPaneChanged;
+            _settings.ListDensityChanged += Settings_ListDensityChanged;
             ApplyLayout();
+            ApplyDensity();
             _ = ShowHtmlAsync(ViewModel.BodyHtml);
         };
         Unloaded += (_, _) =>
         {
             ViewModel.PropertyChanged -= ViewModel_PropertyChanged;
             _settings.ReadingPaneChanged -= Settings_ReadingPaneChanged;
+            _settings.ListDensityChanged -= Settings_ListDensityChanged;
         };
     }
 
@@ -48,36 +56,47 @@ public sealed partial class MailPage : Page
         {
             _ = ShowHtmlAsync(ViewModel.BodyHtml);
         }
-        else if (e.PropertyName == nameof(MailListViewModel.HasSelection) && _settings.ReadingPane == ReadingPanePosition.Off)
+        else if (e.PropertyName == nameof(MailListViewModel.HasSelection) && _effective == ReadingPanePosition.Off)
         {
-            // With the reading pane off, opening a message swaps the list for the message.
+            // One pane at a time: opening a message swaps the list for the message.
             ApplyLayout();
         }
     }
 
     private void Settings_ReadingPaneChanged(object? sender, EventArgs e) => ApplyLayout();
 
+    private void Settings_ListDensityChanged(object? sender, EventArgs e) => ApplyDensity();
+
+    /// <summary>Where the reading pane is right now: the setting, or one pane at a time when the window is too small for it.</summary>
+    private ReadingPanePosition _effective;
+
+    /// <summary>The list size while the divider is being dragged (width, or share of the height).</summary>
+    private double _dragStartSize;
+
     /// <summary>
-    /// Arranges the list and the reading pane for the reading pane setting:
-    /// side by side (right), stacked (bottom), or one at a time (off).
+    /// Arranges the list and the reading pane: side by side (right), stacked (bottom), or one at a
+    /// time (off, or a window too small for the person's choice).
     /// </summary>
     private void ApplyLayout()
     {
-        var position = _settings.ReadingPane;
+        var chosen = _settings.ReadingPane;
+        var position = _effective = AdaptiveLayout.Effective(chosen, ActualWidth, ActualHeight);
         PaneGrid.RowDefinitions.Clear();
         PaneGrid.ColumnDefinitions.Clear();
+        Grid.SetRowSpan(PaneDivider, 1);
+        Grid.SetColumnSpan(PaneDivider, 1);
 
         switch (position)
         {
             case ReadingPanePosition.Bottom:
-                PaneGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(2, GridUnitType.Star), MinHeight = 160 });
+                var fraction = AdaptiveLayout.ClampListFraction(_settings.MessageListFraction);
+                PaneGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(fraction, GridUnitType.Star), MinHeight = AdaptiveLayout.MinStackedHeight });
                 PaneGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-                PaneGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(3, GridUnitType.Star), MinHeight = 200 });
+                PaneGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1 - fraction, GridUnitType.Star), MinHeight = AdaptiveLayout.MinStackedHeight });
                 Place(ListPane, 0, 0);
                 Place(PaneDivider, 1, 0);
                 Place(ReadingPane, 2, 0);
-                PaneDivider.Width = double.NaN;
-                PaneDivider.Height = 1;
+                PaneDivider.Orientation = Orientation.Horizontal;
                 break;
 
             case ReadingPanePosition.Off:
@@ -87,14 +106,13 @@ public sealed partial class MailPage : Page
                 break;
 
             default:
-                PaneGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(380), MinWidth = 280 });
+                PaneGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(CurrentListWidth()), MinWidth = AdaptiveLayout.MinListWidth });
                 PaneGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 PaneGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
                 Place(ListPane, 0, 0);
                 Place(PaneDivider, 0, 1);
                 Place(ReadingPane, 0, 2);
-                PaneDivider.Width = 1;
-                PaneDivider.Height = double.NaN;
+                PaneDivider.Orientation = Orientation.Vertical;
                 break;
         }
 
@@ -105,9 +123,97 @@ public sealed partial class MailPage : Page
         PaneDivider.Visibility = off ? Visibility.Collapsed : Visibility.Visible;
         BackButton.Visibility = off ? Visibility.Visible : Visibility.Collapsed;
 
-        PaneRightItem.IsChecked = position == ReadingPanePosition.Right;
-        PaneBottomItem.IsChecked = position == ReadingPanePosition.Bottom;
-        PaneOffItem.IsChecked = off;
+        // The menu shows the person's choice, even while a small window overrides it.
+        PaneRightItem.IsChecked = chosen == ReadingPanePosition.Right;
+        PaneBottomItem.IsChecked = chosen == ReadingPanePosition.Bottom;
+        PaneOffItem.IsChecked = chosen == ReadingPanePosition.Off;
+    }
+
+    private double CurrentListWidth() => AdaptiveLayout.ClampListWidth(_settings.MessageListWidth, ActualWidth);
+
+    /// <summary>Window resized: switch layouts when the choice stops (or starts) fitting, and keep the list width in bounds.</summary>
+    private void Page_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (AdaptiveLayout.Effective(_settings.ReadingPane, e.NewSize.Width, e.NewSize.Height) != _effective)
+        {
+            ApplyLayout();
+        }
+        else if (_effective == ReadingPanePosition.Right && PaneGrid.ColumnDefinitions.Count > 0)
+        {
+            PaneGrid.ColumnDefinitions[0].Width = new GridLength(CurrentListWidth());
+        }
+
+        // Narrow list: the Sync button shows just its icon.
+        SyncLabel.Visibility = _effective == ReadingPanePosition.Right && CurrentListWidth() < 340 || e.NewSize.Width < 420
+            ? Visibility.Collapsed
+            : Visibility.Visible;
+    }
+
+    private void Divider_Dragging(object? sender, double delta)
+    {
+        if (_effective == ReadingPanePosition.Right && PaneGrid.ColumnDefinitions.Count > 0)
+        {
+            if (_dragStartSize <= 0) _dragStartSize = PaneGrid.ColumnDefinitions[0].ActualWidth;
+            var width = AdaptiveLayout.ClampListWidth(_dragStartSize + delta, ActualWidth);
+            PaneGrid.ColumnDefinitions[0].Width = new GridLength(width);
+        }
+        else if (_effective == ReadingPanePosition.Bottom && PaneGrid.RowDefinitions.Count == 3 && ActualHeight > 0)
+        {
+            if (_dragStartSize <= 0) _dragStartSize = PaneGrid.RowDefinitions[0].ActualHeight / Math.Max(1, ActualHeight);
+            var fraction = AdaptiveLayout.ClampListFraction(_dragStartSize + delta / ActualHeight);
+            PaneGrid.RowDefinitions[0].Height = new GridLength(fraction, GridUnitType.Star);
+            PaneGrid.RowDefinitions[2].Height = new GridLength(1 - fraction, GridUnitType.Star);
+        }
+    }
+
+    /// <summary>Remembers the dragged size for next time.</summary>
+    private void Divider_DragCompleted(object? sender, EventArgs e)
+    {
+        _dragStartSize = 0;
+        if (_effective == ReadingPanePosition.Right && PaneGrid.ColumnDefinitions.Count > 0)
+        {
+            _settings.MessageListWidth = PaneGrid.ColumnDefinitions[0].Width.Value;
+        }
+        else if (_effective == ReadingPanePosition.Bottom && PaneGrid.RowDefinitions.Count == 3)
+        {
+            _settings.MessageListFraction = PaneGrid.RowDefinitions[0].Height.Value;
+        }
+    }
+
+    /// <summary>Double-click on the divider: back to the default sizes.</summary>
+    private void Divider_ResetRequested(object? sender, EventArgs e)
+    {
+        _settings.MessageListWidth = double.NaN;
+        _settings.MessageListFraction = double.NaN;
+        ApplyLayout();
+    }
+
+    /// <summary>A narrow reading pane drops the button labels and tightens the margins.</summary>
+    private void ReadingPane_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        var width = e.NewSize.Width;
+        ReadingCommands.DefaultLabelPosition = width < 640 ? CommandBarDefaultLabelPosition.Collapsed : CommandBarDefaultLabelPosition.Right;
+        var side = width < 480 ? 12 : 24;
+        MessageHeader.Padding = new Thickness(side, 8, side, 16);
+        TextScroller.Padding = new Thickness(side, 0, side, 24);
+        HtmlScroller.Padding = new Thickness(side, 0, side, 24);
+    }
+
+    /// <summary>Comfortable or compact rows in the message list.</summary>
+    private void ApplyDensity()
+    {
+        var compact = _settings.ListDensity == MessageListDensity.Compact;
+        MessageList.ItemTemplate = (DataTemplate)Resources[compact ? "CompactTemplate" : "ComfortableTemplate"];
+        ComfortableItem.IsChecked = !compact;
+        CompactItem.IsChecked = compact;
+    }
+
+    private void DensityItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: string tag } && Enum.TryParse<MessageListDensity>(tag, out var density))
+        {
+            _settings.ListDensity = density;
+        }
     }
 
     private static void Place(FrameworkElement element, int row, int column)

@@ -38,6 +38,17 @@
                     <x:String>At the bottom</x:String>
                     <x:String>Off (open messages full size)</x:String>
                 </RadioButtons>
+                <RadioButtons
+                    x:Name="DensityRadioButtons"
+                    Header="Message list"
+                    SelectionChanged="DensityRadioButtons_SelectionChanged">
+                    <x:String>Comfortable (sender picture and preview)</x:String>
+                    <x:String>Compact (more messages fit)</x:String>
+                </RadioButtons>
+                <TextBlock
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Text="Moth remembers its window size and where you drag the line between the message list and the message (double-click the line to reset it). In small windows the folder pane tucks behind the menu button, messages open one at a time, and the calendar switches to a view that fits."
+                    TextWrapping="Wrap" />
 
                 <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="Accounts" />
                 <TextBlock

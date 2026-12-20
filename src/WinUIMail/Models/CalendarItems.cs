@@ -107,9 +107,6 @@ public sealed class CalendarEventItem(CalendarEvent e, CalendarInfo? calendar, s
 /// <summary>One day cell of the month grid.</summary>
 public sealed class CalendarDayItem(DateOnly date, bool inMonth, bool isToday, IReadOnlyList<CalendarEventItem> events)
 {
-    /// <summary>How many events a cell lists before "+N more".</summary>
-    public const int MaxShown = 3;
-
     public DateOnly Date { get; } = date;
     public bool IsInMonth { get; } = inMonth;
     public bool IsToday { get; } = isToday;

@@ -30,6 +30,7 @@ public sealed partial class SettingsPage : Page
             _ => 0,
         };
         ReadingPaneRadioButtons.SelectedIndex = (int)_settings.ReadingPane;
+        DensityRadioButtons.SelectedIndex = (int)_settings.ListDensity;
 
         var v = Package.Current.Id.Version;
         // Builds made on a PC (not a tagged release) carry version 0.0.0.0.
@@ -100,6 +101,14 @@ public sealed partial class SettingsPage : Page
         if (ReadingPaneRadioButtons.SelectedIndex >= 0)
         {
             _settings.ReadingPane = (ReadingPanePosition)ReadingPaneRadioButtons.SelectedIndex;
+        }
+    }
+
+    private void DensityRadioButtons_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (DensityRadioButtons.SelectedIndex >= 0)
+        {
+            _settings.ListDensity = (MessageListDensity)DensityRadioButtons.SelectedIndex;
         }
     }
 
