@@ -18,7 +18,8 @@ public sealed class AppSettings
     private const string AccountColorPrefix = "AccountColor.";
     private const string AccountCollapsedPrefix = "AccountCollapsed.";
     private const string CalendarRemindersKey = "CalendarReminders";
-    private const string MarkReadKey = "MarkReadOnOpen";
+    private const string MarkReadKey = "MarkReadOnOpen"; // old on/off switch, read once to carry it over
+    private const string MarkReadModeKey = "MarkReadMode";
     private const string ReadingTextSizeKey = "ReadingTextSize";
     private const string ListDensityKey = "MessageListDensity";
     private const string ListWidthKey = "MessageListWidth";
@@ -97,11 +98,13 @@ public sealed class AppSettings
         }
     }
 
-    /// <summary>Whether opening a message marks it read. On unless turned off.</summary>
-    public bool MarkReadOnOpen
+    /// <summary>When an opened message becomes read. Defaults to "when opened", or "never" if the old switch was off.</summary>
+    public MarkReadMode MarkRead
     {
-        get => _values[MarkReadKey] is not bool b || b;
-        set => _values[MarkReadKey] = value;
+        get => _values[MarkReadModeKey] is int i && Enum.IsDefined((MarkReadMode)i)
+            ? (MarkReadMode)i
+            : MarkReadModes.FromOldSwitch(_values[MarkReadKey] as bool?);
+        set => _values[MarkReadModeKey] = (int)value;
     }
 
     /// <summary>Comfortable (picture and preview) or compact message list rows.</summary>

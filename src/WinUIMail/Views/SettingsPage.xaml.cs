@@ -31,7 +31,7 @@ public sealed partial class SettingsPage : Page
         };
         ReadingPaneCombo.SelectedIndex = (int)_settings.ReadingPane;
         DensityCombo.SelectedIndex = (int)_settings.ListDensity;
-        MarkReadSwitch.IsOn = _settings.MarkReadOnOpen;
+        MarkReadCombo.SelectedIndex = (int)_settings.MarkRead;
         TextSizeCombo.SelectedIndex = (int)_settings.ReadingTextSize;
         PackageTrackingSwitch.IsOn = _settings.PackageTracking;
         PackageAutoFindSwitch.IsOn = _settings.PackageAutoFind;
@@ -143,7 +143,11 @@ public sealed partial class SettingsPage : Page
             _settings.ReadingTextSize = (ReadingTextSize)TextSizeCombo.SelectedIndex;
     }
 
-    private void MarkReadSwitch_Toggled(object sender, RoutedEventArgs e) => _settings.MarkReadOnOpen = MarkReadSwitch.IsOn;
+    private void MarkReadCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (MarkReadCombo.SelectedIndex >= 0)
+            _settings.MarkRead = (MarkReadMode)MarkReadCombo.SelectedIndex;
+    }
 
     private void DensityCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {

@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using WinUIMail.Core;
 using WinUIMail.Core.Accounts;
+using WinUIMail.Core.Appearance;
 using WinUIMail.Core.Model;
 using WinUIMail.Models;
 
@@ -18,6 +19,9 @@ public sealed partial class MailListViewModel(MailService mail, Services.AppSett
     private const int SearchLimit = 300;
 
     private CancellationTokenSource? _bodyLoad;
+
+    /// <summary>Set to "when I move to another message": the open unread message, marked read once the person leaves it.</summary>
+    private MessageItem? _markReadOnLeave;
 
     /// <summary>Counts list changes (folder opened, search run), so a slow load can tell it is out of date.</summary>
     private int _listVersion;
@@ -290,12 +294,38 @@ public sealed partial class MailListViewModel(MailService mail, Services.AppSett
     partial void OnSelectedMessageChanged(MessageItem? oldValue, MessageItem? newValue)
     {
         if (oldValue?.Id == newValue?.Id && newValue is not null) return;
+        if (_markReadOnLeave is { } left && left.Id != newValue?.Id)
+        {
+            _markReadOnLeave = null;
+            _ = SetReadAsync(Current(left), true);
+        }
+
         _ = LoadBodyAsync(newValue);
+    }
+
+    /// <summary>
+    /// "After 5 seconds open": opening another message cancels the wait (same token as the body load), and marking it
+    /// read or unread by hand meanwhile wins.
+    /// </summary>
+    private async Task MarkReadLaterAsync(MessageItem message, CancellationToken ct)
+    {
+        try
+        {
+            await Task.Delay(MarkReadModes.Delay, ct);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        message = Current(message);
+        if (!message.IsRead && _markedByHand?.Id != message.Id) await SetReadAsync(message, true);
     }
 
     private async Task LoadBodyAsync(MessageItem? message)
     {
         _bodyLoad?.Cancel();
+        _markedByHand = null;
         BodyText = null;
         BodyHtml = null;
         AttachmentNames = string.Empty;
@@ -321,12 +351,21 @@ public sealed partial class MailListViewModel(MailService mail, Services.AppSett
                 message.Preview = Core.Sync.Previews.Clean(preview);
             }
 
-            // Marked read on opening, unless the person turned that off (Settings).
-            if (!message.IsRead && settings.MarkReadOnOpen)
+            // Marked read as chosen in Settings > Reading.
+            if (!message.IsRead)
             {
-                await mail.SetReadAsync(message.Id, true);
-                message.IsRead = true;
-                FolderChanged?.Invoke(this, message.FolderId);
+                switch (settings.MarkRead)
+                {
+                    case MarkReadMode.WhenOpened:
+                        await SetReadAsync(message, true);
+                        break;
+                    case MarkReadMode.AfterDelay:
+                        _ = MarkReadLaterAsync(message, cts.Token);
+                        break;
+                    case MarkReadMode.WhenLeaving:
+                        _markReadOnLeave = message;
+                        break;
+                }
             }
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested)
@@ -354,7 +393,7 @@ public sealed partial class MailListViewModel(MailService mail, Services.AppSett
     private Task ToggleFlagAsync() => ToggleFlagAsync(SelectedMessage);
 
     [RelayCommand(CanExecute = nameof(HasSelection))]
-    private Task ToggleReadAsync() => SelectedMessage is { } m ? SetReadAsync(m, !m.IsRead) : Task.CompletedTask;
+    private Task ToggleReadAsync() => SelectedMessage is { } m ? MarkByHandAsync(m, !m.IsRead) : Task.CompletedTask;
 
     /// <summary>Moves the message to Trash (or deletes it for good when it is already in Trash).</summary>
     [RelayCommand(CanExecute = nameof(HasSelection))]
@@ -370,7 +409,25 @@ public sealed partial class MailListViewModel(MailService mail, Services.AppSett
         m.IsFlagged = !m.IsFlagged;
     });
 
-    public Task SetReadAsync(MessageItem? message, bool read) => RunAsync(message, async m =>
+    /// <summary>Marks read or unread by hand (menu, button, Ctrl+Q / Ctrl+U): that choice beats any automatic marking.</summary>
+    public Task MarkByHandAsync(MessageItem? message, bool read)
+    {
+        if (message is not null)
+        {
+            _markedByHand = message;
+            if (_markReadOnLeave?.Id == message.Id) _markReadOnLeave = null;
+        }
+
+        return SetReadAsync(message, read);
+    }
+
+    /// <summary>The list's row for this message: a refresh after a mail check replaces the row objects.</summary>
+    private MessageItem Current(MessageItem message) => Messages.FirstOrDefault(m => m.Id == message.Id) ?? message;
+
+    /// <summary>The last message marked read or unread by hand, so a pending automatic mark leaves it alone.</summary>
+    private MessageItem? _markedByHand;
+
+    private Task SetReadAsync(MessageItem? message, bool read) => RunAsync(message, async m =>
     {
         if (m.IsRead == read) return;
         await mail.SetReadAsync(m.Id, read);
@@ -406,6 +463,7 @@ public sealed partial class MailListViewModel(MailService mail, Services.AppSett
     {
         var index = Messages.IndexOf(message);
         if (index < 0) return;
+        if (_markReadOnLeave?.Id == message.Id) _markReadOnLeave = null; // moved or deleted: nothing to mark
         var wasOpen = ReferenceEquals(message, SelectedMessage);
         Messages.RemoveAt(index);
         if (wasOpen) SelectedMessage = Messages.Count == 0 ? null : Messages[Math.Min(index, Messages.Count - 1)];

@@ -255,7 +255,7 @@ public sealed partial class MailPage : Page
 
     private async void ReadRow_Click(object sender, RoutedEventArgs e)
     {
-        if (RowMessage(sender) is { } m) await ViewModel.SetReadAsync(m, !m.IsRead);
+        if (RowMessage(sender) is { } m) await ViewModel.MarkByHandAsync(m, !m.IsRead);
     }
 
     /// <summary>Mouse over a row: show its archive, delete, flag and read buttons.</summary>
@@ -303,8 +303,8 @@ public sealed partial class MailPage : Page
         Add(VirtualKey.Delete, VirtualKeyModifiers.None, typing: false, () => ViewModel.DeleteAsync(ViewModel.SelectedMessage));
         Add(VirtualKey.Back, VirtualKeyModifiers.None, typing: false, () => ViewModel.ArchiveAsync(ViewModel.SelectedMessage));
         Add(VirtualKey.Insert, VirtualKeyModifiers.None, typing: false, () => ViewModel.ToggleFlagAsync(ViewModel.SelectedMessage));
-        Add(VirtualKey.Q, VirtualKeyModifiers.Control, typing: true, () => ViewModel.SetReadAsync(ViewModel.SelectedMessage, true));
-        Add(VirtualKey.U, VirtualKeyModifiers.Control, typing: true, () => ViewModel.SetReadAsync(ViewModel.SelectedMessage, false));
+        Add(VirtualKey.Q, VirtualKeyModifiers.Control, typing: true, () => ViewModel.MarkByHandAsync(ViewModel.SelectedMessage, true));
+        Add(VirtualKey.U, VirtualKeyModifiers.Control, typing: true, () => ViewModel.MarkByHandAsync(ViewModel.SelectedMessage, false));
         // Reading text size: Ctrl+Plus, Ctrl+Minus, Ctrl+0 (main keyboard and number pad).
         Add((VirtualKey)187 /* = + */, VirtualKeyModifiers.Control, typing: true, () => StepTextSize(1));
         Add(VirtualKey.Add, VirtualKeyModifiers.Control, typing: true, () => StepTextSize(1));

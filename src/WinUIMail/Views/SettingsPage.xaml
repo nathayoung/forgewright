@@ -148,11 +148,17 @@
                         <x:String>Larger</x:String>
                     </ComboBox>
                 </toolkit:SettingsCard>
-                <toolkit:SettingsCard Description="When off, use Mark read (Ctrl+Q) yourself" Header="Mark messages as read when I open them">
+                <toolkit:SettingsCard Description="Mark read (Ctrl+Q) and Mark unread (Ctrl+U) always work too" Header="Mark messages as read">
                     <toolkit:SettingsCard.HeaderIcon>
                         <FontIcon Glyph="&#xE8C3;" />
                     </toolkit:SettingsCard.HeaderIcon>
-                    <ToggleSwitch x:Name="MarkReadSwitch" Toggled="MarkReadSwitch_Toggled" />
+                    <!-- Same order as Core MarkReadMode; the index is the value. -->
+                    <ComboBox x:Name="MarkReadCombo" SelectionChanged="MarkReadCombo_SelectionChanged">
+                        <x:String>When I open them</x:String>
+                        <x:String>After 5 seconds open</x:String>
+                        <x:String>When I move to another message</x:String>
+                        <x:String>Never (I'll mark them myself)</x:String>
+                    </ComboBox>
                 </toolkit:SettingsCard>
 
                 <!-- ===== Packages ===== -->
