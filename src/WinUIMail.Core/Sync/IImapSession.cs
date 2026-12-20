@@ -58,6 +58,9 @@ public interface IImapSession : IAsyncDisposable
 
     /// <summary>Marks messages \Deleted and expunges them from the open folder.</summary>
     Task DeleteAsync(IReadOnlyList<uint> uids, CancellationToken ct = default);
+
+    /// <summary>Adds a message to a folder (IMAP APPEND), e.g. a copy of sent mail into Sent. Needs no open folder.</summary>
+    Task AppendAsync(string folderFullName, MimeKit.MimeMessage message, MessageFlags flags, CancellationToken ct = default);
 }
 
 /// <summary>Opens authenticated IMAP sessions.</summary>

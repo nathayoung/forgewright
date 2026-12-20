@@ -21,6 +21,22 @@
                 <!-- Right-click: act on the message without opening it. -->
                 <Grid.ContextFlyout>
                     <MenuFlyout>
+                        <MenuFlyoutItem Click="ReplyRow_Click" Tag="{x:Bind}" Text="Reply">
+                            <MenuFlyoutItem.Icon>
+                                <SymbolIcon Symbol="MailReply" />
+                            </MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
+                        <MenuFlyoutItem Click="ReplyAllRow_Click" Tag="{x:Bind}" Text="Reply all">
+                            <MenuFlyoutItem.Icon>
+                                <SymbolIcon Symbol="MailReplyAll" />
+                            </MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
+                        <MenuFlyoutItem Click="ForwardRow_Click" Tag="{x:Bind}" Text="Forward">
+                            <MenuFlyoutItem.Icon>
+                                <SymbolIcon Symbol="MailForward" />
+                            </MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
+                        <MenuFlyoutSeparator />
                         <MenuFlyoutItem Click="ArchiveRow_Click" Tag="{x:Bind}" Text="Archive">
                             <MenuFlyoutItem.Icon>
                                 <FontIcon Glyph="&#xE7B8;" />
@@ -192,6 +208,22 @@
                 <!-- Right-click: act on the message without opening it. -->
                 <Grid.ContextFlyout>
                     <MenuFlyout>
+                        <MenuFlyoutItem Click="ReplyRow_Click" Tag="{x:Bind}" Text="Reply">
+                            <MenuFlyoutItem.Icon>
+                                <SymbolIcon Symbol="MailReply" />
+                            </MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
+                        <MenuFlyoutItem Click="ReplyAllRow_Click" Tag="{x:Bind}" Text="Reply all">
+                            <MenuFlyoutItem.Icon>
+                                <SymbolIcon Symbol="MailReplyAll" />
+                            </MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
+                        <MenuFlyoutItem Click="ForwardRow_Click" Tag="{x:Bind}" Text="Forward">
+                            <MenuFlyoutItem.Icon>
+                                <SymbolIcon Symbol="MailForward" />
+                            </MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
+                        <MenuFlyoutSeparator />
                         <MenuFlyoutItem Click="ArchiveRow_Click" Tag="{x:Bind}" Text="Archive">
                             <MenuFlyoutItem.Icon>
                                 <FontIcon Glyph="&#xE7B8;" />
@@ -518,19 +550,25 @@
                             <KeyboardAccelerator Key="Escape" />
                         </AppBarButton.KeyboardAccelerators>
                     </AppBarButton>
-                    <!-- Reply and forward arrive with the compose window in the next update. -->
+                    <!-- Each opens a new mail window with this message quoted under the text. -->
                     <AppBarButton
+                        Click="Reply_Click"
                         Icon="MailReply"
-                        IsEnabled="False"
-                        Label="Reply" />
+                        IsEnabled="{x:Bind ViewModel.HasSelection, Mode=OneWay}"
+                        Label="Reply"
+                        ToolTipService.ToolTip="Reply (Ctrl+R)" />
                     <AppBarButton
+                        Click="ReplyAll_Click"
                         Icon="MailReplyAll"
-                        IsEnabled="False"
-                        Label="Reply all" />
+                        IsEnabled="{x:Bind ViewModel.HasSelection, Mode=OneWay}"
+                        Label="Reply all"
+                        ToolTipService.ToolTip="Reply all (Ctrl+Shift+R)" />
                     <AppBarButton
+                        Click="Forward_Click"
                         Icon="MailForward"
-                        IsEnabled="False"
-                        Label="Forward" />
+                        IsEnabled="{x:Bind ViewModel.HasSelection, Mode=OneWay}"
+                        Label="Forward"
+                        ToolTipService.ToolTip="Forward (Ctrl+Shift+F)" />
                     <AppBarSeparator />
                     <AppBarButton Command="{x:Bind ViewModel.ArchiveCommand}" Label="Archive">
                         <AppBarButton.Icon>

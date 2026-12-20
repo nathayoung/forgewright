@@ -101,6 +101,12 @@ public sealed class FakeImapSession(FakeMailServer server) : IImapSession
         return Task.CompletedTask;
     }
 
+    public Task AppendAsync(string folderFullName, MimeMessage message, MessageFlags flags, CancellationToken ct = default)
+    {
+        server.Folders[folderFullName].Append(message, flags);
+        return Task.CompletedTask;
+    }
+
     public ValueTask DisposeAsync()
     {
         Disposed = true;

@@ -5,6 +5,7 @@ using WinUIMail.Core;
 using WinUIMail.Core.Accounts;
 using WinUIMail.Core.Appearance;
 using WinUIMail.Core.Model;
+using WinUIMail.Core.Sending;
 using WinUIMail.Models;
 
 namespace WinUIMail.ViewModels;
@@ -434,6 +435,33 @@ public sealed partial class MailListViewModel(MailService mail, Services.AppSett
         m.IsRead = read;
         FolderChanged?.Invoke(this, m.FolderId);
     });
+
+    /// <summary>
+    /// What a reply, reply all or forward of <paramref name="message"/> starts with: sent from the account it arrived in,
+    /// with the message itself quoted under the text. Null (and a message shown) if the message couldn't be read.
+    /// </summary>
+    public async Task<ComposeStart?> StartComposeAsync(MessageItem? message, ComposeKind kind)
+    {
+        if (message is null) return null;
+        ErrorMessage = null;
+        try
+        {
+            var folder = await mail.Store.GetFolderAsync(message.FolderId)
+                ?? throw new InvalidOperationException("This message's folder is gone. Check for new mail and try again.");
+            var account = (await mail.GetAccountsAsync()).FirstOrDefault(a => a.Id == folder.AccountId)
+                ?? throw new InvalidOperationException("This message's account was removed.");
+            // The open message's body is already here; any other is read from the cache or downloaded.
+            var body = SelectedMessage?.Id == message.Id && (BodyHtml is not null || BodyText is not null)
+                ? new MessageBody { MessageId = message.Id, HtmlBody = BodyHtml, TextBody = BodyText }
+                : await mail.GetBodyAsync(message.Id);
+            return ComposeStart.For(kind, account.Id, account.EmailAddress, message.Summary, body);
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = $"Couldn't start the reply. {MailErrorMessages.Describe(ex)}";
+            return null;
+        }
+    }
 
     /// <summary>Downloads the whole message into an .eml file at <paramref name="path"/>. False (and a message shown) if it failed.</summary>
     public async Task<bool> SaveMessageToFileAsync(MessageItem message, string path)

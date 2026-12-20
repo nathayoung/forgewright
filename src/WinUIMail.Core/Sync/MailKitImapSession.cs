@@ -182,6 +182,12 @@ public sealed class MailKitImapSession : IImapSession
             await Open.ExpungeAsync(ct).ConfigureAwait(false);
     }
 
+    public async Task AppendAsync(string folderFullName, MimeMessage message, Model.MessageFlags flags, CancellationToken ct = default)
+    {
+        var folder = await _client.GetFolderAsync(folderFullName, ct).ConfigureAwait(false);
+        await folder.AppendAsync(new AppendRequest(message, MailKitMapping.ToMailKit(flags)), ct).ConfigureAwait(false);
+    }
+
     public async ValueTask DisposeAsync()
     {
         try

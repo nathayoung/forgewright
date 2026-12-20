@@ -9,6 +9,7 @@ using WinUIMail.Core.Model;
 using WinUIMail.Models;
 using WinUIMail.Core.Appearance;
 using WinUIMail.Core.Rendering;
+using WinUIMail.Core.Sending;
 using WinUIMail.Services;
 using WinUIMail.ViewModels;
 
@@ -264,6 +265,24 @@ public sealed partial class MailPage : Page
 
     private async void DeleteRow_Click(object sender, RoutedEventArgs e) => await ViewModel.DeleteAsync(RowMessage(sender));
 
+    private async void Reply_Click(object sender, RoutedEventArgs e) => await ComposeAsync(ViewModel.SelectedMessage, ComposeKind.Reply);
+
+    private async void ReplyAll_Click(object sender, RoutedEventArgs e) => await ComposeAsync(ViewModel.SelectedMessage, ComposeKind.ReplyAll);
+
+    private async void Forward_Click(object sender, RoutedEventArgs e) => await ComposeAsync(ViewModel.SelectedMessage, ComposeKind.Forward);
+
+    private async void ReplyRow_Click(object sender, RoutedEventArgs e) => await ComposeAsync(RowMessage(sender), ComposeKind.Reply);
+
+    private async void ReplyAllRow_Click(object sender, RoutedEventArgs e) => await ComposeAsync(RowMessage(sender), ComposeKind.ReplyAll);
+
+    private async void ForwardRow_Click(object sender, RoutedEventArgs e) => await ComposeAsync(RowMessage(sender), ComposeKind.Forward);
+
+    /// <summary>Opens a new mail window replying to or forwarding the message.</summary>
+    private async Task ComposeAsync(MessageItem? message, ComposeKind kind)
+    {
+        if (await ViewModel.StartComposeAsync(message, kind) is { } start) ComposeWindow.Open(start);
+    }
+
     private async void SaveRow_Click(object sender, RoutedEventArgs e) => await SaveMessageAsync(RowMessage(sender));
 
     private async void SaveMessage_Click(object sender, RoutedEventArgs e) => await SaveMessageAsync(ViewModel.SelectedMessage);
@@ -388,6 +407,11 @@ public sealed partial class MailPage : Page
         Add(VirtualKey.Subtract, VirtualKeyModifiers.Control, typing: true, () => StepTextSize(-1));
         Add(VirtualKey.Number0, VirtualKeyModifiers.Control, typing: true, () => StepTextSize(0));
         Add(VirtualKey.NumberPad0, VirtualKeyModifiers.Control, typing: true, () => StepTextSize(0));
+        Add(VirtualKey.R, VirtualKeyModifiers.Control, typing: false, () => ComposeAsync(ViewModel.SelectedMessage, ComposeKind.Reply));
+        Add(VirtualKey.R, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, typing: false,
+            () => ComposeAsync(ViewModel.SelectedMessage, ComposeKind.ReplyAll));
+        Add(VirtualKey.F, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, typing: false,
+            () => ComposeAsync(ViewModel.SelectedMessage, ComposeKind.Forward));
         Add(VirtualKey.F5, VirtualKeyModifiers.None, typing: true, () =>
         {
             if (Shell.SyncAllCommand.CanExecute(null)) Shell.SyncAllCommand.Execute(null);
