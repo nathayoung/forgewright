@@ -175,4 +175,69 @@ public class GoogleOAuthProviderTests
     public async Task Missing_refresh_token_asks_to_sign_in_again() =>
         await Assert.ThrowsAsync<SignInRequiredException>(() =>
             new GoogleOAuthProvider(Options, _ => Task.CompletedTask).GetAccessTokenAsync(Account, null));
+
+    // ---------------------------------------------------------------- calendar
+
+    [Fact]
+    public async Task Calendar_token_requires_the_calendar_scope()
+    {
+        var scope = "https://mail.google.com/ openid";
+        var endpoint = new TokenEndpoint(_ => (HttpStatusCode.OK, new { access_token = "at", expires_in = 3600, scope }));
+        var provider = new GoogleOAuthProvider(Options, _ => Task.CompletedTask, new HttpClient(endpoint));
+
+        await Assert.ThrowsAsync<WinUIMail.Core.Calendar.CalendarAccessRequiredException>(() =>
+            provider.GetCalendarTokenAsync(Account, "rt"));
+
+        scope += " " + GoogleOAuthProvider.CalendarScope;
+        Assert.Equal("at", await provider.GetCalendarTokenAsync(Account, "rt"));
+        Assert.Equal("at", await provider.GetCalendarTokenAsync(Account, "rt")); // cached
+        Assert.Equal(2, endpoint.Requests.Count);
+    }
+
+    [Fact]
+    public async Task Calendar_token_with_revoked_sign_in_asks_to_sign_in_again()
+    {
+        var endpoint = new TokenEndpoint(_ => (HttpStatusCode.BadRequest, new { error = "invalid_grant" }));
+        var provider = new GoogleOAuthProvider(Options, _ => Task.CompletedTask, new HttpClient(endpoint));
+        await Assert.ThrowsAsync<SignInRequiredException>(() => provider.GetCalendarTokenAsync(Account, "rt"));
+    }
+
+    [Fact]
+    public async Task Granting_calendar_access_asks_only_for_the_calendar_and_returns_the_new_refresh_token()
+    {
+        var seen = new List<Dictionary<string, string>>();
+        var endpoint = new TokenEndpoint(_ => (HttpStatusCode.OK, new
+        {
+            access_token = "cal-at",
+            refresh_token = "rt-both",
+            expires_in = 3599,
+            scope = "openid https://mail.google.com/ " + GoogleOAuthProvider.CalendarScope,
+            id_token = IdToken(new { email = "Me@gmail.com" }),
+        }));
+        var provider = new GoogleOAuthProvider(Options, Browser(q => $"state={q["state"]}&code=c", seen), new HttpClient(endpoint));
+
+        Assert.Equal("rt-both", await provider.GrantCalendarAccessAsync(Account));
+
+        var q = Assert.Single(seen);
+        Assert.Contains(GoogleOAuthProvider.CalendarScope, q["scope"]);
+        Assert.DoesNotContain("mail.google.com", q["scope"]);
+        Assert.Equal("true", q["include_granted_scopes"]);
+        Assert.Equal("me@gmail.com", q["login_hint"]);
+        Assert.Equal("cal-at", await provider.GetCalendarTokenAsync(Account, "rt-both")); // no extra refresh
+        Assert.Single(endpoint.Requests);
+    }
+
+    [Fact]
+    public async Task Granting_calendar_access_for_a_different_Google_account_is_refused()
+    {
+        var endpoint = new TokenEndpoint(_ => (HttpStatusCode.OK, new
+        {
+            access_token = "x", refresh_token = "y", expires_in = 3599,
+            scope = GoogleOAuthProvider.CalendarScope,
+            id_token = IdToken(new { email = "someone-else@gmail.com" }),
+        }));
+        var provider = new GoogleOAuthProvider(Options, Browser(q => $"state={q["state"]}&code=c", []), new HttpClient(endpoint));
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => provider.GrantCalendarAccessAsync(Account));
+        Assert.Contains("someone-else@gmail.com", ex.Message);
+    }
 }

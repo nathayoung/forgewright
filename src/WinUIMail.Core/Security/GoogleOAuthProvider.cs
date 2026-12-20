@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using WinUIMail.Core.Accounts;
+using WinUIMail.Core.Calendar;
 
 namespace WinUIMail.Core.Security;
 
@@ -36,10 +37,13 @@ public sealed record GoogleOAuthOptions
 /// 127.0.0.1 (a "loopback redirect"). PKCE ties the answer to this sign-in so nothing else can use it.
 /// The refresh token goes in the credential store; access tokens live in memory only.
 /// </summary>
-public sealed class GoogleOAuthProvider : IOAuthProvider
+public sealed class GoogleOAuthProvider : IOAuthProvider, ICalendarAccess
 {
     /// <summary>Full Gmail access over IMAP/SMTP, plus the address and name of who signed in.</summary>
     public const string Scopes = "https://mail.google.com/ openid email profile";
+
+    /// <summary>Read and change the user's Google calendars. Asked for separately, the first time the calendar is used.</summary>
+    public const string CalendarScope = "https://www.googleapis.com/auth/calendar";
 
     private static readonly ServerEndpoint GmailImap = new("imap.gmail.com", 993, ConnectionSecurity.SslOnConnect);
     private static readonly ServerEndpoint GmailSmtp = new("smtp.gmail.com", 465, ConnectionSecurity.SslOnConnect);
@@ -49,6 +53,7 @@ public sealed class GoogleOAuthProvider : IOAuthProvider
     private readonly HttpClient _http;
     private readonly TimeProvider _clock;
     private readonly ConcurrentDictionary<Guid, (string Token, DateTimeOffset Expires)> _tokens = new();
+    private readonly ConcurrentDictionary<Guid, (string Token, DateTimeOffset Expires)> _calendarTokens = new();
 
     /// <param name="options">Client ID and secret from Google Cloud Console.</param>
     /// <param name="openBrowser">Opens a URL in the user's browser (the app uses Windows.System.Launcher).</param>
@@ -69,6 +74,35 @@ public sealed class GoogleOAuthProvider : IOAuthProvider
 
     public async Task<OAuthSignIn> SignInAsync(CancellationToken ct = default)
     {
+        // Ask again even if the user signed in before, so we always get a refresh token.
+        // include_granted_scopes keeps calendar access if the user had allowed it before.
+        var response = await AuthorizeAsync(Scopes,
+            [("prompt", "consent select_account"), ("include_granted_scopes", "true")], ct).ConfigureAwait(false);
+
+        var accessToken = response.GetProperty("access_token").GetString()!;
+        var refreshToken = response.TryGetProperty("refresh_token", out var rt) ? rt.GetString() : null;
+        if (string.IsNullOrEmpty(refreshToken))
+            throw new InvalidOperationException("Google didn't return a refresh token, so Moth couldn't stay signed in.");
+
+        var claims = ReadIdToken(response.GetProperty("id_token").GetString()!);
+        var email = claims.TryGetProperty("email", out var e) ? e.GetString() : null;
+        if (string.IsNullOrEmpty(email))
+            throw new InvalidOperationException("Google didn't share the account's email address.");
+        var name = claims.TryGetProperty("name", out var n) ? n.GetString() : null;
+
+        if (!Granted(response, "https://mail.google.com/"))
+            throw new InvalidOperationException(
+                "Moth needs permission to read and send your Gmail. Sign in again and tick the Gmail box on Google's page.");
+
+        return new OAuthSignIn(email, name, accessToken, refreshToken, GmailImap, GmailSmtp);
+    }
+
+    /// <summary>
+    /// Runs the browser sign-in for <paramref name="scopes"/> and returns Google's token response
+    /// (access_token, refresh_token, id_token, scope).
+    /// </summary>
+    private async Task<JsonElement> AuthorizeAsync(string scopes, (string Key, string Value)[] extra, CancellationToken ct)
+    {
         var verifier = Base64Url(RandomNumberGenerator.GetBytes(32));
         var state = Base64Url(RandomNumberGenerator.GetBytes(16));
 
@@ -77,16 +111,18 @@ public sealed class GoogleOAuthProvider : IOAuthProvider
         var redirectUri = $"http://127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}/";
 
         var authUrl = _options.AuthorizationEndpoint + "?" + Query(
-            ("client_id", _options.ClientId),
-            ("redirect_uri", redirectUri),
-            ("response_type", "code"),
-            ("scope", Scopes),
-            ("code_challenge", CodeChallenge(verifier)),
-            ("code_challenge_method", "S256"),
-            ("state", state),
-            // Ask for a refresh token, and ask again even if the user signed in before, so we always get one.
-            ("access_type", "offline"),
-            ("prompt", "consent select_account"));
+            [
+                ("client_id", _options.ClientId),
+                ("redirect_uri", redirectUri),
+                ("response_type", "code"),
+                ("scope", scopes),
+                ("code_challenge", CodeChallenge(verifier)),
+                ("code_challenge_method", "S256"),
+                ("state", state),
+                // Ask for a refresh token.
+                ("access_type", "offline"),
+                .. extra,
+            ]);
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(_options.SignInTimeout);
@@ -109,30 +145,13 @@ public sealed class GoogleOAuthProvider : IOAuthProvider
             throw new InvalidOperationException($"Google sign-in failed: {error}.");
         }
 
-        var response = await PostTokenAsync(ct,
+        return await PostTokenAsync(ct,
             ("code", query["code"]),
             ("client_id", _options.ClientId),
             ("client_secret", _options.ClientSecret),
             ("redirect_uri", redirectUri),
             ("grant_type", "authorization_code"),
             ("code_verifier", verifier)).ConfigureAwait(false);
-
-        var accessToken = response.GetProperty("access_token").GetString()!;
-        var refreshToken = response.TryGetProperty("refresh_token", out var rt) ? rt.GetString() : null;
-        if (string.IsNullOrEmpty(refreshToken))
-            throw new InvalidOperationException("Google didn't return a refresh token, so Moth couldn't stay signed in.");
-
-        var claims = ReadIdToken(response.GetProperty("id_token").GetString()!);
-        var email = claims.TryGetProperty("email", out var e) ? e.GetString() : null;
-        if (string.IsNullOrEmpty(email))
-            throw new InvalidOperationException("Google didn't share the account's email address.");
-        var name = claims.TryGetProperty("name", out var n) ? n.GetString() : null;
-
-        if (!Granted(response, "https://mail.google.com/"))
-            throw new InvalidOperationException(
-                "Moth needs permission to read and send your Gmail. Sign in again and tick the Gmail box on Google's page.");
-
-        return new OAuthSignIn(email, name, accessToken, refreshToken, GmailImap, GmailSmtp);
     }
 
     public async Task<OAuthToken> GetAccessTokenAsync(MailAccount account, string? storedSecret, CancellationToken ct = default)
@@ -171,7 +190,77 @@ public sealed class GoogleOAuthProvider : IOAuthProvider
     public Task SignOutAsync(MailAccount account, CancellationToken ct = default)
     {
         _tokens.TryRemove(account.Id, out _);
+        _calendarTokens.TryRemove(account.Id, out _);
         return Task.CompletedTask;
+    }
+
+    // ---------------------------------------------------------------- calendar
+
+    public async Task<string> GetCalendarTokenAsync(MailAccount account, string? storedSecret, CancellationToken ct = default)
+    {
+        if (_calendarTokens.TryGetValue(account.Id, out var cached) && cached.Expires > _clock.GetUtcNow().AddMinutes(1))
+            return cached.Token;
+
+        if (string.IsNullOrEmpty(storedSecret))
+            throw new SignInRequiredException($"Sign in to {account.EmailAddress} again: Add account > Sign in with Google.");
+
+        JsonElement response;
+        try
+        {
+            response = await PostTokenAsync(ct,
+                ("client_id", _options.ClientId),
+                ("client_secret", _options.ClientSecret),
+                ("refresh_token", storedSecret),
+                ("grant_type", "refresh_token")).ConfigureAwait(false);
+        }
+        catch (OAuthErrorException ex) when (ex.Error is "invalid_grant" or "unauthorized_client")
+        {
+            throw new SignInRequiredException(
+                $"Google needs you to sign in to {account.EmailAddress} again (Add account > Sign in with Google).", ex);
+        }
+
+        // The refresh token carries whatever the user allowed; without the calendar box ticked
+        // the new access token only works for Gmail.
+        if (!response.TryGetProperty("scope", out var scope) ||
+            !(scope.GetString() ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries).Contains(CalendarScope))
+            throw new CalendarAccessRequiredException(
+                $"Moth doesn't have permission to see the calendar of {account.EmailAddress} yet. Choose Connect calendar to allow it.");
+
+        var token = response.GetProperty("access_token").GetString()!;
+        var expiresIn = response.TryGetProperty("expires_in", out var exp) ? exp.GetInt32() : 3600;
+        _calendarTokens[account.Id] = (token, _clock.GetUtcNow().AddSeconds(expiresIn));
+        return token;
+    }
+
+    public async Task<string?> GrantCalendarAccessAsync(MailAccount account, CancellationToken ct = default)
+    {
+        // Incremental consent: Google's page only asks about the calendar, and the new refresh
+        // token covers both Gmail and the calendar, so it replaces the stored one.
+        var response = await AuthorizeAsync($"openid email {CalendarScope}",
+            [("prompt", "consent"), ("include_granted_scopes", "true"), ("login_hint", account.EmailAddress)], ct)
+            .ConfigureAwait(false);
+
+        var email = response.TryGetProperty("id_token", out var idToken) &&
+                    ReadIdToken(idToken.GetString()!).TryGetProperty("email", out var e)
+            ? e.GetString()
+            : null;
+        if (!string.Equals(email, account.EmailAddress, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException(
+                $"You signed in to Google as {email ?? "a different account"}, but this calendar belongs to {account.EmailAddress}. " +
+                "Choose Connect calendar again and pick that account.");
+
+        if (!Granted(response, CalendarScope))
+            throw new CalendarAccessRequiredException(
+                "Moth still can't see your calendar: tick the calendar box on Google's page and try again.");
+
+        var refreshToken = response.TryGetProperty("refresh_token", out var rt) ? rt.GetString() : null;
+        if (string.IsNullOrEmpty(refreshToken))
+            throw new InvalidOperationException("Google didn't return a refresh token, so Moth couldn't keep calendar access.");
+
+        var token = response.GetProperty("access_token").GetString()!;
+        var expiresIn = response.TryGetProperty("expires_in", out var exp) ? exp.GetInt32() : 3600;
+        _calendarTokens[account.Id] = (token, _clock.GetUtcNow().AddSeconds(expiresIn));
+        return refreshToken;
     }
 
     // ------------------------------------------------------------------ helpers
