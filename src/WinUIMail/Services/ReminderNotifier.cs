@@ -84,10 +84,16 @@ public sealed class ReminderNotifier(CalendarReminders reminders, AppSettings se
         AppNotificationManager.Default.Show(builder.BuildNotification());
     }
 
-    /// <summary>A click on a reminder (arrives on a background thread).</summary>
+    /// <summary>A click on a reminder or a package notification (arrives on a background thread).</summary>
     private static void OnNotificationInvoked(AppNotificationManager sender, AppNotificationActivatedEventArgs args)
     {
         if (App.MainWindow is not { } window) return;
+        if (args.Arguments.ContainsKey(PackageNotifier.Argument))
+        {
+            window.DispatcherQueue.TryEnqueue(window.ShowPackages);
+            return;
+        }
+
         DateOnly? day = args.Arguments.TryGetValue("calendarDay", out var text) &&
                         DateOnly.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d)
             ? d

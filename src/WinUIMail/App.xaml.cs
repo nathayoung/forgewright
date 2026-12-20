@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml;
 using Windows.Storage;
 using WinUIMail.Core;
 using WinUIMail.Core.Calendar;
+using WinUIMail.Core.Shipping;
 using WinUIMail.Core.Security;
 using WinUIMail.Core.Storage;
 using WinUIMail.Services;
@@ -45,6 +46,7 @@ public partial class App : Application
             // Create or upgrade the local mail cache before any page reads from it.
             await Services.GetRequiredService<MailStore>().InitializeAsync();
             await Services.GetRequiredService<CalendarStore>().InitializeAsync();
+            await Services.GetRequiredService<PackageStore>().InitializeAsync();
 
             MainWindow = new MainWindow();
             MainWindow.Activate();
@@ -132,11 +134,18 @@ public partial class App : Application
             sp.GetRequiredService<ICredentialStore>(),
             oauthProviders.OfType<ICalendarAccess>()));
 
+        // Packages: packages.db next to mail.db. Found by reading shipping emails on this PC; no carrier is contacted.
+        services.AddSingleton(new PackageStore(Path.Combine(ApplicationData.Current.LocalFolder.Path, "packages.db")));
+        services.AddSingleton(sp => new PackageTracker(
+            sp.GetRequiredService<PackageStore>(),
+            new MailServicePackageSource(sp.GetRequiredService<MailService>())));
+
         // Theme, reading pane and account colors (Windows app settings store).
         services.AddSingleton<AppSettings>();
 
         services.AddSingleton<MailListViewModel>();
         services.AddSingleton<CalendarViewModel>();
+        services.AddSingleton<PackagesViewModel>();
         services.AddSingleton(sp => new CalendarReminders(sp.GetRequiredService<CalendarStore>()));
         services.AddSingleton<ReminderNotifier>();
         services.AddSingleton<ShellViewModel>();

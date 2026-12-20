@@ -31,9 +31,10 @@ public sealed partial class ShellViewModel : ObservableObject
     /// <summary>Every folder of each account, containers included, as of the last pane rebuild.</summary>
     private readonly Dictionary<Guid, IReadOnlyList<MailFolder>> _accountFolders = [];
 
-    public ShellViewModel(MailService mail, MailListViewModel mailList, AppSettings settings)
+    public ShellViewModel(MailService mail, MailListViewModel mailList, AppSettings settings, PackagesViewModel packages)
     {
         _mail = mail;
+        Packages = packages;
         _settings = settings;
         _settings.AccountColorChanged += async (_, _) => await RebuildNavAsync();
         MailList = mailList;
@@ -43,6 +44,9 @@ public sealed partial class ShellViewModel : ObservableObject
     }
 
     public MailListViewModel MailList { get; }
+
+    /// <summary>Package tracking; after each mail check its new shipping emails are read.</summary>
+    public PackagesViewModel Packages { get; }
 
     public ObservableCollection<MailAccount> Accounts { get; } = [];
 
@@ -197,6 +201,27 @@ public sealed partial class ShellViewModel : ObservableObject
         StatusText = errors.Count == 0 ? $"Last checked at {DateTime.Now:t}" : "Some accounts couldn't be checked";
         ErrorMessage = errors.Count == 0 ? null : string.Join("\n", errors);
         await RefreshFromCacheAsync();
+
+        // Find packages in the new mail (only if turned on in Settings).
+        _ = Packages.ScanAsync(userAsked: false);
+    }
+
+    /// <summary>
+    /// Shows an email from the Packages page: opens its folder and selects it when it's among the
+    /// messages listed. Returns false if the email is no longer in the cache (deleted or moved).
+    /// </summary>
+    public async Task<bool> OpenMessageAsync(long messageId)
+    {
+        var summary = await _mail.Store.GetMessageAsync(messageId);
+        if (summary is null || FolderItems().FirstOrDefault(f => f.Id == summary.FolderId && !f.IsAllInboxes) is not { } folder)
+        {
+            return false;
+        }
+
+        if (SelectedFolder?.Id != folder.Id) SelectedFolder = folder;
+        if (MailList.LoadFolderCommand.ExecutionTask is { } loading) await loading;
+        if (MailList.Messages.FirstOrDefault(m => m.Id == messageId) is { } item) MailList.SelectedMessage = item;
+        return true;
     }
 
     /// <summary>Removes the account, its cached mail and its saved password. Nothing changes on the server.</summary>

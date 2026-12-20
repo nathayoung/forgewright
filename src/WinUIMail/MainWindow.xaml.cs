@@ -126,6 +126,10 @@ public sealed partial class MainWindow : Window
         Add(Windows.System.VirtualKey.E, () => SearchBox.Focus(FocusState.Keyboard));
         Add(Windows.System.VirtualKey.Number1, ShowMail);
         Add(Windows.System.VirtualKey.Number2, () => ShowCalendar(null));
+        Add(Windows.System.VirtualKey.Number3, () =>
+        {
+            if (ViewModel.Packages.IsEnabled) ShowPackages();
+        });
         Add((Windows.System.VirtualKey)188 /* comma */, () => NavView.SelectedItem = NavView.SettingsItem);
 
         void Add(Windows.System.VirtualKey key, Action action)
@@ -161,6 +165,8 @@ public sealed partial class MainWindow : Window
     private bool IsOnSettings => ContentFrame.CurrentSourcePageType == typeof(SettingsPage);
 
     private bool IsOnCalendar => ContentFrame.CurrentSourcePageType == typeof(CalendarPage);
+
+    private bool IsOnPackages => ContentFrame.CurrentSourcePageType == typeof(PackagesPage);
 
     private async void RootGrid_Loaded(object sender, RoutedEventArgs e)
     {
@@ -229,8 +235,8 @@ public sealed partial class MainWindow : Window
     /// <summary>Keeps the pane selection and the page in the frame in step with the view model.</summary>
     private void SyncNavigationWithViewModel()
     {
-        // Settings and the calendar stay put while mail syncs in the background.
-        if (IsOnSettings || IsOnCalendar) return;
+        // Settings, the calendar and packages stay put while mail syncs in the background.
+        if (IsOnSettings || IsOnCalendar || IsOnPackages) return;
 
         if (!ViewModel.HasAccounts)
         {
@@ -302,6 +308,41 @@ public sealed partial class MainWindow : Window
         {
             ShowError(Services.CrashReporter.Report(ex, "Opening calendar"));
         }
+    }
+
+    private void Packages_Click(object sender, RoutedEventArgs e) => ShowPackages();
+
+    /// <summary>Brings Moth to the front on the Packages page (also from a package notification).</summary>
+    public void ShowPackages()
+    {
+        try
+        {
+            if (!IsOnPackages)
+            {
+                ContentFrame.Navigate(typeof(PackagesPage), null, new EntranceNavigationTransitionInfo());
+            }
+            NavView.SelectedItem = null;
+            if (NavView.PaneDisplayMode == NavigationViewPaneDisplayMode.LeftMinimal) NavView.IsPaneOpen = false;
+            Activate();
+        }
+        catch (Exception ex)
+        {
+            ShowError(Services.CrashReporter.Report(ex, "Opening packages"));
+        }
+    }
+
+    /// <summary>"Open email" on a package: back to mail, on that email.</summary>
+    public async Task OpenMessageFromPackagesAsync(long messageId)
+    {
+        ContentFrame.Navigate(typeof(MailPage), null, new EntranceNavigationTransitionInfo());
+        if (await ViewModel.OpenMessageAsync(messageId))
+        {
+            NavView.SelectedItem = ViewModel.SelectedFolder;
+            return;
+        }
+
+        ShowPackages();
+        await ShowMessageAsync("Email not found", "That email is no longer in Moth. It may have been deleted or moved out of the Inbox.");
     }
 
     private async void AddAccount_Click(object sender, RoutedEventArgs e)

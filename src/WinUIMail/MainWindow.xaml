@@ -171,6 +171,29 @@
                         <TextBlock Text="Calendar" />
                     </StackPanel>
                 </Button>
+                <!-- Packages: hidden when package tracking is off in Settings. The badge counts packages on the way. -->
+                <Button
+                    Margin="4,4,12,0"
+                    HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Stretch"
+                    Click="Packages_Click"
+                    Style="{StaticResource SubtleButtonStyle}"
+                    Visibility="{x:Bind ViewModel.Packages.IsEnabled, Mode=OneWay}">
+                    <Grid ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <FontIcon FontSize="16" Glyph="&#xE7B8;" />
+                        <TextBlock Grid.Column="1" Text="Packages" />
+                        <InfoBadge
+                            Grid.Column="2"
+                            Style="{ThemeResource AttentionValueInfoBadgeStyle}"
+                            Value="{x:Bind ViewModel.Packages.ActiveCount, Mode=OneWay}"
+                            Visibility="{x:Bind ViewModel.Packages.HasActiveCount, Mode=OneWay}" />
+                    </Grid>
+                </Button>
                 <Button
                     Margin="4,4,12,4"
                     HorizontalAlignment="Stretch"

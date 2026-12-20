@@ -68,6 +68,30 @@
                     OnContent="On"
                     Toggled="MarkReadSwitch_Toggled" />
 
+                <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="Packages" />
+                <ToggleSwitch
+                    x:Name="PackageTrackingSwitch"
+                    Header="Package tracking (the Packages page, Ctrl+3)"
+                    OffContent="Off"
+                    OnContent="On"
+                    Toggled="PackageTrackingSwitch_Toggled" />
+                <ToggleSwitch
+                    x:Name="PackageAutoFindSwitch"
+                    Header="Find packages in shipping emails automatically"
+                    OffContent="Off: add tracking numbers yourself, or use Check mail on the Packages page"
+                    OnContent="On: after each mail check, new shipping emails in your Inbox are read"
+                    Toggled="PackageAutoFindSwitch_Toggled" />
+                <ToggleSwitch
+                    x:Name="PackageNotificationsSwitch"
+                    Header="Notify me when a package is out for delivery, delivered, or has a problem"
+                    OffContent="Off"
+                    OnContent="On (while Moth is open)"
+                    Toggled="PackageNotificationsSwitch_Toggled" />
+                <TextBlock
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Text="Shipping emails are read on this PC only. Moth doesn't send your tracking numbers anywhere or contact the carriers."
+                    TextWrapping="Wrap" />
+
                 <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="Keyboard shortcuts" />
                 <Grid ColumnSpacing="24" RowSpacing="6">
                     <Grid.ColumnDefinitions>
@@ -88,8 +112,8 @@
                     </Grid.RowDefinitions>
                     <TextBlock Grid.Row="0" FontFamily="Consolas" Text="Ctrl+F or Ctrl+E" />
                     <TextBlock Grid.Row="0" Grid.Column="1" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="Search mail" />
-                    <TextBlock Grid.Row="1" FontFamily="Consolas" Text="Ctrl+1 / Ctrl+2" />
-                    <TextBlock Grid.Row="1" Grid.Column="1" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="Mail / Calendar" />
+                    <TextBlock Grid.Row="1" FontFamily="Consolas" Text="Ctrl+1 / Ctrl+2 / Ctrl+3" />
+                    <TextBlock Grid.Row="1" Grid.Column="1" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="Mail / Calendar / Packages" />
                     <TextBlock Grid.Row="2" FontFamily="Consolas" Text="Ctrl+," />
                     <TextBlock Grid.Row="2" Grid.Column="1" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="Settings" />
                     <TextBlock Grid.Row="3" FontFamily="Consolas" Text="F5" />
