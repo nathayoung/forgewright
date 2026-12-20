@@ -15,7 +15,7 @@ namespace WinUIMail.ViewModels;
 public sealed partial class PackagesViewModel : ObservableObject
 {
     /// <summary>A package with no news for this long moves to "Delivered and older".</summary>
-    public static readonly TimeSpan StaleAfter = TimeSpan.FromDays(21);
+    public static TimeSpan StaleAfter => TimeSpan.FromDays(new AppSettings().PackageStaleDays);
 
     /// <summary>Only news this fresh gets a notification, so the first look through older mail stays quiet.</summary>
     private static readonly TimeSpan NotifyWithin = TimeSpan.FromHours(24);

@@ -11,7 +11,8 @@ namespace WinUIMail.Views;
 /// </summary>
 public sealed partial class EventEditorDialog : ContentDialog
 {
-    private TimeSpan _length = TimeSpan.FromHours(1);
+    // Settings > Calendar > "New events last".
+    private TimeSpan _length = TimeSpan.FromMinutes(new Services.AppSettings().EventLengthMinutes);
 
     /// <summary>A form for a new event on <paramref name="day"/>, in one of <paramref name="calendars"/>.</summary>
     public EventEditorDialog(IReadOnlyList<CalendarChoice> calendars, DateOnly day, CalendarChoice? preferred)
@@ -21,11 +22,11 @@ public sealed partial class EventEditorDialog : ContentDialog
         CalendarBox.ItemsSource = calendars;
         CalendarBox.SelectedItem = preferred ?? calendars.FirstOrDefault();
 
-        // Today: the next full hour. Other days: 9 AM.
+        // Today: the next full hour. Other days: Settings > Calendar > "New events on other days start at".
         var now = DateTime.Now;
         var start = day == DateOnly.FromDateTime(now) && now.Hour < 23
             ? now.Date.AddHours(now.Hour + 1)
-            : day.ToDateTime(new TimeOnly(9, 0));
+            : day.ToDateTime(new TimeOnly(new Services.AppSettings().EventStartHour, 0));
         Fill(new EventDraft { Start = start, End = start + _length });
         Loaded += (_, _) => TitleBox.Focus(FocusState.Programmatic);
     }

@@ -219,6 +219,23 @@
                     </toolkit:SettingsExpander.Items>
                 </toolkit:SettingsExpander>
 
+                <toolkit:SettingsExpander Description="When snoozed mail comes back" Header="Snooze times">
+                    <toolkit:SettingsExpander.HeaderIcon>
+                        <FontIcon Glyph="&#xE823;" />
+                    </toolkit:SettingsExpander.HeaderIcon>
+                    <toolkit:SettingsExpander.Items>
+                        <toolkit:SettingsCard Header="Later today waits">
+                            <ComboBox x:Name="SnoozeLaterCombo" />
+                        </toolkit:SettingsCard>
+                        <toolkit:SettingsCard Header="Tomorrow and Next week come back at">
+                            <ComboBox x:Name="SnoozeMorningCombo" />
+                        </toolkit:SettingsCard>
+                        <toolkit:SettingsCard Header="This weekend comes back on Saturday at">
+                            <ComboBox x:Name="SnoozeWeekendCombo" />
+                        </toolkit:SettingsCard>
+                    </toolkit:SettingsExpander.Items>
+                </toolkit:SettingsExpander>
+
                 <!-- ===== Writing ===== -->
                 <TextBlock Style="{StaticResource SectionHeaderStyle}" Text="Writing" />
                 <toolkit:SettingsCard Description="Each account's signature is set under Accounts" Header="Add my signature to replies and forwards">
@@ -271,6 +288,12 @@
                         <x:String>Every hour</x:String>
                     </ComboBox>
                 </toolkit:SettingsCard>
+                <toolkit:SettingsCard Description="The newest messages fetched the first time a folder is downloaded. Older mail stays on the server (search finds it there)." Header="Messages to download per folder">
+                    <toolkit:SettingsCard.HeaderIcon>
+                        <FontIcon Glyph="&#xE896;" />
+                    </toolkit:SettingsCard.HeaderIcon>
+                    <ComboBox x:Name="MailDownloadCombo" />
+                </toolkit:SettingsCard>
                 <toolkit:SettingsCard Description="Closing the window leaves Moth by the clock, still checking mail and sending reminders. Right-click its icon there to quit." Header="Keep Moth running when I close the window">
                     <toolkit:SettingsCard.HeaderIcon>
                         <FontIcon Glyph="&#xE9F5;" />
@@ -313,6 +336,27 @@
                     </toolkit:SettingsExpander.Items>
                 </toolkit:SettingsExpander>
 
+                <!-- ===== Calendar ===== -->
+                <TextBlock Style="{StaticResource SectionHeaderStyle}" Text="Calendar" />
+                <toolkit:SettingsCard Header="Check calendars">
+                    <toolkit:SettingsCard.HeaderIcon>
+                        <FontIcon Glyph="&#xE787;" />
+                    </toolkit:SettingsCard.HeaderIcon>
+                    <ComboBox x:Name="CalendarSyncCombo" />
+                </toolkit:SettingsCard>
+                <toolkit:SettingsCard Header="New events last">
+                    <toolkit:SettingsCard.HeaderIcon>
+                        <FontIcon Glyph="&#xE823;" />
+                    </toolkit:SettingsCard.HeaderIcon>
+                    <ComboBox x:Name="EventLengthCombo" />
+                </toolkit:SettingsCard>
+                <toolkit:SettingsCard Description="Events made for today start at the next full hour" Header="New events on other days start at">
+                    <toolkit:SettingsCard.HeaderIcon>
+                        <FontIcon Glyph="&#xE121;" />
+                    </toolkit:SettingsCard.HeaderIcon>
+                    <ComboBox x:Name="EventStartCombo" />
+                </toolkit:SettingsCard>
+
                 <!-- ===== Packages ===== -->
                 <TextBlock Style="{StaticResource SectionHeaderStyle}" Text="Packages" />
                 <toolkit:SettingsExpander
@@ -334,6 +378,18 @@
                             Description="Out for delivery, delivered, or a problem. Works while Moth is open."
                             Header="Notify me about my packages">
                             <ToggleSwitch x:Name="PackageNotificationsSwitch" Toggled="PackageNotificationsSwitch_Toggled" />
+                        </toolkit:SettingsCard>
+                        <toolkit:SettingsCard
+                            x:Name="PackageLookBackCard"
+                            Description="How far back in your Inbox shipping emails are read"
+                            Header="Look for packages in mail from the last">
+                            <ComboBox x:Name="PackageLookBackCombo" />
+                        </toolkit:SettingsCard>
+                        <toolkit:SettingsCard
+                            x:Name="PackageStaleCard"
+                            Description="A package with no news for this long moves from On the way to the older list"
+                            Header="Move quiet packages down after">
+                            <ComboBox x:Name="PackageStaleCombo" />
                         </toolkit:SettingsCard>
                     </toolkit:SettingsExpander.Items>
                 </toolkit:SettingsExpander>

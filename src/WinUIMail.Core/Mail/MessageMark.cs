@@ -31,30 +31,41 @@ public sealed record MessageMark
 /// <summary>The usual snooze choices, worked out from the current time.</summary>
 public static class SnoozeTimes
 {
-    /// <summary>Later today (3 hours on, rounded up to the hour; tomorrow morning when that's past 8 PM).</summary>
+    /// <summary>Hour (0-23) that "Tomorrow" and "Next week" come back at (Settings). 8 AM unless changed.</summary>
+    public static int MorningHour { get; set; } = 8;
+
+    /// <summary>Hour (0-23) that "This weekend" comes back at on Saturday (Settings). 9 AM unless changed.</summary>
+    public static int WeekendHour { get; set; } = 9;
+
+    /// <summary>How many hours "Later today" waits (Settings). 3 unless changed.</summary>
+    public static int LaterTodayHours { get; set; } = 3;
+
+    /// <summary>
+    /// Later today (<see cref="LaterTodayHours"/> on, rounded up to the hour; tomorrow morning when that's past 8 PM).
+    /// </summary>
     public static DateTime LaterToday(DateTime now)
     {
-        var t = new DateTime(now.Year, now.Month, now.Day, now.Hour, 0, 0, now.Kind).AddHours(3);
+        var t = new DateTime(now.Year, now.Month, now.Day, now.Hour, 0, 0, now.Kind).AddHours(LaterTodayHours);
         if (now.Minute > 0) t = t.AddHours(1);
         return t.Date == now.Date && t.Hour < 21 ? t : Tomorrow(now);
     }
 
-    /// <summary>Tomorrow at 8 AM.</summary>
-    public static DateTime Tomorrow(DateTime now) => now.Date.AddDays(1).AddHours(8);
+    /// <summary>Tomorrow at <see cref="MorningHour"/>.</summary>
+    public static DateTime Tomorrow(DateTime now) => now.Date.AddDays(1).AddHours(MorningHour);
 
-    /// <summary>Saturday at 9 AM (next week's Saturday when it's already the weekend).</summary>
+    /// <summary>Saturday at <see cref="WeekendHour"/> (next week's Saturday when it's already the weekend).</summary>
     public static DateTime ThisWeekend(DateTime now)
     {
         var days = ((int)DayOfWeek.Saturday - (int)now.DayOfWeek + 7) % 7;
         if (days == 0 || now.DayOfWeek == DayOfWeek.Sunday) days = days == 0 ? 7 : 6;
-        return now.Date.AddDays(days).AddHours(9);
+        return now.Date.AddDays(days).AddHours(WeekendHour);
     }
 
-    /// <summary>Next Monday at 8 AM.</summary>
+    /// <summary>Next Monday at <see cref="MorningHour"/>.</summary>
     public static DateTime NextWeek(DateTime now)
     {
         var days = ((int)DayOfWeek.Monday - (int)now.DayOfWeek + 7) % 7;
         if (days == 0) days = 7;
-        return now.Date.AddDays(days).AddHours(8);
+        return now.Date.AddDays(days).AddHours(MorningHour);
     }
 }

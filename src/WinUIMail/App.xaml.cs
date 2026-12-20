@@ -49,6 +49,7 @@ public partial class App : Application
             await Services.GetRequiredService<PackageStore>().InitializeAsync();
 
             var settings = Services.GetRequiredService<AppSettings>();
+            settings.ApplyToCore();
             var activation = Microsoft.Windows.AppLifecycle.AppInstance.GetCurrent().GetActivatedEventArgs();
             MainWindow = new MainWindow();
             if (StartsHidden(activation, settings))
@@ -149,6 +150,7 @@ public partial class App : Application
         services.AddSingleton(sp => new MailService(
             sp.GetRequiredService<MailStore>(),
             sp.GetRequiredService<ICredentialStore>(),
+            syncOptions: sp.GetRequiredService<AppSettings>().SyncOptions,
             oauthProviders: oauthProviders));
 
         // Calendar copy: calendar.db next to mail.db. Uses the same Microsoft/Google sign-ins as mail.

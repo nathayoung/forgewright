@@ -99,6 +99,108 @@ public sealed class AppSettings
         }
     }
 
+    // ----- Numbers that used to be built in, now chosen in Settings. Each has its choices (in Settings order) and a
+    // default; an unknown saved value falls back to the default.
+
+    public static IReadOnlyList<int> SnoozeMorningChoices { get; } = [5, 6, 7, 8, 9, 10, 11, 12];
+    public static IReadOnlyList<int> SnoozeWeekendChoices { get; } = [6, 7, 8, 9, 10, 11, 12];
+    public static IReadOnlyList<int> SnoozeLaterChoices { get; } = [1, 2, 3, 4, 6];
+    public static IReadOnlyList<int> MailDownloadChoices { get; } = [100, 250, 500, 1000, 2500, 5000];
+    public static IReadOnlyList<int> CalendarSyncChoices { get; } = [0, 5, 10, 15, 30, 60];
+    public static IReadOnlyList<int> EventLengthChoices { get; } = [15, 30, 45, 60, 90, 120];
+    public static IReadOnlyList<int> EventStartChoices { get; } = [6, 7, 8, 9, 10, 11, 12, 13];
+    public static IReadOnlyList<int> PackageStaleChoices { get; } = [7, 14, 21, 30, 60];
+    public static IReadOnlyList<int> PackageLookBackChoices { get; } = [7, 14, 30, 60, 90];
+
+    private int Choice(string key, IReadOnlyList<int> choices, int fallback) =>
+        _values[key] is int i && choices.Contains(i) ? i : fallback;
+
+    private bool SetChoice(string key, IReadOnlyList<int> choices, int fallback, int value)
+    {
+        if (!choices.Contains(value) || Choice(key, choices, fallback) == value) return false;
+        _values[key] = value;
+        return true;
+    }
+
+    /// <summary>Hour "Tomorrow" and "Next week" snoozes come back. 8 (AM) unless changed.</summary>
+    public int SnoozeMorningHour
+    {
+        get => Choice("SnoozeMorningHour", SnoozeMorningChoices, 8);
+        set { if (SetChoice("SnoozeMorningHour", SnoozeMorningChoices, 8, value)) ApplyToCore(); }
+    }
+
+    /// <summary>Hour on Saturday that "This weekend" snoozes come back. 9 (AM) unless changed.</summary>
+    public int SnoozeWeekendHour
+    {
+        get => Choice("SnoozeWeekendHour", SnoozeWeekendChoices, 9);
+        set { if (SetChoice("SnoozeWeekendHour", SnoozeWeekendChoices, 9, value)) ApplyToCore(); }
+    }
+
+    /// <summary>Hours a "Later today" snooze waits. 3 unless changed.</summary>
+    public int SnoozeLaterHours
+    {
+        get => Choice("SnoozeLaterHours", SnoozeLaterChoices, 3);
+        set { if (SetChoice("SnoozeLaterHours", SnoozeLaterChoices, 3, value)) ApplyToCore(); }
+    }
+
+    /// <summary>How many of the newest messages a folder's first download fetches. 500 unless changed.</summary>
+    public int MailDownloadCount
+    {
+        get => Choice("MailDownloadCount", MailDownloadChoices, 500);
+        set { if (SetChoice("MailDownloadCount", MailDownloadChoices, 500, value)) ApplyToCore(); }
+    }
+
+    /// <summary>Minutes between calendar checks; 0 = only when Refresh is pressed. 10 unless changed.</summary>
+    public int CalendarSyncMinutes
+    {
+        get => Choice("CalendarSyncMinutes", CalendarSyncChoices, 10);
+        set { if (SetChoice("CalendarSyncMinutes", CalendarSyncChoices, 10, value)) CalendarCheckingChanged?.Invoke(this, EventArgs.Empty); }
+    }
+
+    /// <summary>Raised after <see cref="CalendarSyncMinutes"/> changes.</summary>
+    public event EventHandler? CalendarCheckingChanged;
+
+    /// <summary>How long a new calendar event lasts at first. 60 minutes unless changed.</summary>
+    public int EventLengthMinutes
+    {
+        get => Choice("EventLengthMinutes", EventLengthChoices, 60);
+        set => SetChoice("EventLengthMinutes", EventLengthChoices, 60, value);
+    }
+
+    /// <summary>Hour a new event starts at when made on a day other than today. 9 (AM) unless changed.</summary>
+    public int EventStartHour
+    {
+        get => Choice("EventStartHour", EventStartChoices, 9);
+        set => SetChoice("EventStartHour", EventStartChoices, 9, value);
+    }
+
+    /// <summary>Days without news before a package moves from "On the way" to the older list. 21 unless changed.</summary>
+    public int PackageStaleDays
+    {
+        get => Choice("PackageStaleDays", PackageStaleChoices, 21);
+        set { if (SetChoice("PackageStaleDays", PackageStaleChoices, 21, value)) PackageTrackingChanged?.Invoke(this, EventArgs.Empty); }
+    }
+
+    /// <summary>How many days back the package finder reads shipping emails. 30 unless changed.</summary>
+    public int PackageLookBackDays
+    {
+        get => Choice("PackageLookBackDays", PackageLookBackChoices, 30);
+        set { if (SetChoice("PackageLookBackDays", PackageLookBackChoices, 30, value)) ApplyToCore(); }
+    }
+
+    /// <summary>The mail download settings, shared with the mail service so a change takes effect at once.</summary>
+    public WinUIMail.Core.Sync.SyncOptions SyncOptions { get; } = new();
+
+    /// <summary>Hands the chosen numbers to the parts of Moth that use them. Called at startup and after each change.</summary>
+    public void ApplyToCore()
+    {
+        WinUIMail.Core.Mail.SnoozeTimes.MorningHour = SnoozeMorningHour;
+        WinUIMail.Core.Mail.SnoozeTimes.WeekendHour = SnoozeWeekendHour;
+        WinUIMail.Core.Mail.SnoozeTimes.LaterTodayHours = SnoozeLaterHours;
+        WinUIMail.Core.Shipping.PackageTracker.LookBack = TimeSpan.FromDays(PackageLookBackDays);
+        SyncOptions.InitialMessageWindow = MailDownloadCount;
+    }
+
     /// <summary>Raised after <see cref="SwipeEnabled"/>, <see cref="SwipeRight"/> or <see cref="SwipeLeft"/> changes.</summary>
     public event EventHandler? SwipeChanged;
 

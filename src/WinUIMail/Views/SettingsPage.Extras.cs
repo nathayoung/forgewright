@@ -25,6 +25,34 @@ public sealed partial class SettingsPage
         App.RunInBackgroundChanged(RunInBackgroundSwitch.IsOn);
     }
 
+    /// <summary>Fills the number pickers (snooze times, download size, calendar and package numbers) and saves picks.</summary>
+    private void FillNumberChoices()
+    {
+        static string Hour(int h) => new DateTime(2000, 1, 1, h % 24, 0, 0).ToString("t");
+        static string Minutes(int m) => m == 0 ? "Only when I press Refresh" : m == 60 ? "Every hour" : $"Every {m} minutes";
+        static string Length(int m) => m < 60 ? $"{m} minutes" : m == 60 ? "1 hour" : m % 60 == 0 ? $"{m / 60} hours" : $"{m / 60.0:0.#} hours";
+
+        Bind(SnoozeLaterCombo, AppSettings.SnoozeLaterChoices, h => h == 1 ? "1 hour" : $"{h} hours", _settings.SnoozeLaterHours, v => _settings.SnoozeLaterHours = v);
+        Bind(SnoozeMorningCombo, AppSettings.SnoozeMorningChoices, Hour, _settings.SnoozeMorningHour, v => _settings.SnoozeMorningHour = v);
+        Bind(SnoozeWeekendCombo, AppSettings.SnoozeWeekendChoices, Hour, _settings.SnoozeWeekendHour, v => _settings.SnoozeWeekendHour = v);
+        Bind(MailDownloadCombo, AppSettings.MailDownloadChoices, n => $"Newest {n:N0}", _settings.MailDownloadCount, v => _settings.MailDownloadCount = v);
+        Bind(CalendarSyncCombo, AppSettings.CalendarSyncChoices, Minutes, _settings.CalendarSyncMinutes, v => _settings.CalendarSyncMinutes = v);
+        Bind(EventLengthCombo, AppSettings.EventLengthChoices, Length, _settings.EventLengthMinutes, v => _settings.EventLengthMinutes = v);
+        Bind(EventStartCombo, AppSettings.EventStartChoices, Hour, _settings.EventStartHour, v => _settings.EventStartHour = v);
+        Bind(PackageLookBackCombo, AppSettings.PackageLookBackChoices, d => $"{d} days", _settings.PackageLookBackDays, v => _settings.PackageLookBackDays = v);
+        Bind(PackageStaleCombo, AppSettings.PackageStaleChoices, d => $"{d} days", _settings.PackageStaleDays, v => _settings.PackageStaleDays = v);
+    }
+
+    private static void Bind(ComboBox box, IReadOnlyList<int> choices, Func<int, string> label, int current, Action<int> save)
+    {
+        foreach (var c in choices) box.Items.Add(label(c));
+        box.SelectedIndex = Math.Max(0, choices.ToList().IndexOf(current));
+        box.SelectionChanged += (_, _) =>
+        {
+            if (box.SelectedIndex >= 0) save(choices[box.SelectedIndex]);
+        };
+    }
+
     private void LiveInboxSwitch_Toggled(object sender, RoutedEventArgs e) => _settings.LiveInbox = LiveInboxSwitch.IsOn;
 
     private void SyncIntervalCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)

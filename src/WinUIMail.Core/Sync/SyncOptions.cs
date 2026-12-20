@@ -4,9 +4,9 @@ public sealed record SyncOptions
 {
     /// <summary>
     /// On a folder's first sync, how many of the newest messages to download.
-    /// Older mail is not fetched (a later "load more" feature can page it in).
+    /// Older mail is not fetched. Settable while running (Settings > Messages to download per folder).
     /// </summary>
-    public int InitialMessageWindow { get; init; } = 500;
+    public int InitialMessageWindow { get; set; } = 500;
 
     /// <summary>How many summaries to request per FETCH.</summary>
     public int FetchBatchSize { get; init; } = 200;
