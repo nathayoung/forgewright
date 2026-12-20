@@ -84,5 +84,7 @@
     <TrimmerRootAssembly Include="Microsoft.Identity.Client" />
     <TrimmerRootAssembly Include="Microsoft.Identity.Client.Broker" />
     <TrimmerRootAssembly Include="Microsoft.Identity.Client.Extensions.Msal" />
+    <!-- The HTML parser behind native mail rendering; kept whole to be safe. -->
+    <TrimmerRootAssembly Include="AngleSharp" />
   </ItemGroup>
 </Project>
