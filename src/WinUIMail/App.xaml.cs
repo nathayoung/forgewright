@@ -142,6 +142,7 @@ public partial class App : Application
 
         // Theme, reading pane and account colors (Windows app settings store).
         services.AddSingleton<AppSettings>();
+        services.AddSingleton<ReadAloud>();
 
         services.AddSingleton<MailListViewModel>();
         services.AddSingleton<CalendarViewModel>();
