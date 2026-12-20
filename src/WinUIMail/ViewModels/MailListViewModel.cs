@@ -746,22 +746,58 @@ public sealed partial class MailListViewModel(MailService mail, Services.AppSett
     // The commands act on the open row; the list's right-click menu, hover buttons, swipes and keyboard shortcuts call
     // the methods below with any row, without opening it. A conversation row acts on every message in it.
 
-    [RelayCommand(CanExecute = nameof(HasSelection))]
-    private Task ToggleFlagAsync() => ToggleFlagAsync(SelectedMessage);
+    // With several rows selected (Ctrl/Shift+click, Ctrl+A), the commands act on all of them.
 
     [RelayCommand(CanExecute = nameof(HasSelection))]
-    private Task ToggleReadAsync() => SelectedMessage is { } m ? MarkByHandAsync(m, !m.IsRead) : Task.CompletedTask;
+    private Task ToggleFlagAsync() => ToggleFlagRowsAsync(SelectedMessage);
+
+    [RelayCommand(CanExecute = nameof(HasSelection))]
+    private Task ToggleReadAsync() => ToggleReadRowsAsync(SelectedMessage);
 
     /// <summary>Moves the message to Trash (or deletes it for good when it is already in Trash).</summary>
     [RelayCommand(CanExecute = nameof(HasSelection))]
-    private Task DeleteAsync() => DeleteAsync(SelectedMessage);
+    private Task DeleteAsync() => ForEachAsync(SelectedMessage, DeleteAsync);
 
     /// <summary>Moves the message to the account's Archive folder, if the server has one.</summary>
     [RelayCommand(CanExecute = nameof(HasSelection))]
-    private Task ArchiveAsync() => ArchiveAsync(SelectedMessage);
+    private Task ArchiveAsync() => ForEachAsync(SelectedMessage, ArchiveAsync);
 
     [RelayCommand(CanExecute = nameof(HasSelection))]
-    private Task TogglePinAsync() => TogglePinAsync(SelectedMessage);
+    private Task TogglePinAsync() => TogglePinRowsAsync(SelectedMessage);
+
+    /// <summary>The rows selected in the list (set by the page). One row, or none, unless several are selected.</summary>
+    public IReadOnlyList<MessageItem> SelectedRows { get; set; } = [];
+
+    /// <summary>What an action on <paramref name="row"/> applies to: every selected row when it is one of several selected, else just it.</summary>
+    public IReadOnlyList<MessageItem> Targets(MessageItem? row) =>
+        row is null ? [] : SelectedRows.Count > 1 && SelectedRows.Contains(row) ? [.. SelectedRows] : [row];
+
+    /// <summary>Runs <paramref name="action"/> on <paramref name="row"/>, or on every selected row when it is one of them.</summary>
+    public async Task ForEachAsync(MessageItem? row, Func<MessageItem, Task> action)
+    {
+        foreach (var target in Targets(row)) await action(target);
+    }
+
+    /// <summary>Flags them all, or (when <paramref name="row"/> is flagged) unflags them all.</summary>
+    public Task ToggleFlagRowsAsync(MessageItem? row)
+    {
+        if (row is null) return Task.CompletedTask;
+        var flagged = row.IsFlagged;
+        return ForEachAsync(row, m => m.IsFlagged == flagged ? ToggleFlagAsync(m) : Task.CompletedTask);
+    }
+
+    /// <summary>Pins them all, or (when <paramref name="row"/> is pinned) unpins them all.</summary>
+    public Task TogglePinRowsAsync(MessageItem? row)
+    {
+        if (row is null) return Task.CompletedTask;
+        var pinned = row.IsPinned;
+        return ForEachAsync(row, m => m.IsPinned == pinned ? TogglePinAsync(m) : Task.CompletedTask);
+    }
+
+    /// <summary>Marks them all read, or (when <paramref name="row"/> is read) all unread.</summary>
+    public Task ToggleReadRowsAsync(MessageItem? row) => row is null ? Task.CompletedTask : MarkRowsAsync(row, !row.IsRead);
+
+    public Task MarkRowsAsync(MessageItem? row, bool read) => ForEachAsync(row, m => MarkByHandAsync(m, read));
 
     /// <summary>Flags the row's newest message; on a flagged row, takes every flag off.</summary>
     public Task ToggleFlagAsync(MessageItem? message) => RunAsync(message, async m =>
@@ -911,6 +947,60 @@ public sealed partial class MailListViewModel(MailService mail, Services.AppSett
         if (Folder?.Id == target.Id) await RefreshAsync();
         else Remove(m);
         FolderChanged?.Invoke(this, target.Id);
+    });
+
+    /// <summary>The folder a row's newest message is in, from the folder pane.</summary>
+    public FolderItem? FolderOf(MessageItem message) =>
+        FolderLookup?.Invoke() is { } folders && folders.TryGetValue(message.FolderId, out var f) ? f : null;
+
+    /// <summary>True when the row is in a Junk folder, so "Not junk" fits better than "Junk".</summary>
+    public bool IsInJunk(MessageItem message) => FolderOf(message)?.Role == FolderRole.Junk;
+
+    /// <summary>Folders a row can be moved or copied to: the real folders of its account, other than its own.</summary>
+    public IReadOnlyList<FolderItem> FolderChoices(MessageItem message)
+    {
+        if (FolderOf(message) is not { } own || FolderLookup?.Invoke() is not { } folders) return [];
+        return folders.Values
+            .Where(f => f.AccountId == own.AccountId && !f.IsVirtual && f.Folder.CanSelect && f.Id != own.Id)
+            .OrderBy(f => FolderItem.RoleOrder(f.Role))
+            .ThenBy(f => f.Folder.FullName, StringComparer.CurrentCultureIgnoreCase)
+            .ToList();
+    }
+
+    /// <summary>Copies a row (every message of a conversation) to <paramref name="target"/>; the copy shows after that folder's next sync.</summary>
+    public Task CopyToFolderAsync(MessageItem? message, FolderItem target) => RunAsync(message, async m =>
+    {
+        if (FolderOf(m)?.AccountId != target.AccountId) return;
+        foreach (var member in m.Members.Where(x => x.FolderId != target.Id)) await mail.CopyAsync(member.Id, target.Id);
+        FolderChanged?.Invoke(this, target.Id);
+    });
+
+    /// <summary>Moves a row to its account's Junk folder, or out of Junk back to the Inbox.</summary>
+    public Task JunkAsync(MessageItem? message) => RunAsync(message, async m =>
+    {
+        var notJunk = IsInJunk(m);
+        foreach (var member in m.Members)
+        {
+            var done = notJunk ? await mail.NotJunkAsync(member.Id) : await mail.MoveToJunkAsync(member.Id);
+            if (!done)
+            {
+                ErrorMessage = notJunk ? "This account has no Inbox." : "This account has no Junk folder.";
+                return;
+            }
+        }
+        Remove(m);
+    });
+
+    /// <summary>Blocks the row's sender: their mail from now on goes to Trash (a rule in Settings > Rules), and so does this.</summary>
+    public Task BlockSenderAsync(MessageItem? message) => RunAsync(message, async m =>
+    {
+        if (m.Summary.From?.Address is not { } address) return;
+        await mail.BlockSenderAsync(m.Summary.Id);
+        foreach (var member in m.Members.Where(x => x.Id != m.Summary.Id &&
+                     string.Equals(x.From?.Address, address, StringComparison.OrdinalIgnoreCase)))
+            await mail.DeleteAsync(member.Id);
+        if (m.Members.All(x => string.Equals(x.From?.Address, address, StringComparison.OrdinalIgnoreCase))) Remove(m);
+        else await RefreshAsync();
     });
 
     /// <summary>Archives one message by id (also from a notification's Archive button). False when there is no Archive folder.</summary>

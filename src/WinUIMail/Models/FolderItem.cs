@@ -56,6 +56,15 @@ public sealed partial class FolderItem(MailFolder folder, string accountEmail, s
     public ObservableCollection<FolderItem> Children { get; } = [];
 
     /// <summary>True for ordinary folders the user can move (not Inbox, Sent, Trash and the like).</summary>
+    /// <summary>A folder of the person's own (not Inbox, Sent, Trash and so on): it can be renamed or deleted.</summary>
+    public bool CanRename => !IsVirtual && Folder.Role == FolderRole.Other;
+
+    /// <summary>Trash and Junk have "Empty folder".</summary>
+    public bool CanEmpty => !IsVirtual && Folder.Role is FolderRole.Trash or FolderRole.Junk;
+
+    /// <summary>A real folder on the server (not All inboxes or Snoozed).</summary>
+    public bool IsReal => !IsVirtual;
+
     public bool CanMove => Folder.Role == FolderRole.Other && Folder.Delimiter is not null;
 
     /// <summary>Segoe Fluent Icons glyph for the folder's role.</summary>

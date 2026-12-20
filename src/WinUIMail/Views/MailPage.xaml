@@ -11,32 +11,8 @@
     <Page.Resources>
         <!-- Comfortable: sender picture, sender, subject and a preview line. -->
         <DataTemplate x:Key="ComfortableTemplate" x:DataType="models:MessageItem">
-            <!-- Touch: swipe right to archive, left to delete. -->
-            <SwipeControl>
-                <SwipeControl.LeftItems>
-                    <SwipeItems Mode="Execute">
-                        <SwipeItem
-                            Background="{ThemeResource SystemFillColorSuccessBrush}"
-                            Invoked="SwipeArchive_Invoked"
-                            Text="Archive">
-                            <SwipeItem.IconSource>
-                                <FontIconSource Glyph="&#xE7B8;" />
-                            </SwipeItem.IconSource>
-                        </SwipeItem>
-                    </SwipeItems>
-                </SwipeControl.LeftItems>
-                <SwipeControl.RightItems>
-                    <SwipeItems Mode="Execute">
-                        <SwipeItem
-                            Background="{ThemeResource SystemFillColorCriticalBrush}"
-                            Invoked="SwipeDelete_Invoked"
-                            Text="Delete">
-                            <SwipeItem.IconSource>
-                                <FontIconSource Glyph="&#xE74D;" />
-                            </SwipeItem.IconSource>
-                        </SwipeItem>
-                    </SwipeItems>
-                </SwipeControl.RightItems>
+            <!-- Touch or pen: swipe for a quick action (Settings > Reading > Swipe actions). -->
+            <SwipeControl Loaded="Swipe_Loaded">
                 <Grid
                     Padding="0,10"
                     Background="Transparent"
@@ -46,7 +22,7 @@
                     PointerExited="Row_PointerExited">
                     <!-- Right-click: act on the message without opening it. -->
                     <Grid.ContextFlyout>
-                        <MenuFlyout>
+                        <MenuFlyout Opening="RowMenu_Opening">
                             <MenuFlyoutItem Click="ReplyRow_Click" Tag="{x:Bind}" Text="Reply">
                                 <MenuFlyoutItem.Icon>
                                     <SymbolIcon Symbol="MailReply" />
@@ -107,6 +83,36 @@
                                 Text="Unsnooze"
                                 Visibility="{x:Bind IsSnoozed, Mode=OneWay}" />
                             <MenuFlyoutSeparator />
+                            <MenuFlyoutItem Click="MoveRow_Click" Tag="{x:Bind}" Text="Move to...">
+                                <MenuFlyoutItem.Icon>
+                                    <FontIcon Glyph="&#xE8DE;" />
+                                </MenuFlyoutItem.Icon>
+                            </MenuFlyoutItem>
+                            <MenuFlyoutItem Click="CopyRow_Click" Tag="{x:Bind}" Text="Copy to...">
+                                <MenuFlyoutItem.Icon>
+                                    <FontIcon Glyph="&#xE8C8;" />
+                                </MenuFlyoutItem.Icon>
+                            </MenuFlyoutItem>
+                            <MenuFlyoutItem
+                                x:Name="JunkItem"
+                                Click="JunkRow_Click"
+                                Tag="{x:Bind}"
+                                Text="Junk">
+                                <MenuFlyoutItem.Icon>
+                                    <FontIcon Glyph="&#xE7BA;" />
+                                </MenuFlyoutItem.Icon>
+                            </MenuFlyoutItem>
+                            <MenuFlyoutItem Click="BlockRow_Click" Tag="{x:Bind}" Text="Block sender">
+                                <MenuFlyoutItem.Icon>
+                                    <FontIcon Glyph="&#xE8F8;" />
+                                </MenuFlyoutItem.Icon>
+                            </MenuFlyoutItem>
+                            <MenuFlyoutSeparator />
+                            <MenuFlyoutItem Click="PrintRow_Click" Tag="{x:Bind}" Text="Print">
+                                <MenuFlyoutItem.Icon>
+                                    <FontIcon Glyph="&#xE749;" />
+                                </MenuFlyoutItem.Icon>
+                            </MenuFlyoutItem>
                             <MenuFlyoutItem Click="SaveRow_Click" Tag="{x:Bind}" Text="Save as...">
                                 <MenuFlyoutItem.Icon>
                                     <FontIcon Glyph="&#xE792;" />
@@ -266,32 +272,8 @@
         </DataTemplate>
         <!-- Compact: two short lines, no picture or preview, so more messages fit. -->
         <DataTemplate x:Key="CompactTemplate" x:DataType="models:MessageItem">
-            <!-- Touch: swipe right to archive, left to delete. -->
-            <SwipeControl>
-                <SwipeControl.LeftItems>
-                    <SwipeItems Mode="Execute">
-                        <SwipeItem
-                            Background="{ThemeResource SystemFillColorSuccessBrush}"
-                            Invoked="SwipeArchive_Invoked"
-                            Text="Archive">
-                            <SwipeItem.IconSource>
-                                <FontIconSource Glyph="&#xE7B8;" />
-                            </SwipeItem.IconSource>
-                        </SwipeItem>
-                    </SwipeItems>
-                </SwipeControl.LeftItems>
-                <SwipeControl.RightItems>
-                    <SwipeItems Mode="Execute">
-                        <SwipeItem
-                            Background="{ThemeResource SystemFillColorCriticalBrush}"
-                            Invoked="SwipeDelete_Invoked"
-                            Text="Delete">
-                            <SwipeItem.IconSource>
-                                <FontIconSource Glyph="&#xE74D;" />
-                            </SwipeItem.IconSource>
-                        </SwipeItem>
-                    </SwipeItems>
-                </SwipeControl.RightItems>
+            <!-- Touch or pen: swipe for a quick action (Settings > Reading > Swipe actions). -->
+            <SwipeControl Loaded="Swipe_Loaded">
                 <Grid
                     Padding="0,6"
                     Background="Transparent"
@@ -301,7 +283,7 @@
                     PointerExited="Row_PointerExited">
                     <!-- Right-click: act on the message without opening it. -->
                     <Grid.ContextFlyout>
-                        <MenuFlyout>
+                        <MenuFlyout Opening="RowMenu_Opening">
                             <MenuFlyoutItem Click="ReplyRow_Click" Tag="{x:Bind}" Text="Reply">
                                 <MenuFlyoutItem.Icon>
                                     <SymbolIcon Symbol="MailReply" />
@@ -362,6 +344,36 @@
                                 Text="Unsnooze"
                                 Visibility="{x:Bind IsSnoozed, Mode=OneWay}" />
                             <MenuFlyoutSeparator />
+                            <MenuFlyoutItem Click="MoveRow_Click" Tag="{x:Bind}" Text="Move to...">
+                                <MenuFlyoutItem.Icon>
+                                    <FontIcon Glyph="&#xE8DE;" />
+                                </MenuFlyoutItem.Icon>
+                            </MenuFlyoutItem>
+                            <MenuFlyoutItem Click="CopyRow_Click" Tag="{x:Bind}" Text="Copy to...">
+                                <MenuFlyoutItem.Icon>
+                                    <FontIcon Glyph="&#xE8C8;" />
+                                </MenuFlyoutItem.Icon>
+                            </MenuFlyoutItem>
+                            <MenuFlyoutItem
+                                x:Name="JunkItem"
+                                Click="JunkRow_Click"
+                                Tag="{x:Bind}"
+                                Text="Junk">
+                                <MenuFlyoutItem.Icon>
+                                    <FontIcon Glyph="&#xE7BA;" />
+                                </MenuFlyoutItem.Icon>
+                            </MenuFlyoutItem>
+                            <MenuFlyoutItem Click="BlockRow_Click" Tag="{x:Bind}" Text="Block sender">
+                                <MenuFlyoutItem.Icon>
+                                    <FontIcon Glyph="&#xE8F8;" />
+                                </MenuFlyoutItem.Icon>
+                            </MenuFlyoutItem>
+                            <MenuFlyoutSeparator />
+                            <MenuFlyoutItem Click="PrintRow_Click" Tag="{x:Bind}" Text="Print">
+                                <MenuFlyoutItem.Icon>
+                                    <FontIcon Glyph="&#xE749;" />
+                                </MenuFlyoutItem.Icon>
+                            </MenuFlyoutItem>
                             <MenuFlyoutItem Click="SaveRow_Click" Tag="{x:Bind}" Text="Save as...">
                                 <MenuFlyoutItem.Icon>
                                     <FontIcon Glyph="&#xE792;" />
@@ -682,7 +694,8 @@
                 DragItemsStarting="MessageList_DragItemsStarting"
                 DragItemsCompleted="MessageList_DragItemsCompleted"
                 SelectedItem="{x:Bind ViewModel.SelectedMessage, Mode=TwoWay}"
-                SelectionMode="Single" />
+                SelectionChanged="MessageList_SelectionChanged"
+                SelectionMode="Extended" />
         </Grid>
 
         <!-- Reading pane -->
@@ -785,6 +798,42 @@
                         ToolTipService.ToolTip="Read this message out loud with the Windows voice">
                         <AppBarButton.Icon>
                             <FontIcon x:Name="ReadAloudIcon" Glyph="&#xF2B7;" />
+                        </AppBarButton.Icon>
+                    </AppBarButton>
+                    <AppBarButton
+                        Click="MoveOpen_Click"
+                        IsEnabled="{x:Bind ViewModel.HasSelection, Mode=OneWay}"
+                        Label="Move to"
+                        ToolTipService.ToolTip="Move to another folder (Ctrl+Shift+V)">
+                        <AppBarButton.Icon>
+                            <FontIcon Glyph="&#xE8DE;" />
+                        </AppBarButton.Icon>
+                    </AppBarButton>
+                    <AppBarButton
+                        x:Name="JunkButton"
+                        Click="JunkOpen_Click"
+                        IsEnabled="{x:Bind ViewModel.HasSelection, Mode=OneWay}"
+                        Label="Junk">
+                        <AppBarButton.Icon>
+                            <FontIcon Glyph="&#xE7BA;" />
+                        </AppBarButton.Icon>
+                    </AppBarButton>
+                    <AppBarButton
+                        Click="BlockOpen_Click"
+                        IsEnabled="{x:Bind ViewModel.HasSelection, Mode=OneWay}"
+                        Label="Block sender"
+                        ToolTipService.ToolTip="Send this sender's mail to Trash from now on">
+                        <AppBarButton.Icon>
+                            <FontIcon Glyph="&#xE8F8;" />
+                        </AppBarButton.Icon>
+                    </AppBarButton>
+                    <AppBarButton
+                        Click="PrintOpen_Click"
+                        IsEnabled="{x:Bind ViewModel.HasSelection, Mode=OneWay}"
+                        Label="Print"
+                        ToolTipService.ToolTip="Print this message (Ctrl+P)">
+                        <AppBarButton.Icon>
+                            <FontIcon Glyph="&#xE749;" />
                         </AppBarButton.Icon>
                     </AppBarButton>
                     <!-- The whole message as an .eml file (opens in Outlook, Thunderbird, Windows Mail...). -->

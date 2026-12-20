@@ -58,6 +58,18 @@ public interface IImapSession : IAsyncDisposable
     /// </summary>
     Task<string> RenameFolderAsync(string fullName, string? newParentFullName, CancellationToken ct = default);
 
+    /// <summary>Copies messages from the open folder to <paramref name="destinationFullName"/>.</summary>
+    Task CopyAsync(IReadOnlyList<uint> uids, string destinationFullName, CancellationToken ct = default);
+
+    /// <summary>Makes a folder called <paramref name="name"/> inside <paramref name="parentFullName"/> (or at the top level). Returns its full name.</summary>
+    Task<string> CreateFolderAsync(string? parentFullName, string name, CancellationToken ct = default);
+
+    /// <summary>Gives a folder a new name in the same place. Returns its new full name.</summary>
+    Task<string> RenameFolderInPlaceAsync(string fullName, string newName, CancellationToken ct = default);
+
+    /// <summary>Deletes a folder and the mail in it.</summary>
+    Task DeleteFolderAsync(string fullName, CancellationToken ct = default);
+
     /// <summary>Marks messages \Deleted and expunges them from the open folder.</summary>
     Task DeleteAsync(IReadOnlyList<uint> uids, CancellationToken ct = default);
 

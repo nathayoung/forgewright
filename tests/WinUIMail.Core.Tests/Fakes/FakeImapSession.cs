@@ -25,6 +25,7 @@ public sealed class FakeImapSession(FakeMailServer server) : IImapSession
                 @"\Trash" => FolderRole.Trash,
                 @"\Sent" => FolderRole.Sent,
                 @"\Drafts" => FolderRole.Drafts,
+                @"\Junk" => FolderRole.Junk,
                 _ => FolderRole.Other,
             };
             return new RemoteFolder(f.Name, role == FolderRole.Inbox ? "Inbox" : name, FakeMailServer.Delimiter, role, true);
@@ -95,6 +96,36 @@ public sealed class FakeImapSession(FakeMailServer server) : IImapSession
         var to = newParentFullName is null ? leaf : newParentFullName + FakeMailServer.Delimiter + leaf;
         if (!server.Rename(fullName, to)) throw new InvalidOperationException("RENAME failed");
         return Task.FromResult(to);
+    }
+
+    public Task CopyAsync(IReadOnlyList<uint> uids, string destinationFullName, CancellationToken ct = default)
+    {
+        foreach (var m in Open.Messages.Where(m => uids.Contains(m.Uid)).ToList())
+            server.Folders[destinationFullName].Append(m.Mime, m.Flags);
+        return Task.CompletedTask;
+    }
+
+    public Task<string> CreateFolderAsync(string? parentFullName, string name, CancellationToken ct = default)
+    {
+        var full = parentFullName is null ? name : parentFullName + FakeMailServer.Delimiter + name;
+        if (server.Folders.ContainsKey(full)) throw new InvalidOperationException("Folder exists");
+        server.AddFolder(full);
+        return Task.FromResult(full);
+    }
+
+    public Task<string> RenameFolderInPlaceAsync(string fullName, string newName, CancellationToken ct = default)
+    {
+        var cut = fullName.LastIndexOf(FakeMailServer.Delimiter);
+        var to = cut < 0 ? newName : fullName[..(cut + 1)] + newName;
+        if (!server.Rename(fullName, to)) throw new InvalidOperationException("RENAME failed");
+        return Task.FromResult(to);
+    }
+
+    public Task DeleteFolderAsync(string fullName, CancellationToken ct = default)
+    {
+        foreach (var name in server.Folders.Keys.Where(k => k == fullName || k.StartsWith(fullName + FakeMailServer.Delimiter)).ToList())
+            server.Folders.Remove(name);
+        return Task.CompletedTask;
     }
 
     public Task DeleteAsync(IReadOnlyList<uint> uids, CancellationToken ct = default)

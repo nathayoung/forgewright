@@ -43,6 +43,7 @@ public sealed partial class MailPage : Page
             ViewModel.BodyLoaded += ViewModel_ExtrasChanged;
             ViewModel.ConversationChanged += ViewModel_ExtrasChanged;
             _settings.ConversationViewChanged += Settings_ConversationViewChanged;
+            _settings.SwipeChanged += Settings_SwipeChanged;
             ConversationItem.IsChecked = _settings.ConversationView;
             BuildExtras();
             _settings.ReadingPaneChanged += Settings_ReadingPaneChanged;
@@ -59,6 +60,7 @@ public sealed partial class MailPage : Page
             ViewModel.BodyLoaded -= ViewModel_ExtrasChanged;
             ViewModel.ConversationChanged -= ViewModel_ExtrasChanged;
             _settings.ConversationViewChanged -= Settings_ConversationViewChanged;
+            _settings.SwipeChanged -= Settings_SwipeChanged;
             _settings.ReadingPaneChanged -= Settings_ReadingPaneChanged;
             _settings.ListDensityChanged -= Settings_ListDensityChanged;
             _settings.ReadingTextSizeChanged -= Settings_ReadingTextSizeChanged;
@@ -269,9 +271,9 @@ public sealed partial class MailPage : Page
 
     private static MessageItem? RowMessage(object sender) => (sender as FrameworkElement)?.Tag as MessageItem;
 
-    private async void ArchiveRow_Click(object sender, RoutedEventArgs e) => await ViewModel.ArchiveAsync(RowMessage(sender));
+    private async void ArchiveRow_Click(object sender, RoutedEventArgs e) => await ViewModel.ForEachAsync(RowMessage(sender), ViewModel.ArchiveAsync);
 
-    private async void DeleteRow_Click(object sender, RoutedEventArgs e) => await ViewModel.DeleteAsync(RowMessage(sender));
+    private async void DeleteRow_Click(object sender, RoutedEventArgs e) => await ViewModel.ForEachAsync(RowMessage(sender), ViewModel.DeleteAsync);
 
     private async void Reply_Click(object sender, RoutedEventArgs e) => await ComposeAsync(ViewModel.ReadingMessage, ComposeKind.Reply);
 
@@ -365,11 +367,11 @@ public sealed partial class MailPage : Page
     private void MessageList_DragItemsCompleted(ListViewBase sender, DragItemsCompletedEventArgs args) =>
         ViewModel.DraggedMessages = null;
 
-    private async void FlagRow_Click(object sender, RoutedEventArgs e) => await ViewModel.ToggleFlagAsync(RowMessage(sender));
+    private async void FlagRow_Click(object sender, RoutedEventArgs e) => await ViewModel.ToggleFlagRowsAsync(RowMessage(sender));
 
     private async void ReadRow_Click(object sender, RoutedEventArgs e)
     {
-        if (RowMessage(sender) is { } m) await ViewModel.MarkByHandAsync(m, !m.IsRead);
+        await ViewModel.ToggleReadRowsAsync(RowMessage(sender));
     }
 
     /// <summary>Mouse over a row: show its archive, delete, flag and read buttons.</summary>
@@ -414,11 +416,11 @@ public sealed partial class MailPage : Page
     private void AddShortcuts()
     {
         KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
-        Add(VirtualKey.Delete, VirtualKeyModifiers.None, typing: false, () => ViewModel.DeleteAsync(ViewModel.SelectedMessage));
-        Add(VirtualKey.Back, VirtualKeyModifiers.None, typing: false, () => ViewModel.ArchiveAsync(ViewModel.SelectedMessage));
-        Add(VirtualKey.Insert, VirtualKeyModifiers.None, typing: false, () => ViewModel.ToggleFlagAsync(ViewModel.SelectedMessage));
-        Add(VirtualKey.Q, VirtualKeyModifiers.Control, typing: true, () => ViewModel.MarkByHandAsync(ViewModel.SelectedMessage, true));
-        Add(VirtualKey.U, VirtualKeyModifiers.Control, typing: true, () => ViewModel.MarkByHandAsync(ViewModel.SelectedMessage, false));
+        Add(VirtualKey.Delete, VirtualKeyModifiers.None, typing: false, () => ViewModel.ForEachAsync(ViewModel.SelectedMessage, ViewModel.DeleteAsync));
+        Add(VirtualKey.Back, VirtualKeyModifiers.None, typing: false, () => ViewModel.ForEachAsync(ViewModel.SelectedMessage, ViewModel.ArchiveAsync));
+        Add(VirtualKey.Insert, VirtualKeyModifiers.None, typing: false, () => ViewModel.ToggleFlagRowsAsync(ViewModel.SelectedMessage));
+        Add(VirtualKey.Q, VirtualKeyModifiers.Control, typing: true, () => ViewModel.MarkRowsAsync(ViewModel.SelectedMessage, true));
+        Add(VirtualKey.U, VirtualKeyModifiers.Control, typing: true, () => ViewModel.MarkRowsAsync(ViewModel.SelectedMessage, false));
         // Reading text size: Ctrl+Plus, Ctrl+Minus, Ctrl+0 (main keyboard and number pad).
         Add((VirtualKey)187 /* = + */, VirtualKeyModifiers.Control, typing: true, () => StepTextSize(1));
         Add(VirtualKey.Add, VirtualKeyModifiers.Control, typing: true, () => StepTextSize(1));
@@ -431,7 +433,15 @@ public sealed partial class MailPage : Page
             () => ComposeAsync(ViewModel.ReadingMessage, ComposeKind.ReplyAll));
         Add(VirtualKey.F, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, typing: false,
             () => ComposeAsync(ViewModel.ReadingMessage, ComposeKind.Forward));
-        Add(VirtualKey.P, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, typing: false, () => ViewModel.TogglePinAsync(ViewModel.SelectedMessage));
+        Add(VirtualKey.P, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, typing: false, () => ViewModel.TogglePinRowsAsync(ViewModel.SelectedMessage));
+        Add(VirtualKey.V, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, typing: false, () => MoveRowsAsync(ViewModel.SelectedMessage, copy: false));
+        Add(VirtualKey.P, VirtualKeyModifiers.Control, typing: false, () => PrintAsync(ViewModel.ReadingMessage));
+        Add(VirtualKey.A, VirtualKeyModifiers.Control, typing: false, () =>
+        {
+            MessageList.SelectAll();
+            return Task.CompletedTask;
+        });
+        Add(VirtualKey.J, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, typing: false, () => ViewModel.ForEachAsync(ViewModel.SelectedMessage, ViewModel.JunkAsync));
         Add(VirtualKey.F5, VirtualKeyModifiers.None, typing: true, () =>
         {
             if (Shell.SyncAllCommand.CanExecute(null)) Shell.SyncAllCommand.Execute(null);

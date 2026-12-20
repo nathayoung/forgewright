@@ -172,6 +172,50 @@ public sealed class MailKitImapSession : IImapSession
         await Open.MoveToAsync(ToUids(uids), dest, ct).ConfigureAwait(false);
     }
 
+    public async Task CopyAsync(IReadOnlyList<uint> uids, string destinationFullName, CancellationToken ct = default)
+    {
+        if (uids.Count == 0) return;
+        var dest = await _client.GetFolderAsync(destinationFullName, ct).ConfigureAwait(false);
+        await Open.CopyToAsync(ToUids(uids), dest, ct).ConfigureAwait(false);
+    }
+
+    public async Task<string> CreateFolderAsync(string? parentFullName, string name, CancellationToken ct = default)
+    {
+        var parent = parentFullName is null
+            ? _client.GetFolder(_client.PersonalNamespaces[0])
+            : await _client.GetFolderAsync(parentFullName, ct).ConfigureAwait(false);
+        var created = await parent.CreateAsync(name, isMessageFolder: true, ct).ConfigureAwait(false)
+                      ?? throw new InvalidOperationException("The server didn't make the folder.");
+        await created.SubscribeAsync(ct).ConfigureAwait(false);
+        return created.FullName;
+    }
+
+    public async Task<string> RenameFolderInPlaceAsync(string fullName, string newName, CancellationToken ct = default)
+    {
+        var folder = await _client.GetFolderAsync(fullName, ct).ConfigureAwait(false);
+        if (ReferenceEquals(_open, folder)) _open = null;
+        if (folder.IsOpen) await folder.CloseAsync(false, ct).ConfigureAwait(false);
+        var parent = folder.ParentFolder ?? _client.GetFolder(_client.PersonalNamespaces[0]);
+        await folder.RenameAsync(parent, newName, ct).ConfigureAwait(false);
+        return folder.FullName;
+    }
+
+    public async Task DeleteFolderAsync(string fullName, CancellationToken ct = default)
+    {
+        var folder = await _client.GetFolderAsync(fullName, ct).ConfigureAwait(false);
+        if (ReferenceEquals(_open, folder)) _open = null;
+        if (folder.IsOpen) await folder.CloseAsync(false, ct).ConfigureAwait(false);
+        try
+        {
+            await folder.UnsubscribeAsync(ct).ConfigureAwait(false);
+        }
+        catch (ImapCommandException)
+        {
+            // Not subscribed: nothing to undo.
+        }
+        await folder.DeleteAsync(ct).ConfigureAwait(false);
+    }
+
     public async Task DeleteAsync(IReadOnlyList<uint> uids, CancellationToken ct = default)
     {
         if (uids.Count == 0) return;

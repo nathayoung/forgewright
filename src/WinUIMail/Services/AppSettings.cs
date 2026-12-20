@@ -40,6 +40,9 @@ public sealed class AppSettings
     private const string RunInBackgroundKey = "RunInBackground";
     private const string BackgroundNoticeShownKey = "BackgroundNoticeShown";
     private const string TaskbarBadgeKey = "TaskbarBadge";
+    private const string SwipeEnabledKey = "SwipeEnabled";
+    private const string SwipeRightKey = "SwipeRight";
+    private const string SwipeLeftKey = "SwipeLeft";
 
     private readonly IPropertySet _values = ApplicationData.Current.LocalSettings.Values;
 
@@ -60,6 +63,45 @@ public sealed class AppSettings
 
     /// <summary>Raised after <see cref="TaskbarBadge"/> changes.</summary>
     public event EventHandler? TaskbarBadgeChanged;
+
+    /// <summary>Raised after <see cref="SwipeEnabled"/>, <see cref="SwipeRight"/> or <see cref="SwipeLeft"/> changes.</summary>
+    public event EventHandler? SwipeChanged;
+
+    /// <summary>Whether a message can be swiped (touch or pen) for a quick action. On unless turned off.</summary>
+    public bool SwipeEnabled
+    {
+        get => _values[SwipeEnabledKey] is not bool b || b;
+        set
+        {
+            if (value == SwipeEnabled) return;
+            _values[SwipeEnabledKey] = value;
+            SwipeChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    /// <summary>What swiping a message to the right does. Archive unless changed.</summary>
+    public SwipeAction SwipeRight
+    {
+        get => _values[SwipeRightKey] is int i && Enum.IsDefined((SwipeAction)i) ? (SwipeAction)i : SwipeAction.Archive;
+        set
+        {
+            if (value == SwipeRight) return;
+            _values[SwipeRightKey] = (int)value;
+            SwipeChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    /// <summary>What swiping a message to the left does. Delete unless changed.</summary>
+    public SwipeAction SwipeLeft
+    {
+        get => _values[SwipeLeftKey] is int i && Enum.IsDefined((SwipeAction)i) ? (SwipeAction)i : SwipeAction.Delete;
+        set
+        {
+            if (value == SwipeLeft) return;
+            _values[SwipeLeftKey] = (int)value;
+            SwipeChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
 
     /// <summary>Raised with the account's id after its color changes.</summary>
     public event EventHandler<Guid>? AccountColorChanged;
@@ -321,4 +363,18 @@ public sealed class AppSettings
             TaskbarBadgeChanged?.Invoke(this, EventArgs.Empty);
         }
     }
+}
+
+/// <summary>What a swipe on a message does. The order is the one in Settings; the numbers are saved, so only add at the end.</summary>
+public enum SwipeAction
+{
+    None = 0,
+    Archive = 1,
+    Delete = 2,
+    ReadUnread = 3,
+    Flag = 4,
+    Pin = 5,
+    SnoozeTomorrow = 6,
+    Junk = 7,
+    MoveTo = 8,
 }

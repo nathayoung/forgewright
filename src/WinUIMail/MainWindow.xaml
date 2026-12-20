@@ -38,6 +38,15 @@
                             SelectsOnInvoked="False"
                             Tag="{x:Bind}"
                             ToolTipService.ToolTip="{x:Bind Title}">
+                            <NavigationViewItem.ContextFlyout>
+                                <MenuFlyout>
+                                    <MenuFlyoutItem Click="NewTopFolder_Click" Tag="{x:Bind}" Text="New folder...">
+                                        <MenuFlyoutItem.Icon>
+                                            <FontIcon Glyph="&#xE8F4;" />
+                                        </MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                </MenuFlyout>
+                            </NavigationViewItem.ContextFlyout>
                             <NavigationViewItem.Icon>
                                 <FontIcon Foreground="{x:Bind AccountBrush}" Glyph="&#xE77B;" />
                             </NavigationViewItem.Icon>
@@ -48,7 +57,7 @@
                     <DataTemplate x:DataType="models:FolderItem">
                         <!--
                             Folders nest (MenuItemsSource), can be dragged onto another folder to move them
-                            inside it, and have a right-click menu with "Move folder to...".
+                            inside it, and have a right-click menu (mark all read, empty, new folder, rename, move, delete).
                         -->
                         <NavigationViewItem
                             AllowDrop="True"
@@ -64,12 +73,67 @@
                             <NavigationViewItem.ContextFlyout>
                                 <MenuFlyout>
                                     <MenuFlyoutItem
+                                        Click="MarkFolderRead_Click"
+                                        IsEnabled="{x:Bind IsReal}"
+                                        Tag="{x:Bind}"
+                                        Text="Mark all as read">
+                                        <MenuFlyoutItem.Icon>
+                                            <FontIcon Glyph="&#xE8C3;" />
+                                        </MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                    <MenuFlyoutItem
+                                        Click="EmptyFolder_Click"
+                                        IsEnabled="{x:Bind CanEmpty}"
+                                        Tag="{x:Bind}"
+                                        Text="Empty folder">
+                                        <MenuFlyoutItem.Icon>
+                                            <FontIcon Glyph="&#xE74D;" />
+                                        </MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                    <MenuFlyoutSeparator />
+                                    <MenuFlyoutItem
+                                        Click="NewFolderBeside_Click"
+                                        IsEnabled="{x:Bind IsReal}"
+                                        Tag="{x:Bind}"
+                                        Text="New folder...">
+                                        <MenuFlyoutItem.Icon>
+                                            <FontIcon Glyph="&#xE8F4;" />
+                                        </MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                    <MenuFlyoutItem
+                                        Click="NewSubfolder_Click"
+                                        IsEnabled="{x:Bind IsReal}"
+                                        Tag="{x:Bind}"
+                                        Text="New subfolder...">
+                                        <MenuFlyoutItem.Icon>
+                                            <FontIcon Glyph="&#xE8F4;" />
+                                        </MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                    <MenuFlyoutItem
+                                        Click="RenameFolder_Click"
+                                        IsEnabled="{x:Bind CanRename}"
+                                        Tag="{x:Bind}"
+                                        Text="Rename...">
+                                        <MenuFlyoutItem.Icon>
+                                            <FontIcon Glyph="&#xE8AC;" />
+                                        </MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                    <MenuFlyoutItem
                                         Click="MoveFolder_Click"
                                         IsEnabled="{x:Bind CanMove}"
                                         Tag="{x:Bind}"
                                         Text="Move folder to...">
                                         <MenuFlyoutItem.Icon>
                                             <FontIcon Glyph="&#xE8DE;" />
+                                        </MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                    <MenuFlyoutItem
+                                        Click="DeleteFolder_Click"
+                                        IsEnabled="{x:Bind CanRename}"
+                                        Tag="{x:Bind}"
+                                        Text="Delete folder">
+                                        <MenuFlyoutItem.Icon>
+                                            <FontIcon Glyph="&#xE74D;" />
                                         </MenuFlyoutItem.Icon>
                                     </MenuFlyoutItem>
                                 </MenuFlyout>
