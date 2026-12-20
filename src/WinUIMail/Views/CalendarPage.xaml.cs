@@ -94,6 +94,7 @@ public sealed partial class CalendarPage : Page
         _lines = lines;
         _showChipTimes = chipTimes;
         if (ViewModel.View != view) ViewModel.View = view;
+        UpdateViewMenu(); // which views fit changes with every resize, not only when the view does
         if (!changed) return;
 
         ShowView();
@@ -107,6 +108,13 @@ public sealed partial class CalendarPage : Page
         WeekView.Visibility = _view == CalendarViewMode.Week ? Visibility.Visible : Visibility.Collapsed;
         AgendaView.Visibility = _view == CalendarViewMode.Agenda ? Visibility.Visible : Visibility.Collapsed;
 
+        UpdateViewMenu();
+        _agendaScrolledTo = null;
+    }
+
+    /// <summary>Greys out the views that don't fit right now, ticks the one on screen, and labels the View button.</summary>
+    private void UpdateViewMenu()
+    {
         var width = ViewHost.ActualWidth;
         var height = ViewHost.ActualHeight;
         SetViewItem(MonthViewItem, CalendarViewMode.Month, "Month", width, height);
@@ -121,7 +129,6 @@ public sealed partial class CalendarPage : Page
         ToolTipService.SetToolTip(ViewButton, _view != _settings.CalendarView
             ? $"Showing {ViewLabel.Text.ToLowerInvariant()}: the window is too small for {_settings.CalendarView.ToString().ToLowerInvariant()} view"
             : "Month, week or agenda");
-        _agendaScrolledTo = null;
     }
 
     private void SetViewItem(RadioMenuFlyoutItem item, CalendarViewMode mode, string name, double width, double height)
@@ -167,6 +174,7 @@ public sealed partial class CalendarPage : Page
         SyncLabel.Visibility = labels;
         ViewLabel.Visibility = main >= 620 ? Visibility.Visible : Visibility.Collapsed;
         NewEventLabel.Visibility = main >= 520 ? Visibility.Visible : Visibility.Collapsed;
+        ViewModel.BriefTitle = main < 720;
     }
 
     /// <summary>A day or event was picked: in narrow windows, slide the day panel in.</summary>
@@ -414,6 +422,17 @@ public sealed partial class CalendarPage : Page
         return endsToday ? $"Until {e.LocalEnd:t}" : "All day";
     }
 
+    /// <summary>The agenda's time column: ("8:00 AM", "4:30 PM"), ("All day", null), ("Until", "3:00 PM").</summary>
+    private static (string First, string? Second) AgendaTimes(CalendarEventItem e, DateOnly day)
+    {
+        if (e.Event.IsAllDay) return ("All day", null);
+        var culture = System.Globalization.CultureInfo.CurrentCulture;
+        var startsToday = DateOnly.FromDateTime(e.LocalStart) == day;
+        var endsToday = DateOnly.FromDateTime(e.LocalEnd.AddTicks(-1)) == day;
+        if (startsToday) return (e.LocalStart.ToString("t", culture), endsToday ? e.LocalEnd.ToString("t", culture) : "onward");
+        return endsToday ? ("Until", e.LocalEnd.ToString("t", culture)) : ("All day", null);
+    }
+
     private bool IsSelected(CalendarEventItem e, DateOnly day) =>
         day == ViewModel.SelectedDay && ViewModel.SelectedEvent?.Event.Id == e.Event.Id;
 
@@ -558,7 +577,11 @@ public sealed partial class CalendarPage : Page
     {
         var res = Application.Current.Resources;
         AgendaList.Children.Clear();
-        var days = ViewModel.Days.Where(d => d.IsInMonth && (d.Events.Count > 0 || d.IsToday)).ToList();
+        // The month, then on into the first days of the next one (as far as the loaded six weeks go),
+        // so near the end of a month the next few days still show.
+        var days = ViewModel.Days
+            .Where(d => d.Date >= ViewModel.VisibleMonth && (d.Events.Count > 0 || d.IsToday))
+            .ToList();
         if (days.Count == 0)
         {
             AgendaList.Children.Add(new TextBlock
@@ -624,16 +647,24 @@ public sealed partial class CalendarPage : Page
     {
         var res = Application.Current.Resources;
         var grid = new Grid { ColumnSpacing = 12, Opacity = e.Opacity };
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(110) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(88) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(4) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
-        var time = new TextBlock
+        // Start time on top, end time under it (instead of "8:00 AM – 4:30 PM" wrapping mid-way).
+        var (first, second) = AgendaTimes(e, day);
+        var time = new StackPanel { Spacing = 0 };
+        time.Children.Add(new TextBlock { Text = first, TextWrapping = TextWrapping.NoWrap });
+        if (second is not null)
         {
-            Text = TimeOnDay(e, day),
-            Foreground = (Brush)res["TextFillColorSecondaryBrush"],
-            TextWrapping = TextWrapping.Wrap,
-        };
+            time.Children.Add(new TextBlock
+            {
+                Text = second,
+                Style = (Style)res["CaptionTextBlockStyle"],
+                Foreground = (Brush)res["TextFillColorSecondaryBrush"],
+                TextWrapping = TextWrapping.NoWrap,
+            });
+        }
         var stripe = new Microsoft.UI.Xaml.Shapes.Rectangle { Fill = e.ColorBrush, RadiusX = 2, RadiusY = 2 };
         Grid.SetColumn(stripe, 1);
         var text = new StackPanel { Spacing = 2 };

@@ -21,8 +21,11 @@ public enum CalendarViewMode
 /// </summary>
 public static class CalendarLayout
 {
-    /// <summary>Narrowest a month day column can be and still be read.</summary>
-    public const double MinMonthColumnWidth = 56;
+    /// <summary>
+    /// Narrowest a month day column can be and still show readable event names; thinner than
+    /// this, the agenda (or week) is more useful than a grid of cut-off chips.
+    /// </summary>
+    public const double MinMonthColumnWidth = 80;
 
     /// <summary>Lowest a month week row can be: room for the day number and a row of event dots.</summary>
     public const double MinMonthRowHeight = 34;
@@ -88,14 +91,25 @@ public static class CalendarLayout
     public static DateOnly WeekStart(DateOnly day, DayOfWeek firstDayOfWeek) =>
         day.AddDays(-(((int)day.DayOfWeek - (int)firstDayOfWeek + 7) % 7));
 
-    /// <summary>"December 14 – 20, 2026", or "Dec 28, 2026 – Jan 3, 2027" across a year end.</summary>
-    public static string WeekTitle(DateOnly start, CultureInfo culture)
+    /// <summary>
+    /// "December 14 – 20, 2026", or "Dec 28, 2026 – Jan 3, 2027" across a year end.
+    /// Short (for narrow windows): "Dec 14 – 20" or "Dec 28 – Jan 3", without the year.
+    /// </summary>
+    public static string WeekTitle(DateOnly start, CultureInfo culture, bool brief = false)
     {
         var end = start.AddDays(6);
+        if (brief)
+            return start.Month == end.Month
+                ? $"{start.ToString("MMM d", culture)} – {end.Day}"
+                : $"{start.ToString("MMM d", culture)} – {end.ToString("MMM d", culture)}";
         if (start.Year != end.Year)
             return $"{start.ToString("MMM d, yyyy", culture)} – {end.ToString("MMM d, yyyy", culture)}";
         if (start.Month != end.Month)
             return $"{start.ToString("MMM d", culture)} – {end.ToString("MMM d", culture)}, {end.Year}";
         return $"{start.ToString("MMMM d", culture)} – {end.Day}, {end.Year}";
     }
+
+    /// <summary>"December 2026", or "Dec 2026" when brief.</summary>
+    public static string MonthTitle(DateOnly month, CultureInfo culture, bool brief = false) =>
+        brief ? month.ToString("MMM yyyy", culture) : month.ToString("Y", culture);
 }

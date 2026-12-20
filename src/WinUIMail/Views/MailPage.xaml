@@ -490,7 +490,7 @@
                 <!-- Labels hide in a narrow reading pane; what still doesn't fit goes in the "..." menu. -->
                 <CommandBar
                     x:Name="ReadingCommands"
-                    HorizontalAlignment="Stretch"
+                    HorizontalAlignment="Left"
                     Background="Transparent"
                     DefaultLabelPosition="Right"
                     IsOpen="False">
@@ -555,9 +555,12 @@
                     Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
                     Severity="Error" />
 
+                <!-- Header and body stop at a comfortable reading width in wide windows (MaxWidth). -->
                 <StackPanel
                     x:Name="MessageHeader"
                     Grid.Row="2"
+                    MaxWidth="948"
+                    HorizontalAlignment="Left"
                     Padding="24,8,24,16"
                     Spacing="12">
                     <!-- Which account this message is in, in the account's color. -->
@@ -637,6 +640,8 @@
                         Padding="24,0,24,24"
                         Visibility="{x:Bind ViewModel.ShowText, Mode=OneWay}">
                         <TextBlock
+                            MaxWidth="900"
+                            HorizontalAlignment="Left"
                             IsTextSelectionEnabled="True"
                             Text="{x:Bind ViewModel.BodyText, Mode=OneWay, FallbackValue=''}"
                             TextWrapping="Wrap" />
@@ -646,7 +651,10 @@
                         Padding="24,0,24,24"
                         HorizontalScrollMode="Disabled"
                         Visibility="{x:Bind ViewModel.ShowHtml, Mode=OneWay}">
-                        <Border x:Name="HtmlBodyHost" />
+                        <Border
+                            x:Name="HtmlBodyHost"
+                            MaxWidth="900"
+                            HorizontalAlignment="Left" />
                     </ScrollViewer>
                     <ProgressRing
                         HorizontalAlignment="Center"
