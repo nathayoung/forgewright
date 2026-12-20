@@ -94,7 +94,8 @@ public sealed partial class ShellViewModel : ObservableObject
     /// <summary>Called after the add-account dialog saved a new account: shows it and downloads its mail.</summary>
     public async Task OnAccountAddedAsync(MailAccount account)
     {
-        Accounts.Add(account);
+        // Signing in again to an existing account (to renew its access) hands back the same account.
+        if (!Accounts.Any(a => a.Id == account.Id)) Accounts.Add(account);
         await RebuildNavAsync();
         await SyncAsync([account]);
         SelectedFolder = FolderItems().FirstOrDefault(f => f.AccountId == account.Id && f.Role == FolderRole.Inbox)

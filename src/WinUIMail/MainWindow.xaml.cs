@@ -42,7 +42,8 @@ public sealed partial class MainWindow : Window
     public async Task ShowAddAccountDialogAsync()
     {
         var dialog = new AddAccountDialog { XamlRoot = Content.XamlRoot };
-        if (await dialog.ShowAsync() == ContentDialogResult.Primary && dialog.ViewModel.AddedAccount is { } account)
+        await dialog.ShowAsync();
+        if (dialog.ViewModel.AddedAccount is { } account)
         {
             // Show the mail page straight away; folders and messages fill in as the first sync runs.
             ContentFrame.Navigate(typeof(MailPage), null, new EntranceNavigationTransitionInfo());

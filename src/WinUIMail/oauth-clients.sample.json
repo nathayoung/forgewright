@@ -1,0 +1,11 @@
+{
+  // Copy this file to oauth-clients.json (same folder) and fill in the IDs.
+  // oauth-clients.json is ignored by git. Steps: docs/sign-in-setup.md
+  "microsoft": {
+    "clientId": "<Application (client) ID from the Microsoft Entra portal>"
+  },
+  "google": {
+    "clientId": "<Client ID from Google Cloud Console, ends in .apps.googleusercontent.com>",
+    "clientSecret": "<Client secret from Google Cloud Console>"
+  }
+}

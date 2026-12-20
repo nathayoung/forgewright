@@ -4,7 +4,10 @@ using WinUIMail.ViewModels;
 
 namespace WinUIMail.Views;
 
-/// <summary>The add-account form. Stays open with an error message until the server accepts the sign-in.</summary>
+/// <summary>
+/// The add-account form. Stays open with an error message until the server accepts the sign-in;
+/// closes itself after a successful Sign in with Microsoft/Google.
+/// </summary>
 public sealed partial class AddAccountDialog : ContentDialog
 {
     public AddAccountDialog()
@@ -14,6 +17,16 @@ public sealed partial class AddAccountDialog : ContentDialog
     }
 
     public AccountSetupViewModel ViewModel { get; }
+
+    private async void OnMicrosoftClick(object sender, Microsoft.UI.Xaml.RoutedEventArgs e)
+    {
+        if (await ViewModel.SignInWithMicrosoftAsync()) Hide();
+    }
+
+    private async void OnGoogleClick(object sender, Microsoft.UI.Xaml.RoutedEventArgs e)
+    {
+        if (await ViewModel.SignInWithGoogleAsync()) Hide();
+    }
 
     private async void OnSignInClick(ContentDialog sender, ContentDialogButtonClickEventArgs args)
     {

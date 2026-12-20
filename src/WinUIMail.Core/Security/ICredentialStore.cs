@@ -3,7 +3,8 @@ using System.Collections.Concurrent;
 namespace WinUIMail.Core.Security;
 
 /// <summary>
-/// Where account passwords live. The WinUI app implements this over Windows Credential
+/// Where account secrets live: the password for password accounts, or the sign-in service's
+/// refresh token for Google accounts. The WinUI app implements this over Windows Credential
 /// Manager (PasswordVault); the core library never writes secrets to SQLite.
 /// </summary>
 public interface ICredentialStore
