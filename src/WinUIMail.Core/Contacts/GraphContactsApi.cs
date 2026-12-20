@@ -113,7 +113,7 @@ public sealed class GraphContactsApi(HttpClient? http = null) : WebApiBase(http)
         Put("companyName", c.Company, original?.Company != c.Company);
         Put("jobTitle", c.JobTitle, original?.JobTitle != c.JobTitle);
         Put("personalNotes", c.Notes, original?.Notes != c.Notes);
-        Put("birthday", c.Birthday?.ToString("yyyy-MM-dd'T'00:00:00'Z'", CultureInfo.InvariantCulture),
+        Put("birthday", (c.Birthday is { } bd ? bd.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + "T00:00:00Z" : null),
             original?.Birthday != c.Birthday);
 
         // Graph keeps at most 3 email addresses.

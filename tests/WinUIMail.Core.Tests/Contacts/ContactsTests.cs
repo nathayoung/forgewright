@@ -286,6 +286,13 @@ public class ContactsApiTests
     }
 
     [Fact]
+    public void Graph_birthday_is_written_as_midnight_UTC()
+    {
+        var body = GraphContactsApi.Body(null, new Contact { DisplayName = "Ann", Birthday = new DateOnly(1990, 5, 1) });
+        Assert.Equal("1990-05-01T00:00:00Z", body["birthday"]);
+    }
+
+    [Fact]
     public async Task Google_reads_people_and_updates_with_a_field_mask_and_etag()
     {
         var api = FakeWebApi.ByRequest(r => r.Method == HttpMethod.Get
