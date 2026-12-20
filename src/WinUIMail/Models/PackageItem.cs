@@ -13,7 +13,7 @@ public sealed class PackageItem(TrackedPackage package)
     public string Title => Package.Title;
 
     /// <summary>"UPS · 1Z5R89390357567127".</summary>
-    public string CarrierAndNumber => $"{Carriers.Name(Package.Carrier)} · {Package.TrackingNumber}";
+    public string CarrierAndNumber => $"{Carriers.Name(Package.Carrier)} · {Carriers.DisplayNumber(Package.TrackingNumber)}";
 
     public string StatusText => ShippingEmails.Describe(Package.Status);
 

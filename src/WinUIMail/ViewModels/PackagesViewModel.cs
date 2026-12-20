@@ -134,7 +134,7 @@ public sealed partial class PackagesViewModel : ObservableObject
     {
         if (TrackingNumbers.Identify(number) is not { } found)
         {
-            return "That doesn't look like a tracking number. Tracking numbers are 8 to 40 letters and digits.";
+            return "That doesn't look like a tracking number. Tracking numbers are 8 to 40 letters and digits; Amazon order numbers look like 114-1234567-1234567.";
         }
 
         await _tracker.Store.AddManualAsync(found, name, DateTimeOffset.UtcNow);

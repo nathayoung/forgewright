@@ -168,6 +168,65 @@ public class PackageTrackerTests
     }
 
     [Fact]
+    public async Task Upgrading_forgets_found_packages_so_mail_is_read_again_but_keeps_typed_in_and_removed_ones()
+    {
+        var dir = Directory.CreateTempSubdirectory("winuimail-packages-").FullName;
+        var path = Path.Combine(dir, "packages.db");
+        try
+        {
+            // A database as the first version left it.
+            await using (var db = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={path}"))
+            {
+                await db.OpenAsync();
+                await using var cmd = db.CreateCommand();
+                cmd.CommandText = """
+                    CREATE TABLE packages (id INTEGER PRIMARY KEY AUTOINCREMENT, tracking_number TEXT NOT NULL UNIQUE,
+                        carrier INTEGER NOT NULL DEFAULT 0, name TEXT, sender TEXT, subject TEXT, status INTEGER NOT NULL DEFAULT 0,
+                        updated_utc INTEGER NOT NULL, added_utc INTEGER NOT NULL, account_id TEXT, mail_message_id INTEGER,
+                        is_manual INTEGER NOT NULL DEFAULT 0, is_hidden INTEGER NOT NULL DEFAULT 0);
+                    CREATE TABLE scanned_messages (message_key TEXT PRIMARY KEY, scanned_utc INTEGER NOT NULL);
+                    INSERT INTO packages (tracking_number, carrier, updated_utc, added_utc) VALUES ('221346946011', 2, 0, 0);
+                    INSERT INTO packages (tracking_number, carrier, updated_utc, added_utc, is_manual) VALUES ('TBA123456789012', 5, 0, 0, 1);
+                    INSERT INTO packages (tracking_number, carrier, updated_utc, added_utc, is_hidden) VALUES ('1Z5R89390357567127', 1, 0, 0, 1);
+                    INSERT INTO scanned_messages VALUES ('id:a@b', 0);
+                    PRAGMA user_version = 1;
+                    """;
+                await cmd.ExecuteNonQueryAsync();
+            }
+
+            var store = new PackageStore(path);
+            await store.InitializeAsync();
+
+            Assert.Equal(["1Z5R89390357567127", "TBA123456789012"],
+                (await store.GetPackagesAsync(includeHidden: true)).Select(p => p.TrackingNumber).Order());
+            Assert.Empty(await store.GetScannedAsync(["id:a@b"]));
+        }
+        finally
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Amazon_emails_without_a_carrier_number_track_the_order()
+    {
+        await using var t = await TempPackageStore.CreateAsync();
+        var mail = new FakeMail();
+        var tracker = new PackageTracker(t.Store, mail, new FakeClock(Now));
+        const string link = "https://www.amazon.com/progress-tracker/package?orderId=114-8128511-9509858&packageIndex=0";
+        mail.Add("Shipped: \"USB Door\" and 3 more items", "shipment-tracking@amazon.com",
+            $"Track package\n{link}\nhttps://www.amazon.com/b/?node=221346946011", Now.AddDays(-2));
+        mail.Add("Delivered: \"USB Door\" and 3 more items", "shipment-tracking@amazon.com",
+            $"Your package was delivered.\n{link}", Now.AddDays(-1));
+
+        await tracker.ScanAsync();
+
+        var p = Assert.Single(await t.Store.GetPackagesAsync());
+        Assert.Equal(("114-8128511-9509858", Carrier.Amazon, PackageStatus.Delivered), (p.TrackingNumber, p.Carrier, p.Status));
+    }
+
+    [Fact]
     public async Task Rename_and_mark_delivered_by_hand()
     {
         await using var t = await TempPackageStore.CreateAsync();

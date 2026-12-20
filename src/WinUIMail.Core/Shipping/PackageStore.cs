@@ -36,6 +36,14 @@ public sealed class PackageStore
             scanned_utc INTEGER NOT NULL
         );
         """,
+
+        // 2: the first rules read numbers inside web links (an Amazon email's product link came out as a
+        // FedEx package) and missed Amazon orders. Forget what they found so recent mail is read again.
+        // Packages typed in, and packages the person removed (so they stay removed), are kept.
+        """
+        DELETE FROM packages WHERE is_manual = 0 AND is_hidden = 0;
+        DELETE FROM scanned_messages;
+        """,
     ];
 
     private readonly string _connectionString;

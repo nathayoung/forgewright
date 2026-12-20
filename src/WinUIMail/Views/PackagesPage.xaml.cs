@@ -93,7 +93,7 @@ public sealed partial class PackagesPage : Page
     /// <summary>Asks for a tracking number (and an optional name) and adds it.</summary>
     private async void Add_Click(object sender, RoutedEventArgs e)
     {
-        var number = new TextBox { Header = "Tracking number", PlaceholderText = "For example 1Z999AA10123456784" };
+        var number = new TextBox { Header = "Tracking number", PlaceholderText = "A tracking number, or an Amazon order number" };
         var name = new TextBox { Header = "Name (optional)", PlaceholderText = "For example New headphones" };
         var problem = new TextBlock
         {
