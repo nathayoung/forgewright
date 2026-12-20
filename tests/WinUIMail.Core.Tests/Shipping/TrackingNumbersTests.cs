@@ -15,7 +15,7 @@ public class TrackingNumbersTests
     [InlineData("TBA123456789012", Carrier.Amazon)]
     public void Recognizes_each_carrier_in_a_shipping_email(string number, Carrier carrier)
     {
-        var found = TrackingNumbers.Find($"Your package is on its way. Tracking number: {number}. Thanks!", shippingContext: true);
+        var found = TrackingNumbers.Find($"Your {Carriers.Name(carrier)} package is on its way. Tracking number: {number}. Thanks!", shippingContext: true);
         Assert.Equal([new FoundTrackingNumber(carrier, number)], found);
     }
 
@@ -35,7 +35,7 @@ public class TrackingNumbersTests
     [Fact]
     public void Digit_only_numbers_need_a_shipping_email()
     {
-        const string text = "Invoice 986578788855 is attached.";
+        const string text = "FedEx invoice 986578788855 is attached.";
         Assert.Empty(TrackingNumbers.Find(text, shippingContext: false));
         Assert.Single(TrackingNumbers.Find(text, shippingContext: true));
     }
@@ -79,7 +79,37 @@ public class TrackingNumbersTests
             found);
     }
 
+    [Fact]
+    public void Fedex_digit_numbers_need_the_word_fedex()
+    {
+        Assert.Empty(TrackingNumbers.Find("Your order shipped. Tracking 986578788855", true));
+        Assert.Equal(Carrier.FedEx, TrackingNumbers.Find("Shipped with FedEx. Tracking 986578788855", true).Single().Carrier);
+    }
+
+    [Fact]
+    public void Numbers_inside_web_addresses_are_not_tracking_numbers()
+    {
+        // From a real Amazon "Shipped" email: a product-category link whose id passes the FedEx check digit.
+        const string text = "Shipped via FedEx? No.\nhttps://www.amazon.com/b/?node=221346946011&ref_=dt-cr\nTrack package";
+        Assert.Empty(TrackingNumbers.Find(text, shippingContext: true));
+    }
+
+    [Fact]
+    public void Amazon_track_package_links_give_the_order()
+    {
+        var found = TrackingNumbers.FindInLinks(
+        [
+            "https://www.amazon.com/gp/r.html?C=2C&U=https%3A%2F%2Fwww.amazon.com%2Fprogress-tracker%2Fpackage%3F_encoding%3DUTF8%26orderId%3D114-8128511-9509858%26packageIndex%3D0%26shipmentId%3DNB5sLMPPq",
+            "https://www.amazon.com/progress-tracker/package?_encoding=UTF8&orderId=114-8128511-9509858&packageIndex=0",
+        ]);
+        Assert.Equal([new FoundTrackingNumber(Carrier.Amazon, "114-8128511-9509858")], found);
+        Assert.Equal("https://www.amazon.com/gp/your-account/order-details?orderID=114-8128511-9509858",
+            Carriers.TrackingPage(Carrier.Amazon, "114-8128511-9509858")!.ToString());
+        Assert.Equal("Order 114-8128511-9509858", Carriers.DisplayNumber("114-8128511-9509858"));
+    }
+
     [Theory]
+    [InlineData("114-8128511-9509858", Carrier.Amazon, "114-8128511-9509858")]
     [InlineData(" 1z5r 8939 0357 5671 27 ", Carrier.Ups, "1Z5R89390357567127")]
     [InlineData("3318810025", Carrier.Dhl, "3318810025")]
     [InlineData("LX123456789DE-XYZ", Carrier.Unknown, "LX123456789DEXYZ")]

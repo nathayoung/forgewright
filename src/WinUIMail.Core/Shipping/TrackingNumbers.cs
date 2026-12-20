@@ -22,12 +22,15 @@ public static partial class TrackingNumbers
     {
         var found = new List<FoundTrackingNumber>();
         if (string.IsNullOrWhiteSpace(text)) return found;
-        var mentionsDhl = DhlWord().IsMatch(text);
+        // Numbers inside web addresses are ids of pages and products, not tracking numbers
+        // (links to carrier pages are read by FindInLinks).
+        text = Url().Replace(text, " ");
+        var mentions = new Mentions(DhlWord().IsMatch(text), FedExWord().IsMatch(text));
 
         foreach (Match m in Candidate().Matches(text))
         {
             var compact = Compact(m.Value);
-            if (Classify(compact, shippingContext, mentionsDhl) is { } carrier) Add(found, carrier, compact);
+            if (Classify(compact, shippingContext, mentions) is { } carrier) Add(found, carrier, compact);
         }
         return found;
     }
@@ -53,9 +56,13 @@ public static partial class TrackingNumbers
                     var compact = Compact(part);
                     if (compact.Length is < 8 or > 40 || !compact.All(char.IsAsciiLetterOrDigit)) continue;
                     // The carrier's own page names the carrier, so no check digit is needed.
-                    Add(found, Classify(compact, true, true) ?? carrier, compact);
+                    Add(found, Classify(compact, true, Mentions.All) ?? carrier, compact);
                 }
             }
+
+            // Amazon hides the carrier's number; its "Track package" links name the order instead.
+            foreach (Match m in AmazonOrderLink().Matches(url))
+                Add(found, Carrier.Amazon, m.Groups["order"].Value);
         }
         return found;
     }
@@ -70,7 +77,8 @@ public static partial class TrackingNumbers
         if (string.IsNullOrWhiteSpace(input)) return null;
         var compact = Compact(input);
         if (compact.Length is < 8 or > 40 || !compact.All(char.IsAsciiLetterOrDigit)) return null;
-        return new FoundTrackingNumber(Classify(compact, true, true) ?? Carrier.Unknown, compact);
+        if (Carriers.IsAmazonOrder(input.Trim())) return new FoundTrackingNumber(Carrier.Amazon, input.Trim());
+        return new FoundTrackingNumber(Classify(compact, true, Mentions.All) ?? Carrier.Unknown, compact);
     }
 
     /// <summary>Uppercase, with spaces and dashes taken out.</summary>
@@ -82,8 +90,14 @@ public static partial class TrackingNumbers
         if (!found.Any(f => f.Number == number)) found.Add(new FoundTrackingNumber(carrier, number));
     }
 
+    /// <summary>Which carriers the email names. Digit-only DHL and FedEx numbers count only when it does.</summary>
+    internal readonly record struct Mentions(bool Dhl, bool FedEx)
+    {
+        public static Mentions All => new(true, true);
+    }
+
     /// <summary>The carrier whose rules <paramref name="n"/> (compact form) passes, or null.</summary>
-    internal static Carrier? Classify(string n, bool shippingContext, bool mentionsDhl)
+    internal static Carrier? Classify(string n, bool shippingContext, Mentions mentions)
     {
         if (n.Length == 18 && n.StartsWith("1Z", StringComparison.Ordinal) && UpsCheck(n)) return Carrier.Ups;
         if (n.Length == 15 && n.StartsWith("TBA", StringComparison.Ordinal) && n[3..].All(char.IsAsciiDigit)) return Carrier.Amazon;
@@ -96,11 +110,13 @@ public static partial class TrackingNumbers
         if (!n.All(char.IsAsciiDigit) || !shippingContext) return null;
         return n.Length switch
         {
-            22 when n.StartsWith("96", StringComparison.Ordinal) && Mod10Weighted31(n[^15..]) => Carrier.FedEx,
-            20 or 22 when n[0] == '9' && Mod10Weighted31(n) => Carrier.Usps,
-            12 when FedEx12Check(n) => Carrier.FedEx,
-            15 when Mod10Weighted31(n) => Carrier.FedEx,
-            10 when mentionsDhl && DhlCheck(n) => Carrier.Dhl,
+            // A check digit alone lets one random number in ten through, so FedEx numbers
+            // (12, 15 or 22 digits) also need the email to say "FedEx".
+            22 when n.StartsWith("96", StringComparison.Ordinal) => mentions.FedEx && Mod10Weighted31(n[^15..]) ? Carrier.FedEx : null,
+            20 or 22 when n[0] == '9' && n[1] is >= '1' and <= '5' && Mod10Weighted31(n) => Carrier.Usps,
+            12 when mentions.FedEx && FedEx12Check(n) => Carrier.FedEx,
+            15 when mentions.FedEx && Mod10Weighted31(n) => Carrier.FedEx,
+            10 when mentions.Dhl && DhlCheck(n) => Carrier.Dhl,
             _ => null,
         };
     }
@@ -170,6 +186,16 @@ public static partial class TrackingNumbers
 
     [GeneratedRegex(@"\bDHL\b", RegexOptions.IgnoreCase)]
     private static partial Regex DhlWord();
+
+    [GeneratedRegex(@"\bFed\s?Ex\b", RegexOptions.IgnoreCase)]
+    private static partial Regex FedExWord();
+
+    [GeneratedRegex(@"(https?://|www\.)[^\s<>""')]+", RegexOptions.IgnoreCase)]
+    private static partial Regex Url();
+
+    // Amazon's own tracking links: progress-tracker/package?...orderId=114-1234567-1234567
+    [GeneratedRegex(@"amazon\.[a-z.]+/(?:progress-tracker/package|gp/your-account/ship-track|gp/css/shiptrack)[^\s""'<>]*?[?&]order[Ii][Dd]=(?<order>\d{3}-\d{7}-\d{7})", RegexOptions.IgnoreCase)]
+    private static partial Regex AmazonOrderLink();
 
     // A carrier tracking link and the parameter (or path part) that holds the number.
     [GeneratedRegex(
