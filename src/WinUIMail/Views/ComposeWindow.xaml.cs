@@ -144,7 +144,8 @@ public sealed partial class ComposeWindow : Window
     public static void Open(ComposeStart start)
     {
         var shell = App.Services.GetRequiredService<ShellViewModel>();
-        var viewModel = new ComposeViewModel(App.Services.GetRequiredService<MailService>(), shell.Accounts.ToList(), start);
+        var viewModel = new ComposeViewModel(App.Services.GetRequiredService<MailService>(),
+            App.Services.GetRequiredService<OutboxViewModel>(), shell.Accounts.ToList(), start);
         var window = new ComposeWindow(viewModel);
         window.Activate();
         _ = viewModel.LoadForwardedAttachmentsAsync();
@@ -204,18 +205,66 @@ public sealed partial class ComposeWindow : Window
 
     // ------------------------------------------------------------ send, discard, close
 
-    private async void Send_Click(object sender, RoutedEventArgs e)
+    private async void Send_Click(object sender, RoutedEventArgs e) => await SendAsync(null);
+
+    private async Task SendAsync(DateTimeOffset? sendAt)
     {
         if (!ViewModel.CanEdit) return;
         if (string.IsNullOrWhiteSpace(ViewModel.Subject) &&
             !await ConfirmAsync("Send without a subject?", "This message has no subject.", "Send", "Don't send"))
             return;
 
-        if (await ViewModel.SendAsync(Typed()) && !ViewModel.HasWarning)
+        if (await ViewModel.SendAsync(Typed(), sendAt))
         {
             _closingConfirmed = true;
             Close();
         }
+    }
+
+    /// <summary>Send later choices, worked out when the menu opens: in an hour, this evening, tomorrow morning, Monday morning, or a picked time.</summary>
+    private void SendLaterMenu_Opening(object sender, object e)
+    {
+        SendLaterMenu.Items.Clear();
+        var now = DateTime.Now;
+        void Add(string label, DateTime at)
+        {
+            var item = new MenuFlyoutItem { Text = $"{label} ({at:ddd h:mm tt})" };
+            item.Click += async (_, _) => await SendAsync(new DateTimeOffset(at));
+            SendLaterMenu.Items.Add(item);
+        }
+
+        Add("In 1 hour", now.AddHours(1));
+        if (now.Hour < 17) Add("This evening", now.Date.AddHours(18));
+        Add("Tomorrow morning", now.Date.AddDays(1).AddHours(8));
+        // Next Monday, unless that is tomorrow (already offered).
+        var daysToMonday = ((int)DayOfWeek.Monday - (int)now.DayOfWeek + 7) % 7;
+        if (daysToMonday == 0) daysToMonday = 7;
+        if (daysToMonday > 1) Add("Monday morning", now.Date.AddDays(daysToMonday).AddHours(8));
+
+        SendLaterMenu.Items.Add(new MenuFlyoutSeparator());
+        var pick = new MenuFlyoutItem { Text = "Pick a date and time..." };
+        pick.Click += async (_, _) => await PickSendTimeAsync();
+        SendLaterMenu.Items.Add(pick);
+    }
+
+    private async Task PickSendTimeAsync()
+    {
+        var tomorrow = DateTime.Today.AddDays(1).AddHours(8);
+        var date = new CalendarDatePicker { Header = "Date", Date = tomorrow, MinDate = DateTime.Today, HorizontalAlignment = HorizontalAlignment.Stretch };
+        var time = new TimePicker { Header = "Time", Time = tomorrow.TimeOfDay, MinuteIncrement = 5, HorizontalAlignment = HorizontalAlignment.Stretch };
+        var dialog = Dialog("Send later", string.Empty, "Schedule", "Cancel");
+        dialog.Content = new StackPanel { Spacing = 12, MinWidth = 280, Children = { date, time } };
+        dialog.DefaultButton = ContentDialogButton.Primary;
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary || date.Date is not { } day) return;
+
+        var at = day.Date + time.Time;
+        if (at <= DateTime.Now)
+        {
+            ViewModel.ErrorMessage = "That time has already passed. Pick a later one.";
+            return;
+        }
+
+        await SendAsync(new DateTimeOffset(at));
     }
 
     private async void Discard_Click(object sender, RoutedEventArgs e)
@@ -229,12 +278,6 @@ public sealed partial class ComposeWindow : Window
     }
 
     private async void SaveDraft_Click(object sender, RoutedEventArgs e) => await ViewModel.SaveDraftAsync(Typed());
-
-    private void CloseWindow_Click(object sender, RoutedEventArgs e)
-    {
-        _closingConfirmed = true;
-        Close();
-    }
 
     /// <summary>Closing with unsaved writing offers to keep it as a draft.</summary>
     private async void AppWindow_Closing(AppWindow sender, AppWindowClosingEventArgs args)

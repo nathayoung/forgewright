@@ -78,6 +78,21 @@ internal static class SchemaMigrations
         """
         ALTER TABLE accounts ADD COLUMN auth_method INTEGER NOT NULL DEFAULT 0;
         """,
+
+        // 3: Outbox: mail waiting to go out (undo send, send later, or no connection), kept until sent.
+        """
+        CREATE TABLE outbox (
+            id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+            account_id          TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+            mime                BLOB NOT NULL,
+            send_at_utc         INTEGER NOT NULL,
+            kind                INTEGER NOT NULL DEFAULT 0,
+            original_message_id INTEGER,
+            last_error          TEXT,
+            created_utc         INTEGER NOT NULL
+        );
+        CREATE INDEX ix_outbox_send_at ON outbox(send_at_utc);
+        """,
     ];
 
     public static int LatestVersion => Scripts.Length;

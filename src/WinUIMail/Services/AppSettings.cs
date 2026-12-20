@@ -34,6 +34,7 @@ public sealed class AppSettings
     private const string PackageNotificationsKey = "PackageNotifications";
     private const string SignaturePrefix = "Signature.";
     private const string SignatureOnRepliesKey = "SignatureOnReplies";
+    private const string UndoSendKey = "UndoSendSeconds";
 
     private readonly IPropertySet _values = ApplicationData.Current.LocalSettings.Values;
 
@@ -241,6 +242,16 @@ public sealed class AppSettings
     {
         get => _values[SignatureOnRepliesKey] is not bool b || b;
         set => _values[SignatureOnRepliesKey] = value;
+    }
+
+    /// <summary>The choices for <see cref="UndoSendSeconds"/>, in Settings' order.</summary>
+    public static IReadOnlyList<int> UndoSendChoices { get; } = [0, 5, 10, 20, 30];
+
+    /// <summary>How long sent mail waits in the Outbox, so Undo can still stop it. 10 seconds unless changed.</summary>
+    public int UndoSendSeconds
+    {
+        get => _values[UndoSendKey] is int i && UndoSendChoices.Contains(i) ? i : 10;
+        set => _values[UndoSendKey] = value;
     }
 
     /// <summary>Whether the account's folders show in the folder pane (folded away when false).</summary>

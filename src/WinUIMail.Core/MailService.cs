@@ -269,9 +269,118 @@ public sealed class MailService
         long? originalMessageId = null, CancellationToken ct = default)
     {
         var account = await RequireAccountAsync(accountId, ct).ConfigureAwait(false);
-        var credential = await GetCredentialAsync(account, ct).ConfigureAwait(false);
+        return await SendMimeAndFileAsync(account, message.ToMimeMessage(account, _clock), kind, originalMessageId, ct)
+            .ConfigureAwait(false);
+    }
+
+    // ------------------------------------------------------------------ outbox
+
+    /// <summary>
+    /// Puts a finished message in the Outbox, to go out at <paramref name="sendAt"/> (a few seconds from now for undo
+    /// send, later for Send later). <see cref="SendDueAsync"/> sends it. Returns its Outbox id.
+    /// </summary>
+    public async Task<long> QueueAsync(Guid accountId, OutgoingMessage message, DateTimeOffset sendAt,
+        ComposeKind kind = ComposeKind.New, long? originalMessageId = null, CancellationToken ct = default)
+    {
+        var account = await RequireAccountAsync(accountId, ct).ConfigureAwait(false);
         var mime = message.ToMimeMessage(account, _clock);
+        using var bytes = new MemoryStream();
+        await mime.WriteToAsync(bytes, ct).ConfigureAwait(false);
+        return await _store.AddToOutboxAsync(new OutboxItem
+        {
+            AccountId = account.Id,
+            Mime = bytes.ToArray(),
+            SendAtUtc = sendAt.ToUniversalTime(),
+            Kind = kind,
+            OriginalMessageId = originalMessageId,
+            CreatedUtc = _clock.GetUtcNow(),
+        }, ct).ConfigureAwait(false);
+    }
+
+    public Task<IReadOnlyList<OutboxItem>> GetOutboxAsync(CancellationToken ct = default) => _store.GetOutboxAsync(ct);
+
+    /// <summary>
+    /// Takes a message out of the Outbox before it goes (Undo, or Edit), returning it so it can be opened again in the
+    /// new mail window. Null when it has already been sent.
+    /// </summary>
+    public async Task<OutboxItem?> TakeBackAsync(long outboxId, CancellationToken ct = default)
+    {
+        var item = (await _store.GetOutboxAsync(ct).ConfigureAwait(false)).FirstOrDefault(i => i.Id == outboxId);
+        if (item is null) return null;
+        lock (_sending)
+        {
+            // Claimed like a send, so a sending pass that starts now skips it.
+            if (!_sending.Add(outboxId)) return null;
+        }
+
+        try
+        {
+            return await _store.RemoveFromOutboxAsync(outboxId, ct).ConfigureAwait(false) ? item : null;
+        }
+        finally
+        {
+            lock (_sending) _sending.Remove(outboxId);
+        }
+    }
+
+    /// <summary>Moves a waiting message's send time (Send now = now).</summary>
+    public Task RescheduleAsync(long outboxId, DateTimeOffset sendAt, CancellationToken ct = default) =>
+        _store.SetOutboxSendAtAsync(outboxId, sendAt.ToUniversalTime(), ct);
+
+    /// <summary>Outbox items being sent right now, which can no longer be taken back.</summary>
+    private readonly HashSet<long> _sending = [];
+
+    /// <summary>
+    /// Sends every Outbox message whose time has come (up to <paramref name="until"/>, default now). A message that
+    /// can't go (offline, sign-in expired) stays with its error, and is tried again on the next call.
+    /// </summary>
+    public async Task<IReadOnlyList<OutboxResult>> SendDueAsync(DateTimeOffset? until = null, CancellationToken ct = default)
+    {
+        var limit = (until ?? _clock.GetUtcNow()).ToUniversalTime();
+        var results = new List<OutboxResult>();
+        foreach (var item in await _store.GetOutboxAsync(ct).ConfigureAwait(false))
+        {
+            if (item.SendAtUtc > limit) break;
+            lock (_sending)
+            {
+                if (!_sending.Add(item.Id)) continue;
+            }
+
+            try
+            {
+                var account = await RequireAccountAsync(item.AccountId, ct).ConfigureAwait(false);
+                string? problem;
+                try
+                {
+                    problem = await SendMimeAndFileAsync(account, item.ToMimeMessage(), item.Kind, item.OriginalMessageId, ct,
+                        afterSend: () => _store.RemoveFromOutboxAsync(item.Id, ct)).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    var error = MailErrorMessages.Describe(ex);
+                    await _store.SetOutboxErrorAsync(item.Id, error, ct).ConfigureAwait(false);
+                    results.Add(new OutboxResult(item, Sent: false, error));
+                    continue;
+                }
+
+                results.Add(new OutboxResult(item, Sent: true, problem));
+            }
+            finally
+            {
+                lock (_sending) _sending.Remove(item.Id);
+            }
+        }
+
+        return results;
+    }
+
+    /// <summary>Sends, then files the sent message (Sent copy, draft removed, original marked answered).</summary>
+    private async Task<string?> SendMimeAndFileAsync(MailAccount account, MimeKit.MimeMessage mime, ComposeKind kind,
+        long? originalMessageId, CancellationToken ct, Func<Task>? afterSend = null)
+    {
+        var credential = await GetCredentialAsync(account, ct).ConfigureAwait(false);
         await _sender.SendAsync(account, credential, mime, ct).ConfigureAwait(false);
+        if (afterSend is not null) await afterSend().ConfigureAwait(false);
 
         // Sent: from here on nothing may throw, or the window would offer to send it again.
         try

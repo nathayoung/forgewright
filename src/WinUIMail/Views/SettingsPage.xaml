@@ -184,6 +184,19 @@
                     </toolkit:SettingsCard.HeaderIcon>
                     <ToggleSwitch x:Name="SignatureOnRepliesSwitch" Toggled="SignatureOnRepliesSwitch_Toggled" />
                 </toolkit:SettingsCard>
+                <toolkit:SettingsCard Description="Sent mail waits this long, with an Undo button, before it goes" Header="Undo send">
+                    <toolkit:SettingsCard.HeaderIcon>
+                        <FontIcon Glyph="&#xE7A7;" />
+                    </toolkit:SettingsCard.HeaderIcon>
+                    <!-- Same order as AppSettings.UndoSendChoices. -->
+                    <ComboBox x:Name="UndoSendCombo" SelectionChanged="UndoSendCombo_SelectionChanged">
+                        <x:String>Off</x:String>
+                        <x:String>5 seconds</x:String>
+                        <x:String>10 seconds</x:String>
+                        <x:String>20 seconds</x:String>
+                        <x:String>30 seconds</x:String>
+                    </ComboBox>
+                </toolkit:SettingsCard>
 
                 <!-- ===== Packages ===== -->
                 <TextBlock Style="{StaticResource SectionHeaderStyle}" Text="Packages" />

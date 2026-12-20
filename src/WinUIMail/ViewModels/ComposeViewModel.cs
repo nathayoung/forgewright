@@ -31,10 +31,12 @@ public sealed partial class ComposeViewModel : ObservableObject
     public const long AttachmentLimitBytes = 18 * 1024 * 1024;
 
     private readonly MailService _mail;
+    private readonly OutboxViewModel _outbox;
 
-    public ComposeViewModel(MailService mail, IReadOnlyList<MailAccount> accounts, ComposeStart start)
+    public ComposeViewModel(MailService mail, OutboxViewModel outbox, IReadOnlyList<MailAccount> accounts, ComposeStart start)
     {
         _mail = mail;
+        _outbox = outbox;
         Start = start;
         Accounts = accounts;
         SelectedAccount = accounts.FirstOrDefault(a => a.Id == start.AccountId) ?? accounts.FirstOrDefault();
@@ -125,13 +127,7 @@ public sealed partial class ComposeViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(HasError))]
     public partial string? ErrorMessage { get; set; }
 
-    /// <summary>Shown after a send that went out but couldn't be filed in Sent.</summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasWarning))]
-    public partial string? WarningMessage { get; set; }
-
     public bool HasError => !string.IsNullOrEmpty(ErrorMessage);
-    public bool HasWarning => !string.IsNullOrEmpty(WarningMessage);
     public bool CanEdit => !IsSending && !IsSent;
 
     /// <summary>Anything not yet sent or saved as a draft, worth asking about before the window closes.</summary>
@@ -229,8 +225,11 @@ public sealed partial class ComposeViewModel : ObservableObject
         return true;
     }
 
-    /// <summary>Checks the addresses, then sends. True once it has gone out.</summary>
-    public async Task<bool> SendAsync(ComposedText typed)
+    /// <summary>
+    /// Checks the addresses, then hands the message to the Outbox: it goes after the undo-send seconds, or at
+    /// <paramref name="sendAt"/> (Send later), or once the connection is back. True once it is in the Outbox.
+    /// </summary>
+    public async Task<bool> SendAsync(ComposedText typed, DateTimeOffset? sendAt = null)
     {
         ErrorMessage = null;
         if (SelectedAccount is not { } account)
@@ -261,15 +260,15 @@ public sealed partial class ComposeViewModel : ObservableObject
         try
         {
             // A reply sent from another account doesn't mark the original (it lives in a different mailbox).
-            WarningMessage = await _mail.SendAndFileAsync(account.Id, message, Start.Kind,
-                account.Id == Start.AccountId ? Start.OriginalMessageId : null);
+            await _outbox.SendAsync(account.Id, message, Start.Kind,
+                account.Id == Start.AccountId ? Start.OriginalMessageId : null, sendAt);
             IsSent = true;
             await DeleteDraftElsewhereAsync(account.Id);
             return true;
         }
         catch (Exception ex)
         {
-            ErrorMessage = $"Not sent. {MailErrorMessages.Describe(ex)}";
+            ErrorMessage = $"Couldn't send it. {ex.Message}";
             return false;
         }
         finally

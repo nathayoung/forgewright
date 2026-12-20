@@ -17,6 +17,7 @@ public sealed partial class MainWindow : Window
     {
         ViewModel = App.Services.GetRequiredService<ShellViewModel>();
         _settings = App.Services.GetRequiredService<Services.AppSettings>();
+        Outbox = App.Services.GetRequiredService<OutboxViewModel>();
         InitializeComponent();
 
         // Draw our own title bar over the Mica backdrop.
@@ -27,6 +28,15 @@ public sealed partial class MainWindow : Window
         Closed += (_, _) => SaveWindowSize();
         NavView.IsPaneOpen = _settings.FolderPaneOpen;
         AddShortcuts();
+
+        // The Outbox: Undo for just-sent mail, and what waits for later or for a connection.
+        Outbox.Reopen += (_, start) => Views.ComposeWindow.Open(start);
+        Outbox.Problem += (_, problem) =>
+        {
+            SendNoteBar.Message = problem;
+            SendNoteBar.IsOpen = true;
+        };
+        AppWindow.Closing += AppWindow_Closing;
 
         // The theme picked in Settings (light, dark, or follow Windows).
         _settings.ApplyTheme(this);
@@ -39,6 +49,37 @@ public sealed partial class MainWindow : Window
     }
 
     public ShellViewModel ViewModel { get; }
+
+    public OutboxViewModel Outbox { get; }
+
+    private bool _outboxFlushed;
+
+    /// <summary>
+    /// Mail still in its undo seconds goes out before Moth closes, instead of waiting for the next start. (Send later
+    /// mail stays in the Outbox and goes when its time has come and Moth is open.)
+    /// </summary>
+    private async void AppWindow_Closing(Microsoft.UI.Windowing.AppWindow sender, Microsoft.UI.Windowing.AppWindowClosingEventArgs args)
+    {
+        var undoWindow = TimeSpan.FromSeconds(_settings.UndoSendSeconds + 5);
+        if (_outboxFlushed || !Outbox.HasDueWithin(undoWindow)) return;
+        args.Cancel = true;
+        _outboxFlushed = true;
+        AppWindow.Hide();
+        await Outbox.FlushAsync(undoWindow);
+        Close();
+    }
+
+    private async void UndoSend_Click(object sender, RoutedEventArgs e) => await Outbox.UndoAsync(Outbox.Undoable);
+
+    private async void OutboxSendNow_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.Tag is OutboxEntry entry) await Outbox.SendNowAsync(entry);
+    }
+
+    private async void OutboxEdit_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.Tag is OutboxEntry entry) await Outbox.UndoAsync(entry);
+    }
 
     private readonly Services.AppSettings _settings;
 
