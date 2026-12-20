@@ -4,13 +4,14 @@
     <Platform Name="ARM64" />
   </Configurations>
   <Folder Name="/src/">
-    <Project Path="src/WinUIMail.Core/WinUIMail.Core.csproj">
-      <Platform Project="Any CPU" />
-    </Project>
+    <!-- The app comes first so Visual Studio picks it as the startup project (what F5 runs). -->
     <Project Path="src/WinUIMail/WinUIMail.csproj">
       <Platform Solution="*|x64" Project="x64" />
       <Platform Solution="*|ARM64" Project="ARM64" />
       <Deploy />
+    </Project>
+    <Project Path="src/WinUIMail.Core/WinUIMail.Core.csproj">
+      <Platform Project="Any CPU" />
     </Project>
   </Folder>
   <Folder Name="/tests/">
