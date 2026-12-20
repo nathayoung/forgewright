@@ -11,7 +11,7 @@
         <MicaBackdrop />
     </Window.SystemBackdrop>
 
-    <Grid x:Name="RootGrid" Loaded="RootGrid_Loaded">
+    <Grid x:Name="RootGrid" Loaded="RootGrid_Loaded" SizeChanged="RootGrid_SizeChanged">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -92,7 +92,9 @@
                 <ImageIconSource ImageSource="ms-appx:///Assets/StoreLogo.png" />
             </TitleBar.IconSource>
             <TitleBar.Content>
+                <!-- MinWidth shrinks with the window (RootGrid_SizeChanged). -->
                 <AutoSuggestBox
+                    x:Name="SearchBox"
                     MinWidth="320"
                     MaxWidth="560"
                     VerticalAlignment="Center"
@@ -114,7 +116,11 @@
             Severity="Warning"
             Title="Couldn't check mail" />
 
-        <!-- Pane 1: folders. The content frame hosts the message list and reading pane, settings, or the welcome page. -->
+        <!--
+            Pane 1: folders. The content frame hosts the message list and reading pane, settings, or the welcome page.
+            In narrow windows the pane tucks away and opens over the page from the title bar button
+            (PaneDisplayMode is switched between Left and LeftMinimal in RootGrid_SizeChanged).
+        -->
         <NavigationView
             x:Name="NavView"
             Grid.Row="2"
@@ -123,8 +129,10 @@
             IsSettingsVisible="True"
             MenuItemTemplateSelector="{StaticResource NavItemTemplateSelector}"
             MenuItemsSource="{x:Bind ViewModel.NavItems}"
-            OpenPaneLength="240"
+            OpenPaneLength="260"
+            PaneClosed="NavView_PaneChanged"
             PaneDisplayMode="Left"
+            PaneOpened="NavView_PaneChanged"
             SelectionChanged="NavView_SelectionChanged">
 
             <NavigationView.PaneHeader>

@@ -4,11 +4,157 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:models="using:WinUIMail.Models"
+    xmlns:local="using:WinUIMail.Views"
     Background="Transparent">
+
+    <!-- The message list's two row styles (Settings > Message list, or the View menu above the list). -->
+    <Page.Resources>
+        <!-- Comfortable: sender picture, sender, subject and a preview line. -->
+        <DataTemplate x:Key="ComfortableTemplate" x:DataType="models:MessageItem">
+            <Grid Padding="0,10" ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <!-- The account's color (Settings > Accounts). -->
+                <Rectangle
+                    Width="4"
+                    Margin="-4,0,-6,0"
+                    Fill="{x:Bind AccountBrush, Mode=OneWay}"
+                    RadiusX="2"
+                    RadiusY="2" />
+
+                <PersonPicture
+                    Grid.Column="1"
+                    Width="36"
+                    Height="36"
+                    VerticalAlignment="Top"
+                    DisplayName="{x:Bind FromName}" />
+
+                <StackPanel Grid.Column="2" Spacing="2">
+                    <TextBlock
+                        Style="{StaticResource BodyStrongTextBlockStyle}"
+                        Text="{x:Bind FromName}"
+                        TextTrimming="CharacterEllipsis" />
+                    <TextBlock
+                        Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                        Text="{x:Bind Subject}"
+                        TextTrimming="CharacterEllipsis"
+                        Visibility="{x:Bind IsUnread, Mode=OneWay}" />
+                    <TextBlock
+                        Text="{x:Bind Subject}"
+                        TextTrimming="CharacterEllipsis"
+                        Visibility="{x:Bind IsRead, Mode=OneWay}" />
+                    <TextBlock
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        MaxLines="1"
+                        Style="{StaticResource CaptionTextBlockStyle}"
+                        Text="{x:Bind Preview, Mode=OneWay}"
+                        TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+
+                <StackPanel
+                    Grid.Column="3"
+                    HorizontalAlignment="Right"
+                    Spacing="6">
+                    <TextBlock
+                        HorizontalAlignment="Right"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Style="{StaticResource CaptionTextBlockStyle}"
+                        Text="{x:Bind ReceivedDisplay}" />
+                    <StackPanel
+                        HorizontalAlignment="Right"
+                        Orientation="Horizontal"
+                        Spacing="6">
+                        <FontIcon
+                            FontSize="12"
+                            Glyph="&#xE723;"
+                            ToolTipService.ToolTip="Has attachments"
+                            Visibility="{x:Bind HasAttachments}" />
+                        <FontIcon
+                            FontSize="12"
+                            Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                            Glyph="&#xE7C1;"
+                            ToolTipService.ToolTip="Flagged"
+                            Visibility="{x:Bind IsFlagged, Mode=OneWay}" />
+                    </StackPanel>
+                </StackPanel>
+            </Grid>
+        </DataTemplate>
+        <!-- Compact: two short lines, no picture or preview, so more messages fit. -->
+        <DataTemplate x:Key="CompactTemplate" x:DataType="models:MessageItem">
+            <Grid Padding="0,6" ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <Rectangle
+                    Grid.RowSpan="2"
+                    Width="4"
+                    Margin="-4,0,-2,0"
+                    Fill="{x:Bind AccountBrush, Mode=OneWay}"
+                    RadiusX="2"
+                    RadiusY="2" />
+                <TextBlock
+                    Grid.Column="1"
+                    Style="{StaticResource BodyStrongTextBlockStyle}"
+                    Text="{x:Bind FromName}"
+                    TextTrimming="CharacterEllipsis" />
+                <TextBlock
+                    Grid.Column="2"
+                    VerticalAlignment="Center"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Style="{StaticResource CaptionTextBlockStyle}"
+                    Text="{x:Bind ReceivedDisplay}" />
+                <TextBlock
+                    Grid.Row="1"
+                    Grid.Column="1"
+                    Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                    Text="{x:Bind Subject}"
+                    TextTrimming="CharacterEllipsis"
+                    Visibility="{x:Bind IsUnread, Mode=OneWay}" />
+                <TextBlock
+                    Grid.Row="1"
+                    Grid.Column="1"
+                    Text="{x:Bind Subject}"
+                    TextTrimming="CharacterEllipsis"
+                    Visibility="{x:Bind IsRead, Mode=OneWay}" />
+                <StackPanel
+                    Grid.Row="1"
+                    Grid.Column="2"
+                    HorizontalAlignment="Right"
+                    VerticalAlignment="Center"
+                    Orientation="Horizontal"
+                    Spacing="6">
+                    <FontIcon
+                        FontSize="12"
+                        Glyph="&#xE723;"
+                        ToolTipService.ToolTip="Has attachments"
+                        Visibility="{x:Bind HasAttachments}" />
+                    <FontIcon
+                        FontSize="12"
+                        Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                        Glyph="&#xE7C1;"
+                        ToolTipService.ToolTip="Flagged"
+                        Visibility="{x:Bind IsFlagged, Mode=OneWay}" />
+                </StackPanel>
+            </Grid>
+        </DataTemplate>
+    </Page.Resources>
 
     <!--
         Panes 2 and 3: message list and reading pane, sitting on a layer over Mica.
         The rows and columns are set in code (ApplyLayout) for the reading pane choice: right, bottom or off.
+        When the window is too small for the choice, the page shows one pane at a time until it grows again.
     -->
     <Grid
         x:Name="PaneGrid"
@@ -47,15 +193,15 @@
                     ToolTipService.ToolTip="{x:Bind Shell.StatusText, Mode=OneWay}">
                     <StackPanel Orientation="Horizontal" Spacing="6">
                         <FontIcon FontSize="14" Glyph="&#xE72C;" />
-                        <TextBlock Text="Sync" />
+                        <TextBlock x:Name="SyncLabel" Text="Sync" />
                     </StackPanel>
                 </Button>
-                <!-- Where the reading pane goes; also in Settings. -->
+                <!-- View menu: where the reading pane goes and how roomy the list is; also in Settings. -->
                 <DropDownButton
                     Grid.Column="3"
-                    AutomationProperties.Name="Reading pane"
+                    AutomationProperties.Name="View options"
                     Style="{StaticResource SubtleButtonStyle}"
-                    ToolTipService.ToolTip="Reading pane">
+                    ToolTipService.ToolTip="View options">
                     <FontIcon FontSize="14" Glyph="&#xE89F;" />
                     <DropDownButton.Flyout>
                         <MenuFlyout Placement="BottomEdgeAlignedRight">
@@ -77,6 +223,19 @@
                                 GroupName="ReadingPane"
                                 Tag="Off"
                                 Text="No reading pane" />
+                            <MenuFlyoutSeparator />
+                            <RadioMenuFlyoutItem
+                                x:Name="ComfortableItem"
+                                Click="DensityItem_Click"
+                                GroupName="Density"
+                                Tag="Comfortable"
+                                Text="Comfortable list" />
+                            <RadioMenuFlyoutItem
+                                x:Name="CompactItem"
+                                Click="DensityItem_Click"
+                                GroupName="Density"
+                                Tag="Compact"
+                                Text="Compact list" />
                         </MenuFlyout>
                     </DropDownButton.Flyout>
                 </DropDownButton>
@@ -97,91 +256,13 @@
                 Grid.Row="1"
                 Padding="4,0,4,8"
                 ItemsSource="{x:Bind ViewModel.Messages}"
+                ItemTemplate="{StaticResource ComfortableTemplate}"
                 SelectedItem="{x:Bind ViewModel.SelectedMessage, Mode=TwoWay}"
-                SelectionMode="Single">
-                <ListView.ItemTemplate>
-                    <DataTemplate x:DataType="models:MessageItem">
-                        <Grid Padding="0,10" ColumnSpacing="12">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-
-                            <!-- The account's color (Settings > Accounts). -->
-                            <Rectangle
-                                Width="4"
-                                Margin="-4,0,-6,0"
-                                Fill="{x:Bind AccountBrush, Mode=OneWay}"
-                                RadiusX="2"
-                                RadiusY="2" />
-
-                            <PersonPicture
-                                Grid.Column="1"
-                                Width="36"
-                                Height="36"
-                                VerticalAlignment="Top"
-                                DisplayName="{x:Bind FromName}" />
-
-                            <StackPanel Grid.Column="2" Spacing="2">
-                                <TextBlock
-                                    Style="{StaticResource BodyStrongTextBlockStyle}"
-                                    Text="{x:Bind FromName}"
-                                    TextTrimming="CharacterEllipsis" />
-                                <TextBlock
-                                    Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
-                                    Text="{x:Bind Subject}"
-                                    TextTrimming="CharacterEllipsis"
-                                    Visibility="{x:Bind IsUnread, Mode=OneWay}" />
-                                <TextBlock
-                                    Text="{x:Bind Subject}"
-                                    TextTrimming="CharacterEllipsis"
-                                    Visibility="{x:Bind IsRead, Mode=OneWay}" />
-                                <TextBlock
-                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                    MaxLines="1"
-                                    Style="{StaticResource CaptionTextBlockStyle}"
-                                    Text="{x:Bind Preview, Mode=OneWay}"
-                                    TextTrimming="CharacterEllipsis" />
-                            </StackPanel>
-
-                            <StackPanel
-                                Grid.Column="3"
-                                HorizontalAlignment="Right"
-                                Spacing="6">
-                                <TextBlock
-                                    HorizontalAlignment="Right"
-                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                    Style="{StaticResource CaptionTextBlockStyle}"
-                                    Text="{x:Bind ReceivedDisplay}" />
-                                <StackPanel
-                                    HorizontalAlignment="Right"
-                                    Orientation="Horizontal"
-                                    Spacing="6">
-                                    <FontIcon
-                                        FontSize="12"
-                                        Glyph="&#xE723;"
-                                        ToolTipService.ToolTip="Has attachments"
-                                        Visibility="{x:Bind HasAttachments}" />
-                                    <FontIcon
-                                        FontSize="12"
-                                        Foreground="{ThemeResource SystemFillColorCriticalBrush}"
-                                        Glyph="&#xE7C1;"
-                                        ToolTipService.ToolTip="Flagged"
-                                        Visibility="{x:Bind IsFlagged, Mode=OneWay}" />
-                                </StackPanel>
-                            </StackPanel>
-                        </Grid>
-                    </DataTemplate>
-                </ListView.ItemTemplate>
-            </ListView>
+                SelectionMode="Single" />
         </Grid>
 
-        <Rectangle x:Name="PaneDivider" Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
-
         <!-- Reading pane -->
-        <Grid x:Name="ReadingPane">
+        <Grid x:Name="ReadingPane" SizeChanged="ReadingPane_SizeChanged">
             <Grid Visibility="{x:Bind ViewModel.HasSelection, Mode=OneWay}">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
@@ -190,8 +271,10 @@
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
 
+                <!-- Labels hide in a narrow reading pane; what still doesn't fit goes in the "..." menu. -->
                 <CommandBar
-                    HorizontalAlignment="Left"
+                    x:Name="ReadingCommands"
+                    HorizontalAlignment="Stretch"
                     Background="Transparent"
                     DefaultLabelPosition="Right"
                     IsOpen="False">
@@ -257,6 +340,7 @@
                     Severity="Error" />
 
                 <StackPanel
+                    x:Name="MessageHeader"
                     Grid.Row="2"
                     Padding="24,8,24,16"
                     Spacing="12">
@@ -332,7 +416,10 @@
                     (MailBodyRenderer), so no web browser engine runs inside Moth. Plain-text mail shows as text.
                 -->
                 <Grid Grid.Row="3">
-                    <ScrollViewer Padding="24,0,24,24" Visibility="{x:Bind ViewModel.ShowText, Mode=OneWay}">
+                    <ScrollViewer
+                        x:Name="TextScroller"
+                        Padding="24,0,24,24"
+                        Visibility="{x:Bind ViewModel.ShowText, Mode=OneWay}">
                         <TextBlock
                             IsTextSelectionEnabled="True"
                             Text="{x:Bind ViewModel.BodyText, Mode=OneWay, FallbackValue=''}"
@@ -368,5 +455,8 @@
                     Text="Select a message to read" />
             </StackPanel>
         </Grid>
+
+        <!-- The divider between list and message; drag to resize (placed last so it sits on top). -->
+        <local:PaneSplitter x:Name="PaneDivider" />
     </Grid>
 </Page>

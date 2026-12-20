@@ -2,11 +2,12 @@ using Microsoft.UI.Xaml;
 using Windows.Foundation.Collections;
 using Windows.Storage;
 using WinUIMail.Core.Appearance;
+using WinUIMail.Core.Calendar;
 
 namespace WinUIMail.Services;
 
 /// <summary>
-/// The person's display choices (theme, reading pane, account colors), saved in the app's
+/// The person's display choices (theme, reading pane, list density, account colors, window size), saved in the app's
 /// Windows settings store (ApplicationData.LocalSettings), so they survive restarts and updates.
 /// Removing the app removes them. Change events fire on the UI thread that made the change.
 /// </summary>
@@ -16,11 +17,22 @@ public sealed class AppSettings
     private const string ReadingPaneKey = "ReadingPane";
     private const string AccountColorPrefix = "AccountColor.";
     private const string CalendarRemindersKey = "CalendarReminders";
+    private const string ListDensityKey = "MessageListDensity";
+    private const string ListWidthKey = "MessageListWidth";
+    private const string ListFractionKey = "MessageListFraction";
+    private const string CalendarViewKey = "CalendarView";
+    private const string FolderPaneOpenKey = "FolderPaneOpen";
+    private const string WindowWidthKey = "WindowWidth";
+    private const string WindowHeightKey = "WindowHeight";
+    private const string WindowMaximizedKey = "WindowMaximized";
 
     private readonly IPropertySet _values = ApplicationData.Current.LocalSettings.Values;
 
     /// <summary>Raised after <see cref="ReadingPane"/> changes.</summary>
     public event EventHandler? ReadingPaneChanged;
+
+    /// <summary>Raised after <see cref="ListDensity"/> changes.</summary>
+    public event EventHandler? ListDensityChanged;
 
     /// <summary>Raised with the account's id after its color changes.</summary>
     public event EventHandler<Guid>? AccountColorChanged;
@@ -59,6 +71,65 @@ public sealed class AppSettings
             _values[ReadingPaneKey] = (int)value;
             ReadingPaneChanged?.Invoke(this, EventArgs.Empty);
         }
+    }
+
+    /// <summary>Comfortable (picture and preview) or compact message list rows.</summary>
+    public MessageListDensity ListDensity
+    {
+        get => _values[ListDensityKey] is int i && Enum.IsDefined((MessageListDensity)i) ? (MessageListDensity)i : MessageListDensity.Comfortable;
+        set
+        {
+            if (value == ListDensity) return;
+            _values[ListDensityKey] = (int)value;
+            ListDensityChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    /// <summary>Message list width the person dragged to (reading pane on the right); NaN until they do.</summary>
+    public double MessageListWidth
+    {
+        get => _values[ListWidthKey] is double d ? d : double.NaN;
+        set => _values[ListWidthKey] = value;
+    }
+
+    /// <summary>The list's share of the height with the reading pane at the bottom; NaN until dragged.</summary>
+    public double MessageListFraction
+    {
+        get => _values[ListFractionKey] is double d ? d : double.NaN;
+        set => _values[ListFractionKey] = value;
+    }
+
+    /// <summary>The calendar view last picked (month, week or agenda). The page shows a smaller one when it doesn't fit.</summary>
+    public CalendarViewMode CalendarView
+    {
+        get => _values[CalendarViewKey] is int i && Enum.IsDefined((CalendarViewMode)i) ? (CalendarViewMode)i : CalendarViewMode.Month;
+        set => _values[CalendarViewKey] = (int)value;
+    }
+
+    /// <summary>Whether the folder pane is open (wide windows; narrow windows always tuck it away).</summary>
+    public bool FolderPaneOpen
+    {
+        get => _values[FolderPaneOpenKey] is not bool b || b;
+        set => _values[FolderPaneOpenKey] = value;
+    }
+
+    /// <summary>The window's size in screen pixels when Moth last closed, or null the first time.</summary>
+    public (int Width, int Height)? WindowSize
+    {
+        get => _values[WindowWidthKey] is int w && _values[WindowHeightKey] is int h && w > 0 && h > 0 ? (w, h) : null;
+        set
+        {
+            if (value is not { } size) return;
+            _values[WindowWidthKey] = size.Width;
+            _values[WindowHeightKey] = size.Height;
+        }
+    }
+
+    /// <summary>Whether the window was maximized when Moth last closed.</summary>
+    public bool WindowMaximized
+    {
+        get => _values[WindowMaximizedKey] is bool b && b;
+        set => _values[WindowMaximizedKey] = value;
     }
 
     /// <summary>Whether event reminders show as Windows notifications. On unless turned off.</summary>
