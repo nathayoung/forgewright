@@ -32,12 +32,14 @@ public sealed partial class MailPage : Page
         PaneDivider.ResetRequested += Divider_ResetRequested;
         AddShortcuts();
         SyncFilterMenu();
+        ApplyTextSize();
 
         Loaded += (_, _) =>
         {
             ViewModel.PropertyChanged += ViewModel_PropertyChanged;
             _settings.ReadingPaneChanged += Settings_ReadingPaneChanged;
             _settings.ListDensityChanged += Settings_ListDensityChanged;
+            _settings.ReadingTextSizeChanged += Settings_ReadingTextSizeChanged;
             ApplyLayout();
             ApplyDensity();
             _ = ShowHtmlAsync(ViewModel.BodyHtml);
@@ -47,6 +49,7 @@ public sealed partial class MailPage : Page
             ViewModel.PropertyChanged -= ViewModel_PropertyChanged;
             _settings.ReadingPaneChanged -= Settings_ReadingPaneChanged;
             _settings.ListDensityChanged -= Settings_ListDensityChanged;
+            _settings.ReadingTextSizeChanged -= Settings_ReadingTextSizeChanged;
         };
     }
 
@@ -76,6 +79,20 @@ public sealed partial class MailPage : Page
     private void Settings_ReadingPaneChanged(object? sender, EventArgs e) => ApplyLayout();
 
     private void Settings_ListDensityChanged(object? sender, EventArgs e) => ApplyDensity();
+
+    /// <summary>New reading text size: resize the plain text and redraw the open HTML message (its headings scale too).</summary>
+    private void Settings_ReadingTextSizeChanged(object? sender, EventArgs e)
+    {
+        ApplyTextSize();
+        _ = ShowHtmlAsync(ViewModel.BodyHtml);
+    }
+
+    private void ApplyTextSize()
+    {
+        var size = _settings.ReadingTextSize.FontSize();
+        HtmlBodyHost.FontSize = size;
+        PlainBody.FontSize = size;
+    }
 
     /// <summary>Where the reading pane is right now: the setting, or one pane at a time when the window is too small for it.</summary>
     private ReadingPanePosition _effective;
@@ -288,6 +305,13 @@ public sealed partial class MailPage : Page
         Add(VirtualKey.Insert, VirtualKeyModifiers.None, typing: false, () => ViewModel.ToggleFlagAsync(ViewModel.SelectedMessage));
         Add(VirtualKey.Q, VirtualKeyModifiers.Control, typing: true, () => ViewModel.SetReadAsync(ViewModel.SelectedMessage, true));
         Add(VirtualKey.U, VirtualKeyModifiers.Control, typing: true, () => ViewModel.SetReadAsync(ViewModel.SelectedMessage, false));
+        // Reading text size: Ctrl+Plus, Ctrl+Minus, Ctrl+0 (main keyboard and number pad).
+        Add((VirtualKey)187 /* = + */, VirtualKeyModifiers.Control, typing: true, () => StepTextSize(1));
+        Add(VirtualKey.Add, VirtualKeyModifiers.Control, typing: true, () => StepTextSize(1));
+        Add((VirtualKey)189 /* - */, VirtualKeyModifiers.Control, typing: true, () => StepTextSize(-1));
+        Add(VirtualKey.Subtract, VirtualKeyModifiers.Control, typing: true, () => StepTextSize(-1));
+        Add(VirtualKey.Number0, VirtualKeyModifiers.Control, typing: true, () => StepTextSize(0));
+        Add(VirtualKey.NumberPad0, VirtualKeyModifiers.Control, typing: true, () => StepTextSize(0));
         Add(VirtualKey.F5, VirtualKeyModifiers.None, typing: true, () =>
         {
             if (Shell.SyncAllCommand.CanExecute(null)) Shell.SyncAllCommand.Execute(null);
@@ -305,6 +329,13 @@ public sealed partial class MailPage : Page
             };
             KeyboardAccelerators.Add(accelerator);
         }
+    }
+
+    /// <summary>One size bigger (+1) or smaller (-1); 0 goes back to normal.</summary>
+    private Task StepTextSize(int by)
+    {
+        _settings.ReadingTextSize = by == 0 ? ReadingTextSize.Normal : _settings.ReadingTextSize.Step(by);
+        return Task.CompletedTask;
     }
 
     /// <summary>True while the keyboard is in a text box (search, a dialog), where Delete and Backspace edit text.</summary>
@@ -340,7 +371,7 @@ public sealed partial class MailPage : Page
     private async Task ShowHtmlAsync(string? html)
     {
         var version = ++_renderVersion;
-        HtmlBodyHost.Child = null;
+        HtmlBodyHost.Content = null;
         if (html is null) return;
 
         try
@@ -348,15 +379,15 @@ public sealed partial class MailPage : Page
             var document = await Task.Run(() => MailHtmlConverter.Convert(html));
             if (version != _renderVersion) return;
 
-            HtmlBodyHost.Child = document.IsEmpty
+            HtmlBodyHost.Content = document.IsEmpty
                 ? MailBodyRenderer.PlainText(ViewModel.BodyText is { Length: > 0 } text ? text : "(This message has no text.)")
-                : new MailBodyRenderer(OpenExternallyAsync).Render(document);
+                : new MailBodyRenderer(OpenExternallyAsync, _settings.ReadingTextSize.Scale()).Render(document);
             HtmlScroller.ChangeView(null, 0, null, disableAnimation: true);
         }
         catch (Exception ex)
         {
             if (version != _renderVersion) return;
-            HtmlBodyHost.Child = MailBodyRenderer.PlainText(ViewModel.BodyText ?? string.Empty);
+            HtmlBodyHost.Content = MailBodyRenderer.PlainText(ViewModel.BodyText ?? string.Empty);
             ViewModel.ErrorMessage = $"Couldn't show this message's formatting: {ex.Message}";
         }
     }

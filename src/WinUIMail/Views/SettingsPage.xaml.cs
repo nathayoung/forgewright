@@ -32,6 +32,7 @@ public sealed partial class SettingsPage : Page
         ReadingPaneRadioButtons.SelectedIndex = (int)_settings.ReadingPane;
         DensityRadioButtons.SelectedIndex = (int)_settings.ListDensity;
         MarkReadSwitch.IsOn = _settings.MarkReadOnOpen;
+        TextSizeRadioButtons.SelectedIndex = (int)_settings.ReadingTextSize;
 
         var v = Package.Current.Id.Version;
         // Builds made on a PC (not a tagged release) carry version 0.0.0.0.
@@ -103,6 +104,12 @@ public sealed partial class SettingsPage : Page
         {
             _settings.ReadingPane = (ReadingPanePosition)ReadingPaneRadioButtons.SelectedIndex;
         }
+    }
+
+    private void TextSizeRadioButtons_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (TextSizeRadioButtons.SelectedIndex >= 0)
+            _settings.ReadingTextSize = (ReadingTextSize)TextSizeRadioButtons.SelectedIndex;
     }
 
     private void MarkReadSwitch_Toggled(object sender, RoutedEventArgs e) => _settings.MarkReadOnOpen = MarkReadSwitch.IsOn;

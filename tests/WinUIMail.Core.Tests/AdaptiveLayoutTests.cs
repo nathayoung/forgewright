@@ -36,3 +36,23 @@ public class AdaptiveLayoutTests
         Assert.Equal(AdaptiveLayout.DefaultListFraction, AdaptiveLayout.ClampListFraction(0));
     }
 }
+
+public class ReadingTextSizeTests
+{
+    [Fact]
+    public void Sizes_grow_from_small_to_larger()
+    {
+        Assert.Equal(13, ReadingTextSize.Small.FontSize());
+        Assert.Equal(14, ReadingTextSize.Normal.FontSize());
+        Assert.Equal(16, ReadingTextSize.Large.FontSize());
+        Assert.Equal(18, ReadingTextSize.Larger.FontSize());
+    }
+
+    [Fact]
+    public void Steps_stop_at_the_ends()
+    {
+        Assert.Equal(ReadingTextSize.Large, ReadingTextSize.Normal.Step(1));
+        Assert.Equal(ReadingTextSize.Larger, ReadingTextSize.Larger.Step(1));
+        Assert.Equal(ReadingTextSize.Small, ReadingTextSize.Small.Step(-1));
+    }
+}

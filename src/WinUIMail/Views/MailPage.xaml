@@ -640,6 +640,7 @@
                         Padding="24,0,24,24"
                         Visibility="{x:Bind ViewModel.ShowText, Mode=OneWay}">
                         <TextBlock
+                            x:Name="PlainBody"
                             MaxWidth="900"
                             HorizontalAlignment="Left"
                             IsTextSelectionEnabled="True"
@@ -651,10 +652,13 @@
                         Padding="24,0,24,24"
                         HorizontalScrollMode="Disabled"
                         Visibility="{x:Bind ViewModel.ShowHtml, Mode=OneWay}">
-                        <Border
+                        <!-- A ContentControl (not a Border) so its FontSize, the reading text size, reaches the text inside. -->
+                        <ContentControl
                             x:Name="HtmlBodyHost"
                             MaxWidth="900"
-                            HorizontalAlignment="Left" />
+                            HorizontalAlignment="Left"
+                            HorizontalContentAlignment="Stretch"
+                            IsTabStop="False" />
                     </ScrollViewer>
                     <ProgressRing
                         HorizontalAlignment="Center"
