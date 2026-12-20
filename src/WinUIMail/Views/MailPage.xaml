@@ -237,6 +237,16 @@
                             <FontIcon Glyph="&#xE715;" />
                         </AppBarButton.Icon>
                     </AppBarButton>
+                    <!-- Shows the full original formatting in the default browser (scripts and remote pictures still blocked). -->
+                    <AppBarButton
+                        Click="OpenInBrowser_Click"
+                        Label="Open in browser"
+                        ToolTipService.ToolTip="Show this message with its full formatting in your web browser"
+                        Visibility="{x:Bind ViewModel.ShowHtml, Mode=OneWay}">
+                        <AppBarButton.Icon>
+                            <FontIcon Glyph="&#xE774;" />
+                        </AppBarButton.Icon>
+                    </AppBarButton>
                 </CommandBar>
 
                 <InfoBar
@@ -317,7 +327,10 @@
                     </StackPanel>
                 </StackPanel>
 
-                <!-- Body: HTML in a locked-down web view (no scripts, no remote content), otherwise plain text. -->
+                <!--
+                    Body. HTML mail is turned into native text, links, lists, tables and pictures
+                    (MailBodyRenderer), so no web browser engine runs inside Moth. Plain-text mail shows as text.
+                -->
                 <Grid Grid.Row="3">
                     <ScrollViewer Padding="24,0,24,24" Visibility="{x:Bind ViewModel.ShowText, Mode=OneWay}">
                         <TextBlock
@@ -325,15 +338,13 @@
                             Text="{x:Bind ViewModel.BodyText, Mode=OneWay, FallbackValue=''}"
                             TextWrapping="Wrap" />
                     </ScrollViewer>
-                    <!--
-                        Starts invisible: a web view is black until its first page has drawn. MailPage.xaml.cs
-                        shows it once each message has finished loading, so there is no black flash.
-                    -->
-                    <WebView2
-                        x:Name="BodyWebView"
-                        Margin="20,0,20,20"
-                        Opacity="0"
-                        Visibility="{x:Bind ViewModel.ShowHtml, Mode=OneWay}" />
+                    <ScrollViewer
+                        x:Name="HtmlScroller"
+                        Padding="24,0,24,24"
+                        HorizontalScrollMode="Disabled"
+                        Visibility="{x:Bind ViewModel.ShowHtml, Mode=OneWay}">
+                        <Border x:Name="HtmlBodyHost" />
+                    </ScrollViewer>
                     <ProgressRing
                         HorizontalAlignment="Center"
                         VerticalAlignment="Center"

@@ -112,7 +112,7 @@ Directory.Build.props        shared C# settings (nullable, implicit usings, late
 src/WinUIMail/
   App.xaml(.cs)              startup and service registration
   MainWindow.xaml(.cs)       Mica, TitleBar, NavigationView (folder pane)
-  Views/MailPage             message list + reading pane (HTML in a locked-down WebView2)
+  Views/MailPage             message list + reading pane (HTML mail drawn natively by MailBodyRenderer)
   Views/AddAccountDialog     add-account form
   Views/WelcomePage          shown until the first account is added
   Views/SettingsPage         theme, accounts (add/remove), about

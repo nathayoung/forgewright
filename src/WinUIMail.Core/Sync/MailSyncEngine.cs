@@ -136,7 +136,7 @@ public sealed class MailSyncEngine
         {
             MessageId = messageId,
             TextBody = message.TextBody,
-            HtmlBody = message.HtmlBody,
+            HtmlBody = Rendering.InlineImages.Embed(message.HtmlBody, message.BodyParts),
             Attachments = attachments,
         };
         return (body, Previews.Make(message.TextBody, message.HtmlBody, previewLength));

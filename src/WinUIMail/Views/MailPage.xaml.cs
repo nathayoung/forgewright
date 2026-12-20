@@ -2,7 +2,6 @@ using System.ComponentModel;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.Web.WebView2.Core;
 using WinUIMail.Core.Appearance;
 using WinUIMail.Core.Rendering;
 using WinUIMail.Services;
@@ -12,11 +11,8 @@ namespace WinUIMail.Views;
 
 public sealed partial class MailPage : Page
 {
-    // WebView2's NavigateToString limit is 2 MB; larger HTML bodies fall back to the plain text.
-    private const int MaxHtmlLength = 1_500_000;
-
-    private Task? _webViewReady;
-    private bool _allowNextNavigation;
+    // Counts body changes, so a slow conversion for an earlier message never replaces a newer one.
+    private int _renderVersion;
 
     public MailPage()
     {
@@ -136,74 +132,54 @@ public sealed partial class MailPage : Page
         if (message is not null) MessageList.ScrollIntoView(message);
     }
 
+    /// <summary>
+    /// Shows an HTML body as native WinUI text and pictures. The HTML is converted on a
+    /// background thread, then drawn; if another message was picked meanwhile, the result is dropped.
+    /// </summary>
     private async Task ShowHtmlAsync(string? html)
     {
+        var version = ++_renderVersion;
+        HtmlBodyHost.Child = null;
+        if (html is null) return;
+
         try
         {
-            await (_webViewReady ??= SetUpWebViewAsync());
-            var page = html is null ? HtmlBodyFrame.Wrap(string.Empty) : HtmlBodyFrame.Wrap(html);
-            if (page.Length > MaxHtmlLength)
-            {
-                page = HtmlBodyFrame.Wrap("<p>This message is too large to show here.</p>");
-            }
+            var document = await Task.Run(() => MailHtmlConverter.Convert(html));
+            if (version != _renderVersion) return;
 
-            // Hidden until this page has drawn (see Core_NavigationCompleted).
-            BodyWebView.Opacity = 0;
-            _allowNextNavigation = true;
-            BodyWebView.NavigateToString(page);
+            HtmlBodyHost.Child = document.IsEmpty
+                ? MailBodyRenderer.PlainText(ViewModel.BodyText is { Length: > 0 } text ? text : "(This message has no text.)")
+                : new MailBodyRenderer(OpenExternallyAsync).Render(document);
+            HtmlScroller.ChangeView(null, 0, null, disableAnimation: true);
         }
         catch (Exception ex)
         {
-            // WebView2 runtime missing or failed to start: show the text instead.
+            if (version != _renderVersion) return;
+            HtmlBodyHost.Child = MailBodyRenderer.PlainText(ViewModel.BodyText ?? string.Empty);
             ViewModel.ErrorMessage = $"Couldn't show this message's formatting: {ex.Message}";
         }
     }
 
-    private async Task SetUpWebViewAsync()
+    /// <summary>
+    /// Saves the message's HTML to Moth's temporary folder and opens it in the default browser,
+    /// for the odd newsletter that needs a full web layout. The saved copy carries the same
+    /// lock as before (no scripts, no remote pictures), so opening it doesn't tell the sender.
+    /// </summary>
+    private async void OpenInBrowser_Click(object sender, RoutedEventArgs e)
     {
-        // Mail is shown on white (color-scheme light), so the view's own background is white too.
-        Environment.SetEnvironmentVariable("WEBVIEW2_DEFAULT_BACKGROUND_COLOR", "FFFFFFFF");
-        await BodyWebView.EnsureCoreWebView2Async();
-        var core = BodyWebView.CoreWebView2;
-
-        // Mail is untrusted content: no scripts, no pop-ups, no dev tools, no web messaging.
-        core.Settings.IsScriptEnabled = false;
-        core.Settings.AreDefaultScriptDialogsEnabled = false;
-        core.Settings.IsWebMessageEnabled = false;
-        core.Settings.AreDevToolsEnabled = false;
-        core.Settings.IsStatusBarEnabled = false;
-        core.Settings.AreHostObjectsAllowed = false;
-        core.Settings.IsGeneralAutofillEnabled = false;
-        core.Settings.IsPasswordAutosaveEnabled = false;
-
-        core.NavigationStarting += Core_NavigationStarting;
-        core.NavigationCompleted += Core_NavigationCompleted;
-        core.NewWindowRequested += Core_NewWindowRequested;
-    }
-
-    /// <summary>The message has drawn: show the web view (it starts hidden to avoid a black flash).</summary>
-    private void Core_NavigationCompleted(CoreWebView2 sender, CoreWebView2NavigationCompletedEventArgs args)
-    {
-        BodyWebView.Opacity = 1;
-    }
-
-    /// <summary>Only our own NavigateToString loads in the view; clicked links open in the default browser.</summary>
-    private void Core_NavigationStarting(CoreWebView2 sender, CoreWebView2NavigationStartingEventArgs args)
-    {
-        if (_allowNextNavigation)
+        if (ViewModel.BodyHtml is not { } html) return;
+        try
         {
-            _allowNextNavigation = false;
-            return;
+            var folder = Windows.Storage.ApplicationData.Current.TemporaryFolder;
+            var file = await folder.CreateFileAsync("Moth message.html", Windows.Storage.CreationCollisionOption.ReplaceExisting);
+            await Windows.Storage.FileIO.WriteTextAsync(file, HtmlBodyFrame.Wrap(html));
+            if (!await Windows.System.Launcher.LaunchFileAsync(file))
+                ViewModel.ErrorMessage = "Couldn't open your web browser.";
         }
-
-        args.Cancel = true;
-        if (args.IsUserInitiated) _ = OpenExternallyAsync(args.Uri);
-    }
-
-    private void Core_NewWindowRequested(CoreWebView2 sender, CoreWebView2NewWindowRequestedEventArgs args)
-    {
-        args.Handled = true;
-        if (args.IsUserInitiated) _ = OpenExternallyAsync(args.Uri);
+        catch (Exception ex)
+        {
+            ViewModel.ErrorMessage = $"Couldn't open this message in the browser: {ex.Message}";
+        }
     }
 
     private static async Task OpenExternallyAsync(string uri)

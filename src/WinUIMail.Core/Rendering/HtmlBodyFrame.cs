@@ -1,7 +1,8 @@
 namespace WinUIMail.Core.Rendering;
 
 /// <summary>
-/// Prepares an HTML mail body for display in a web view. A Content-Security-Policy is put in
+/// Prepares an HTML mail body for "Open in browser" (Moth itself draws mail natively, see
+/// <see cref="MailHtmlConverter"/>). A Content-Security-Policy is put in
 /// front of the message so nothing outside the message itself can load: no scripts, no remote
 /// images (which senders use to track opens), no remote fonts or frames. Inline styles and
 /// embedded (data:) images still show.
