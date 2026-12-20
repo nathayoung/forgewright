@@ -34,9 +34,53 @@ public sealed partial class MainWindow : Window
 
     private async void RootGrid_Loaded(object sender, RoutedEventArgs e)
     {
-        await ViewModel.LoadCommand.ExecuteAsync(null);
-        SyncNavigationWithViewModel();
+        try
+        {
+            await ViewModel.LoadCommand.ExecuteAsync(null);
+            SyncNavigationWithViewModel();
+        }
+        catch (Exception ex)
+        {
+            ShowError(Services.CrashReporter.Report(ex, "Loading accounts"));
+        }
     }
+
+    /// <summary>Shows an unexpected error in a dialog with its full text, so it can be copied and reported.</summary>
+    public async void ShowError(string details)
+    {
+        if (Content?.XamlRoot is null || _showingError) return;
+        _showingError = true;
+        try
+        {
+            var dialog = new ContentDialog
+            {
+                XamlRoot = Content.XamlRoot,
+                Title = "Something went wrong",
+                CloseButtonText = "Close",
+                Content = new ScrollViewer
+                {
+                    MaxHeight = 400,
+                    Content = new TextBlock
+                    {
+                        Text = $"This is saved in {Services.CrashReporter.LogPath}{Environment.NewLine}{Environment.NewLine}{details}",
+                        IsTextSelectionEnabled = true,
+                        TextWrapping = TextWrapping.Wrap,
+                    },
+                },
+            };
+            await dialog.ShowAsync();
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"WinUIMail: couldn't show error dialog: {ex}");
+        }
+        finally
+        {
+            _showingError = false;
+        }
+    }
+
+    private bool _showingError;
 
     /// <summary>Opens the add-account dialog; on success shows the new account's Inbox.</summary>
     public async Task ShowAddAccountDialogAsync()
@@ -89,12 +133,9 @@ public sealed partial class MainWindow : Window
         ViewModel.ErrorMessage = null;
     }
 
-    private async void NavView_ItemInvoked(NavigationView sender, NavigationViewItemInvokedEventArgs args)
+    private async void AddAccount_Click(object sender, RoutedEventArgs e)
     {
-        if (args.InvokedItemContainer?.Tag is "add-account")
-        {
-            await ShowAddAccountDialogAsync();
-        }
+        await ShowAddAccountDialogAsync();
     }
 
     private void NavView_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)

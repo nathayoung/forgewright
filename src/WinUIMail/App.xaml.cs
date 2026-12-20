@@ -14,6 +14,17 @@ public partial class App : Application
     public App()
     {
         InitializeComponent();
+
+        // Record every error nobody caught, so a crash leaves a trail (see CrashReporter.LogPath).
+        UnhandledException += App_UnhandledException;
+        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+            CrashReporter.Report(e.ExceptionObject as Exception ?? new Exception(e.ExceptionObject?.ToString()), "AppDomain");
+        TaskScheduler.UnobservedTaskException += (_, e) =>
+        {
+            CrashReporter.Report(e.Exception, "Background task");
+            e.SetObserved();
+        };
+
         Services = ConfigureServices();
     }
 
@@ -25,11 +36,52 @@ public partial class App : Application
 
     protected override async void OnLaunched(LaunchActivatedEventArgs args)
     {
-        // Create or upgrade the local mail cache before any page reads from it.
-        await Services.GetRequiredService<MailStore>().InitializeAsync();
+        try
+        {
+            // Create or upgrade the local mail cache before any page reads from it.
+            await Services.GetRequiredService<MailStore>().InitializeAsync();
 
-        MainWindow = new MainWindow();
-        MainWindow.Activate();
+            MainWindow = new MainWindow();
+            MainWindow.Activate();
+        }
+        catch (Exception ex)
+        {
+            ShowStartupError(CrashReporter.Report(ex, "Startup"));
+        }
+    }
+
+    private void App_UnhandledException(object sender, Microsoft.UI.Xaml.UnhandledExceptionEventArgs e)
+    {
+        var text = CrashReporter.Report(e.Exception, "Unhandled");
+
+        // Keep running and show the error once the main window is up; before that, show it on its own.
+        e.Handled = true;
+        if (MainWindow is { } window)
+        {
+            window.ShowError(text);
+        }
+        else
+        {
+            ShowStartupError(text);
+        }
+    }
+
+    /// <summary>A bare window with the error text, for failures before the main window exists.</summary>
+    private static void ShowStartupError(string text)
+    {
+        var window = new Window { Title = "Moth couldn't start" };
+        window.Content = new Microsoft.UI.Xaml.Controls.ScrollViewer
+        {
+            Padding = new Thickness(24),
+            Content = new Microsoft.UI.Xaml.Controls.TextBlock
+            {
+                Text = $"Moth couldn't start. This text is also saved in {CrashReporter.LogPath}{Environment.NewLine}{Environment.NewLine}{text}",
+                IsTextSelectionEnabled = true,
+                TextWrapping = TextWrapping.Wrap,
+                FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Consolas"),
+            },
+        };
+        window.Activate();
     }
 
     private static ServiceProvider ConfigureServices()

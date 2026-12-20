@@ -79,7 +79,6 @@
             IsBackButtonVisible="Collapsed"
             IsPaneToggleButtonVisible="False"
             IsSettingsVisible="True"
-            ItemInvoked="NavView_ItemInvoked"
             MenuItemTemplateSelector="{StaticResource NavItemTemplateSelector}"
             MenuItemsSource="{x:Bind ViewModel.NavItems}"
             OpenPaneLength="240"
@@ -100,16 +99,23 @@
                 </Button>
             </NavigationView.PaneHeader>
 
-            <NavigationView.FooterMenuItems>
-                <NavigationViewItem
-                    Content="Add account"
-                    SelectsOnInvoked="False"
-                    Tag="add-account">
-                    <NavigationViewItem.Icon>
-                        <FontIcon Glyph="&#xE8FA;" />
-                    </NavigationViewItem.Icon>
-                </NavigationViewItem>
-            </NavigationView.FooterMenuItems>
+            <!--
+                A plain button, not a footer menu item: NavigationView runs MenuItemTemplateSelector on
+                footer items too, and the folder template's x:Bind code crashes on anything that isn't a folder.
+            -->
+            <NavigationView.PaneFooter>
+                <Button
+                    Margin="4,4,12,4"
+                    HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Left"
+                    Click="AddAccount_Click"
+                    Style="{StaticResource SubtleButtonStyle}">
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <FontIcon FontSize="16" Glyph="&#xE8FA;" />
+                        <TextBlock Text="Add account" />
+                    </StackPanel>
+                </Button>
+            </NavigationView.PaneFooter>
 
             <Frame x:Name="ContentFrame" />
         </NavigationView>
