@@ -15,14 +15,18 @@ public sealed partial class SettingsPage
     private void ConversationSwitch_Toggled(object sender, RoutedEventArgs e) =>
         _settings.ConversationView = ConversationSwitch.IsOn;
 
-    private void NewMailAlertsSwitch_Toggled(object sender, RoutedEventArgs e) =>
+    private void NewMailAlertsSwitch_Toggled(object sender, RoutedEventArgs e)
+    {
         _settings.NewMailAlerts = NewMailAlertsSwitch.IsOn;
+        _ = ShowGlanceAsync();
+    }
 
     private void RunInBackgroundSwitch_Toggled(object sender, RoutedEventArgs e)
     {
         if (_settings.RunInBackground == RunInBackgroundSwitch.IsOn) return;
         _settings.RunInBackground = RunInBackgroundSwitch.IsOn;
         App.RunInBackgroundChanged(RunInBackgroundSwitch.IsOn);
+        _ = ShowGlanceAsync();
     }
 
     /// <summary>Fills the number pickers (snooze times, download size, calendar and package numbers) and saves picks.</summary>
@@ -43,22 +47,31 @@ public sealed partial class SettingsPage
         Bind(PackageStaleCombo, AppSettings.PackageStaleChoices, d => $"{d} days", _settings.PackageStaleDays, v => _settings.PackageStaleDays = v);
     }
 
-    private static void Bind(ComboBox box, IReadOnlyList<int> choices, Func<int, string> label, int current, Action<int> save)
+    private void Bind(ComboBox box, IReadOnlyList<int> choices, Func<int, string> label, int current, Action<int> save)
     {
         foreach (var c in choices) box.Items.Add(label(c));
         box.SelectedIndex = Math.Max(0, choices.ToList().IndexOf(current));
         box.SelectionChanged += (_, _) =>
         {
-            if (box.SelectedIndex >= 0) save(choices[box.SelectedIndex]);
+            if (box.SelectedIndex < 0) return;
+            save(choices[box.SelectedIndex]);
+            _ = ShowGlanceAsync();
         };
     }
 
-    private void LiveInboxSwitch_Toggled(object sender, RoutedEventArgs e) => _settings.LiveInbox = LiveInboxSwitch.IsOn;
+    private void LiveInboxSwitch_Toggled(object sender, RoutedEventArgs e)
+    {
+        _settings.LiveInbox = LiveInboxSwitch.IsOn;
+        _ = ShowGlanceAsync();
+    }
 
     private void SyncIntervalCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (SyncIntervalCombo.SelectedIndex >= 0)
+        {
             _settings.SyncIntervalMinutes = AppSettings.SyncIntervalChoices[SyncIntervalCombo.SelectedIndex];
+            _ = ShowGlanceAsync();
+        }
     }
 
     private void SwipeSwitch_Toggled(object sender, RoutedEventArgs e)
@@ -97,6 +110,7 @@ public sealed partial class SettingsPage
         StartupSwitch.IsEnabled = false;
         var state = await WindowsShell.SetStartWithWindowsAsync(StartupSwitch.IsOn);
         await ShowStartupStateAsync(state);
+        await ShowGlanceAsync();
     }
 
     // ----- Rules -----
@@ -117,6 +131,7 @@ public sealed partial class SettingsPage
             _rules = [];
         }
         ShowRules();
+        _ = ShowGlanceAsync();
     }
 
     private void ShowRules()

@@ -49,6 +49,28 @@
                 Spacing="4">
                 <TextBlock Style="{StaticResource TitleTextBlockStyle}" Text="Settings" />
 
+                <!-- A quick reference of how Moth is set up right now (like Windows Settings > System > About). -->
+                <toolkit:SettingsExpander
+                    Margin="0,12,0,0"
+                    Description="How Moth is set up right now. Change any of these below."
+                    Header="At a glance"
+                    IsExpanded="True">
+                    <toolkit:SettingsExpander.HeaderIcon>
+                        <FontIcon Glyph="&#xE946;" />
+                    </toolkit:SettingsExpander.HeaderIcon>
+                    <Button Click="CopyGlance_Click" Content="Copy" ToolTipService.ToolTip="Copy this list, for example to ask for help" />
+                    <toolkit:SettingsExpander.Items>
+                        <toolkit:SettingsCard HorizontalContentAlignment="Stretch" ContentAlignment="Left">
+                            <Grid x:Name="GlanceGrid" ColumnSpacing="24" RowSpacing="6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                            </Grid>
+                        </toolkit:SettingsCard>
+                    </toolkit:SettingsExpander.Items>
+                </toolkit:SettingsExpander>
+
                 <!-- ===== Accounts ===== -->
                 <TextBlock Style="{StaticResource SectionHeaderStyle}" Text="Accounts" />
                 <ItemsControl ItemsSource="{x:Bind AccountRows}">

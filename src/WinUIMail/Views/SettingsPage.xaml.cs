@@ -64,6 +64,7 @@ public sealed partial class SettingsPage : Page
             _settings.AccountColorChanged += Settings_AccountColorChanged;
             RebuildAccountRows();
             _ = ShowStartupStateAsync();
+            _ = ShowGlanceAsync();
             _ = LoadRulesAsync();
         };
         Unloaded += (_, _) =>
@@ -80,6 +81,7 @@ public sealed partial class SettingsPage : Page
         _settings.PackageTracking = PackageTrackingSwitch.IsOn;
         PackageAutoFindCard.IsEnabled = PackageNotificationsCard.IsEnabled = PackageTrackingSwitch.IsOn;
         PackageLookBackCard.IsEnabled = PackageStaleCard.IsEnabled = PackageTrackingSwitch.IsOn;
+        _ = ShowGlanceAsync();
     }
 
     private void PackageAutoFindSwitch_Toggled(object sender, RoutedEventArgs e) =>
