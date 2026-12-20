@@ -132,12 +132,9 @@ public sealed partial class MainWindow : Window
         ViewModel.ErrorMessage = null;
     }
 
-    private async void NavView_ItemInvoked(NavigationView sender, NavigationViewItemInvokedEventArgs args)
+    private async void AddAccount_Click(object sender, RoutedEventArgs e)
     {
-        if (args.InvokedItemContainer?.Tag is "add-account")
-        {
-            await ShowAddAccountDialogAsync();
-        }
+        await ShowAddAccountDialogAsync();
     }
 
     private void NavView_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
