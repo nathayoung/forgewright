@@ -101,7 +101,18 @@ public class CalendarServiceTests
         await rig.Service.SetCalendarVisibleAsync((await rig.Service.GetCalendarsAsync()).Single().Id, false);
 
         Assert.Empty(await rig.Service.GetEventsAsync(day, day, TimeZoneInfo.Utc));
-        await rig.Service.RemoveAccountAsync(Outlook.Id);
+    }
+
+    [Fact]
+    public async Task Calendars_of_removed_accounts_are_forgotten_on_the_next_sync()
+    {
+        await using var rig = await Rig.CreateAsync();
+        rig.MsApi.Calendars.Add(new CalendarInfo { RemoteId = "a", Name = "A" });
+        await rig.Service.SyncAccountAsync(Outlook);
+        Assert.Single(await rig.Service.GetCalendarsAsync());
+
+        await rig.Service.SyncAllAsync([Gmail]);
+
         Assert.Empty(await rig.Service.GetCalendarsAsync());
     }
 

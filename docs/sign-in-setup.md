@@ -61,7 +61,8 @@ That's it for Microsoft.
 1. Go to <https://console.cloud.google.com> and sign in with your Google account.
 2. At the top, click the project picker > **New project**. Name it `Moth` and click **Create**.
    Make sure the new project is selected at the top.
-3. Search bar: type **Gmail API**, open it, click **Enable**.
+3. Search bar: type **Gmail API**, open it, click **Enable**. Then do the same for
+   **Google Calendar API** (for Moth's calendar).
 4. Search bar: type **Google Auth Platform**, open it, and click **Get started**:
    - **App name**: `Moth`; **User support email**: your Gmail address.
    - **Audience**: **External**.
@@ -69,8 +70,13 @@ That's it for Microsoft.
    - Agree to the policy and click **Create**.
 5. Left menu: **Audience** > under **Test users**, click **Add users** and add your own Gmail
    address (and anyone else who will use your copy of Moth, up to 100).
-6. Left menu: **Data Access** > **Add or remove scopes**. In **Manually add scopes**, paste
-   `https://mail.google.com/` and click **Add to table**, then **Update**, then **Save**.
+6. Left menu: **Data Access** > **Add or remove scopes**. In **Manually add scopes**, paste these
+   two lines and click **Add to table**, then **Update**, then **Save**:
+
+   ```
+   https://mail.google.com/
+   https://www.googleapis.com/auth/calendar
+   ```
 7. Left menu: **Clients** > **Create client**:
    - **Application type**: **Desktop app**; **Name**: `Moth`.
    - Click **Create**. Copy the **Client ID** and the **Client secret** now (or click
@@ -104,3 +110,30 @@ Google's full review is only needed if you ever want to offer Moth to the public
 
    You can leave one provider's values as they are; that button just stays greyed out.
 3. Build and run Moth again (F5 in VS Code or Visual Studio). **Add account** now has both buttons.
+
+## 4. Calendar (if you set up sign-in before the calendar existed)
+
+Moth's calendar reads your Outlook.com/Microsoft 365 calendar through **Microsoft Graph** and your
+Google calendar through the **Google Calendar API**. If you followed steps 1 and 2 before December
+20, 2026, add these once (about 5 minutes). You don't need to change `oauth-clients.json`.
+
+**Microsoft** (<https://entra.microsoft.com>, your Moth app registration):
+
+1. **Entra ID** > **App registrations** > **All applications** > **Moth**.
+2. **API permissions** > **Add a permission** > **Microsoft Graph** > **Delegated permissions**.
+3. Search for **Calendars.ReadWrite**, tick it, click **Add permissions**.
+
+**Google** (<https://console.cloud.google.com>, with the Moth project selected at the top):
+
+1. Search bar: type **Google Calendar API**, open it, click **Enable**.
+2. Search bar: **Google Auth Platform** > left menu **Data Access** > **Add or remove scopes**.
+3. In **Manually add scopes**, paste `https://www.googleapis.com/auth/calendar`, click
+   **Add to table**, then **Update**, then **Save**.
+
+Then in Moth, open **Calendar** (bottom of the left pane). Each account shows a
+**Connect calendar** button the first time; click it and allow access on the Microsoft or Google
+page that opens. Moth asks once per account. Accounts added with a password (plain IMAP) don't get
+a calendar.
+
+Moth keeps a copy of your events from 3 months back to 12 months ahead on your PC, refreshes it
+every 10 minutes while open (or when you click **Sync**), and shows them even when you're offline.

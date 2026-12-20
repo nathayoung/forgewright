@@ -69,14 +69,20 @@ public sealed class CalendarService
                 Supports(account) ? CalendarSyncOutcome.NotSynced : CalendarSyncOutcome.NotSupported);
 
     /// <summary>
-    /// Syncs every account that supports calendars, one after another. Never throws for a single
+    /// Syncs every account that supports calendars, one after another, and forgets calendars of
+    /// accounts that aren't in <paramref name="accounts"/> any more. Never throws for a single
     /// account's problem; each account's result is returned (and kept for <see cref="GetStatus"/>).
     /// </summary>
     public async Task<IReadOnlyList<CalendarAccountStatus>> SyncAllAsync(IEnumerable<MailAccount> accounts,
         CancellationToken ct = default)
     {
+        var list = accounts.ToList();
+        var removed = (await _store.GetCalendarsAsync(null, ct).ConfigureAwait(false))
+            .Select(c => c.AccountId).Distinct().Where(id => list.All(a => a.Id != id)).ToList();
+        foreach (var id in removed) await RemoveAccountAsync(id, ct).ConfigureAwait(false);
+
         var results = new List<CalendarAccountStatus>();
-        foreach (var account in accounts)
+        foreach (var account in list)
             results.Add(await SyncAccountAsync(account, ct).ConfigureAwait(false));
         return results;
     }

@@ -32,6 +32,8 @@ public sealed partial class MainWindow : Window
 
     private bool IsOnSettings => ContentFrame.CurrentSourcePageType == typeof(SettingsPage);
 
+    private bool IsOnCalendar => ContentFrame.CurrentSourcePageType == typeof(CalendarPage);
+
     private async void RootGrid_Loaded(object sender, RoutedEventArgs e)
     {
         try
@@ -99,7 +101,8 @@ public sealed partial class MainWindow : Window
     /// <summary>Keeps the pane selection and the page in the frame in step with the view model.</summary>
     private void SyncNavigationWithViewModel()
     {
-        if (IsOnSettings) return;
+        // Settings and the calendar stay put while mail syncs in the background.
+        if (IsOnSettings || IsOnCalendar) return;
 
         if (!ViewModel.HasAccounts)
         {
@@ -131,6 +134,14 @@ public sealed partial class MainWindow : Window
     private void SyncErrorBar_Closed(InfoBar sender, InfoBarClosedEventArgs args)
     {
         ViewModel.ErrorMessage = null;
+    }
+
+    /// <summary>Opens the calendar. Picking a folder in the pane goes back to mail.</summary>
+    private void Calendar_Click(object sender, RoutedEventArgs e)
+    {
+        // Clear the folder selection first, so clicking the same folder again counts as a choice.
+        ContentFrame.Navigate(typeof(CalendarPage), null, new EntranceNavigationTransitionInfo());
+        NavView.SelectedItem = null;
     }
 
     private async void AddAccount_Click(object sender, RoutedEventArgs e)

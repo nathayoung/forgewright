@@ -2,6 +2,7 @@ using Microsoft.Identity.Client;
 using Microsoft.Identity.Client.Broker;
 using Microsoft.Identity.Client.Extensions.Msal;
 using WinUIMail.Core.Accounts;
+using WinUIMail.Core.Calendar;
 using WinUIMail.Core.Security;
 
 namespace WinUIMail.Services;
@@ -13,7 +14,7 @@ namespace WinUIMail.Services;
 /// MSAL keeps the tokens in its own cache, encrypted for the Windows user (DPAPI), in the app's
 /// local data folder; nothing goes into the credential store.
 /// </summary>
-public sealed class MicrosoftOAuthProvider : IOAuthProvider
+public sealed class MicrosoftOAuthProvider : IOAuthProvider, ICalendarAccess
 {
     // IMAP and SMTP access to the user's own mailbox. MSAL adds openid, profile and offline_access itself.
     private static readonly string[] Scopes =
@@ -21,6 +22,10 @@ public sealed class MicrosoftOAuthProvider : IOAuthProvider
         "https://outlook.office.com/IMAP.AccessAsUser.All",
         "https://outlook.office.com/SMTP.Send",
     ];
+
+    // Read and change the user's calendars through Microsoft Graph. Asked for separately, the first
+    // time the calendar is used. (Tokens are per service, so mail and calendar get separate tokens.)
+    private static readonly string[] CalendarScopes = ["https://graph.microsoft.com/Calendars.ReadWrite"];
 
     // Tenant ID that all personal Microsoft accounts (Outlook.com, Hotmail, MSN, Live) belong to.
     private const string PersonalAccountsTenant = "9188040d-6c67-4c5b-b112-36a304b66dad";
@@ -100,6 +105,47 @@ public sealed class MicrosoftOAuthProvider : IOAuthProvider
         await _cacheReady.Value.ConfigureAwait(false);
         if (await FindAsync(account).ConfigureAwait(false) is { } msalAccount)
             await _app.RemoveAsync(msalAccount).ConfigureAwait(false);
+    }
+
+    public async Task<string> GetCalendarTokenAsync(MailAccount account, string? storedSecret, CancellationToken ct = default)
+    {
+        await _cacheReady.Value.ConfigureAwait(false);
+        var msalAccount = await FindAsync(account).ConfigureAwait(false)
+            ?? throw new SignInRequiredException(
+                $"Microsoft needs you to sign in to {account.EmailAddress} again: Add account > Sign in with Microsoft.");
+        try
+        {
+            var result = await _app.AcquireTokenSilent(CalendarScopes, msalAccount).ExecuteAsync(ct).ConfigureAwait(false);
+            return result.AccessToken;
+        }
+        catch (MsalUiRequiredException ex)
+        {
+            throw new CalendarAccessRequiredException(
+                $"Moth doesn't have permission to see the calendar of {account.EmailAddress} yet. Choose Connect calendar to allow it.", ex);
+        }
+    }
+
+    public async Task<string?> GrantCalendarAccessAsync(MailAccount account, CancellationToken ct = default)
+    {
+        await _cacheReady.Value.ConfigureAwait(true);
+        var msalAccount = await FindAsync(account).ConfigureAwait(true);
+        var request = _app.AcquireTokenInteractive(CalendarScopes);
+        request = msalAccount is not null ? request.WithAccount(msalAccount) : request.WithLoginHint(account.EmailAddress);
+        AuthenticationResult result;
+        try
+        {
+            result = await request.ExecuteAsync(ct).ConfigureAwait(false);
+        }
+        catch (MsalClientException ex) when (ex.ErrorCode == MsalError.AuthenticationCanceledError)
+        {
+            throw new OperationCanceledException("Microsoft sign-in was cancelled.", ex);
+        }
+
+        if (!string.Equals(result.Account.Username, account.EmailAddress, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException(
+                $"You picked {result.Account.Username}, but this calendar belongs to {account.EmailAddress}. " +
+                "Choose Connect calendar again and pick that account.");
+        return null; // MSAL keeps the tokens in its own cache.
     }
 
     private async Task<IAccount?> FindAsync(MailAccount account) =>
