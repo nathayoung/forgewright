@@ -21,7 +21,9 @@ public sealed record RemoteMessage(
     DateTimeOffset Date,
     MessageFlags Flags,
     long Size,
-    bool HasAttachments);
+    bool HasAttachments,
+    string? InReplyTo = null,
+    IReadOnlyList<string>? References = null);
 
 /// <summary>
 /// The IMAP operations the sync engine needs, so it can be unit tested without a server.
@@ -64,6 +66,12 @@ public interface IImapSession : IAsyncDisposable
 
     /// <summary>Adds a message to a folder (IMAP APPEND), e.g. a copy of sent mail into Sent. Needs no open folder.</summary>
     Task AppendAsync(string folderFullName, MimeKit.MimeMessage message, MessageFlags flags, CancellationToken ct = default);
+
+    /// <summary>
+    /// UIDs in the open folder of messages containing every word of <paramref name="text"/> (in the subject, the
+    /// addresses or the text), ascending. Searches on the server, so it finds mail that was never downloaded.
+    /// </summary>
+    Task<IReadOnlyList<uint>> SearchAsync(string text, CancellationToken ct = default);
 }
 
 /// <summary>Opens authenticated IMAP sessions.</summary>

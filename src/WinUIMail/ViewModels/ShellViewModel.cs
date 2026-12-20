@@ -39,7 +39,9 @@ public sealed partial class ShellViewModel : ObservableObject
         _settings.AccountColorChanged += async (_, _) => await RebuildNavAsync();
         MailList = mailList;
         MailList.FolderChanged += async (_, folderId) => await RefreshUnreadCountAsync(folderId);
-        MailList.FolderLookup = () => FolderItems().ToDictionary(f => f.Id);
+        MailList.FolderLookup = () => FolderItems().Where(f => !f.IsVirtual).ToDictionary(f => f.Id);
+        MailList.MarksChanged += async (_, _) => await RebuildNavAsync();
+        _settings.ConversationViewChanged += (_, _) => MailList.ConversationViewChanged();
         Accounts.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasAccounts));
     }
 
@@ -51,6 +53,20 @@ public sealed partial class ShellViewModel : ObservableObject
     public ObservableCollection<MailAccount> Accounts { get; } = [];
 
     public bool HasAccounts => Accounts.Count > 0;
+
+    /// <summary>Unread messages in every account's Inbox: the number on the taskbar icon.</summary>
+    public int InboxUnread { get; private set; }
+
+    /// <summary>Raised with <see cref="InboxUnread"/> when it changes.</summary>
+    public event EventHandler<int>? InboxUnreadChanged;
+
+    private void UpdateInboxUnread()
+    {
+        var unread = FolderItems().Where(f => f.Role == FolderRole.Inbox && !f.IsVirtual).Sum(f => f.UnreadCount);
+        if (unread == InboxUnread) return;
+        InboxUnread = unread;
+        InboxUnreadChanged?.Invoke(this, unread);
+    }
 
     /// <summary>
     /// The account's color as "#RRGGBB". An account without one gets the first palette color
@@ -213,14 +229,14 @@ public sealed partial class ShellViewModel : ObservableObject
     public async Task<bool> OpenMessageAsync(long messageId)
     {
         var summary = await _mail.Store.GetMessageAsync(messageId);
-        if (summary is null || FolderItems().FirstOrDefault(f => f.Id == summary.FolderId && !f.IsAllInboxes) is not { } folder)
+        if (summary is null || FolderItems().FirstOrDefault(f => f.Id == summary.FolderId && !f.IsVirtual) is not { } folder)
         {
             return false;
         }
 
         if (SelectedFolder?.Id != folder.Id) SelectedFolder = folder;
         if (MailList.LoadFolderCommand.ExecutionTask is { } loading) await loading;
-        if (MailList.Messages.FirstOrDefault(m => m.Id == messageId) is { } item) MailList.SelectedMessage = item;
+        if (MailList.Messages.FirstOrDefault(m => m.Contains(messageId)) is { } item) MailList.SelectedMessage = item;
         return true;
     }
 
@@ -273,6 +289,44 @@ public sealed partial class ShellViewModel : ObservableObject
             await RefreshFromCacheAsync();
         });
         await _mail.SyncAccountAsync(account.Id, progress);
+
+        // New mail in the Inbox: the rules run on it, then what's left gets a notification.
+        var news = await _mail.ProcessNewMailAsync(account.Id);
+        if (news.RuleProblems.Count > 0) throw new InvalidOperationException(string.Join(" ", news.RuleProblems));
+        if (_settings.NewMailAlerts) MailNotifier.ShowNewMail(news.Arrived, account.EmailAddress);
+    }
+
+    /// <summary>A button on a new-mail notification: Mark as read or Archive, without opening Moth.</summary>
+    public async Task ActOnMessageAsync(long messageId, string action)
+    {
+        try
+        {
+            var summary = await _mail.Store.GetMessageAsync(messageId);
+            if (summary is null) return;
+            if (action == MailNotifier.ReadAction) await _mail.SetReadAsync(messageId, true);
+            else if (action == MailNotifier.ArchiveAction) await MailList.ArchiveOneAsync(messageId, summary.FolderId);
+            await RefreshFromCacheAsync();
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = MailErrorMessages.Describe(ex);
+        }
+    }
+
+    /// <summary>Brings back snoozed messages whose time has come (checked every half minute while Moth runs).</summary>
+    private async Task CheckSnoozesAsync()
+    {
+        try
+        {
+            var woken = await _mail.WakeSnoozedAsync();
+            if (woken.Count == 0) return;
+            MailNotifier.ShowWoken(woken);
+            await RefreshFromCacheAsync();
+        }
+        catch (Exception ex)
+        {
+            CrashReporter.Report(ex, "Checking snoozed mail");
+        }
     }
 
     /// <summary>Re-reads folders, unread counts and the open message list from the cache.</summary>
@@ -303,12 +357,29 @@ public sealed partial class ShellViewModel : ObservableObject
         }
     }
 
+    /// <summary>After Settings > Rules > Run moved or changed mail: folder counts and the open list catch up.</summary>
+    public async Task RefreshAfterRulesAsync()
+    {
+        await RebuildNavAsync();
+        await MailList.RefreshAsync();
+    }
+
     private async Task RebuildNavAsync()
     {
         var items = new List<object>();
         var several = Accounts.Count > 1;
         var allInboxes = several ? FolderItem.AllInboxes() : null;
         if (allInboxes is not null) items.Add(allInboxes);
+
+        // "Snoozed", while anything is.
+        var now = DateTimeOffset.UtcNow;
+        var snoozed = Accounts.Count == 0 ? 0 : (await _mail.GetMarksAsync()).Count(m => m.IsSnoozed(now));
+        if (snoozed > 0)
+        {
+            var snoozedItem = FolderItem.Snoozed();
+            snoozedItem.UnreadCount = snoozed;
+            items.Add(snoozedItem);
+        }
         foreach (var account in Accounts.ToList())
         {
             var color = ColorFor(account);
@@ -365,9 +436,22 @@ public sealed partial class ShellViewModel : ObservableObject
         if (allInboxes is not null)
         {
             allInboxes.UnreadCount = Flatten(items).OfType<FolderItem>()
-                .Where(f => f.Role == FolderRole.Inbox && !f.IsAllInboxes)
+                .Where(f => f.Role == FolderRole.Inbox && !f.IsVirtual)
                 .Sum(f => f.UnreadCount);
         }
+
+        try
+        {
+            await ApplyNavItemsAsync(items);
+        }
+        finally
+        {
+            UpdateInboxUnread();
+        }
+    }
+
+    private Task ApplyNavItemsAsync(List<object> items)
+    {
 
         // Same folders as before: just update the counts so the pane doesn't flicker.
         if (Flatten(items).Select(Key).SequenceEqual(Flatten(NavItems).Select(Key)))
@@ -377,7 +461,7 @@ public sealed partial class ShellViewModel : ObservableObject
                 shown.UnreadCount = fresh.UnreadCount;
             }
 
-            return;
+            return Task.CompletedTask;
         }
 
         NavItems.Clear();
@@ -392,6 +476,7 @@ public sealed partial class ShellViewModel : ObservableObject
         }
 
         NavItemsRebuilt?.Invoke(this, EventArgs.Empty);
+        return Task.CompletedTask;
     }
 
     private static IEnumerable<FolderItem> SortFolders(IEnumerable<FolderItem> folders) => folders
@@ -433,8 +518,10 @@ public sealed partial class ShellViewModel : ObservableObject
         // "All inboxes" counts the unread mail of every inbox.
         if (FolderItems().FirstOrDefault(f => f.IsAllInboxes) is { } all)
         {
-            all.UnreadCount = FolderItems().Where(f => f.Role == FolderRole.Inbox && !f.IsAllInboxes).Sum(f => f.UnreadCount);
+            all.UnreadCount = FolderItems().Where(f => f.Role == FolderRole.Inbox && !f.IsVirtual).Sum(f => f.UnreadCount);
         }
+
+        UpdateInboxUnread();
     }
 
     private IEnumerable<FolderItem> FolderItems() => Flatten(NavItems).OfType<FolderItem>();
@@ -468,10 +555,23 @@ public sealed partial class ShellViewModel : ObservableObject
     private FolderItem? FirstInbox() =>
         FolderItems().FirstOrDefault(f => f.Role == FolderRole.Inbox) ?? FolderItems().FirstOrDefault();
 
+    private async Task WatchSnoozesAsync()
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(30));
+        do
+        {
+            if (HasAccounts) await CheckSnoozesAsync();
+        }
+        while (await timer.WaitForNextTickAsync());
+    }
+
     private async void StartAutoSync()
     {
         if (_autoSyncStarted) return;
         _autoSyncStarted = true;
+
+        // Snoozed mail comes back on time, checked every half minute.
+        _ = WatchSnoozesAsync();
 
         // Runs on the UI thread for the life of the app; each tick is one sync of every account.
         using var timer = new PeriodicTimer(AutoSyncInterval);

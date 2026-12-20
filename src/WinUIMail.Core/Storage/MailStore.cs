@@ -10,7 +10,7 @@ namespace WinUIMail.Core.Storage;
 /// Local SQLite cache of accounts, folders, message summaries and downloaded bodies.
 /// Each call opens a pooled connection, so one instance is safe to share across threads.
 /// </summary>
-public sealed class MailStore
+public sealed partial class MailStore
 {
     private readonly string _connectionString;
 
@@ -302,14 +302,16 @@ public sealed class MailStore
         cmd.Transaction = tx;
         cmd.CommandText = """
             INSERT INTO messages (folder_id, uid, message_id, subject, from_name, from_address,
-                to_list, cc_list, date_utc, flags, size, has_attachments)
-            VALUES ($f, $uid, $mid, $subj, $fn, $fa, $to, $cc, $date, $flags, $size, $att)
+                to_list, cc_list, date_utc, flags, size, has_attachments, in_reply_to, refs)
+            VALUES ($f, $uid, $mid, $subj, $fn, $fa, $to, $cc, $date, $flags, $size, $att, $irt, $refs)
             ON CONFLICT(folder_id, uid) DO UPDATE SET
                 message_id = excluded.message_id, subject = excluded.subject,
                 from_name = excluded.from_name, from_address = excluded.from_address,
                 to_list = excluded.to_list, cc_list = excluded.cc_list, date_utc = excluded.date_utc,
                 flags = excluded.flags, size = excluded.size,
-                has_attachments = MAX(messages.has_attachments, excluded.has_attachments);
+                has_attachments = MAX(messages.has_attachments, excluded.has_attachments),
+                in_reply_to = COALESCE(excluded.in_reply_to, messages.in_reply_to),
+                refs = CASE WHEN excluded.refs = '' THEN messages.refs ELSE excluded.refs END;
             """;
         var p = new
         {
@@ -325,6 +327,8 @@ public sealed class MailStore
             flags = cmd.Parameters.Add("$flags", SqliteType.Integer),
             size = cmd.Parameters.Add("$size", SqliteType.Integer),
             att = cmd.Parameters.Add("$att", SqliteType.Integer),
+            irt = cmd.Parameters.Add("$irt", SqliteType.Text),
+            refs = cmd.Parameters.Add("$refs", SqliteType.Text),
         };
         foreach (var m in messages)
         {
@@ -340,6 +344,8 @@ public sealed class MailStore
             p.flags.Value = (int)m.Flags;
             p.size.Value = m.Size;
             p.att.Value = m.HasAttachments ? 1 : 0;
+            p.irt.Value = (object?)m.InReplyTo ?? DBNull.Value;
+            p.refs.Value = Mail.MessageIds.Join(m.References);
             await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
         }
         await tx.CommitAsync(ct).ConfigureAwait(false);
@@ -497,8 +503,9 @@ public sealed class MailStore
         {
             cmd.Transaction = tx;
             cmd.CommandText = """
-                INSERT INTO message_bodies (message_id, text_body, html_body) VALUES ($id, $t, $h)
-                ON CONFLICT(message_id) DO UPDATE SET text_body = excluded.text_body, html_body = excluded.html_body;
+                INSERT INTO message_bodies (message_id, text_body, html_body, unsubscribe, invite) VALUES ($id, $t, $h, $u, $inv)
+                ON CONFLICT(message_id) DO UPDATE SET text_body = excluded.text_body, html_body = excluded.html_body,
+                    unsubscribe = excluded.unsubscribe, invite = excluded.invite;
                 DELETE FROM attachments WHERE message_id = $id;
                 UPDATE messages SET preview = $preview, has_attachments = $att WHERE id = $id;
                 """;
@@ -506,6 +513,8 @@ public sealed class MailStore
             cmd.Parameters.AddWithValue("$t", (object?)body.TextBody ?? DBNull.Value);
             cmd.Parameters.AddWithValue("$h", (object?)body.HtmlBody ?? DBNull.Value);
             cmd.Parameters.AddWithValue("$preview", (object?)preview ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("$u", (object?)body.Unsubscribe?.Encode() ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("$inv", (object?)body.InviteIcs ?? DBNull.Value);
             cmd.Parameters.AddWithValue("$att", body.Attachments.Count > 0 ? 1 : 0);
             await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
         }
@@ -527,15 +536,17 @@ public sealed class MailStore
     public async Task<MessageBody?> GetBodyAsync(long messageId, CancellationToken ct = default)
     {
         await using var db = await OpenAsync(ct).ConfigureAwait(false);
-        string? text, html;
+        string? text, html, unsubscribe, invite;
         await using (var cmd = db.CreateCommand())
         {
-            cmd.CommandText = "SELECT text_body, html_body FROM message_bodies WHERE message_id = $id;";
+            cmd.CommandText = "SELECT text_body, html_body, unsubscribe, invite FROM message_bodies WHERE message_id = $id;";
             cmd.Parameters.AddWithValue("$id", messageId);
             await using var r = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
             if (!await r.ReadAsync(ct).ConfigureAwait(false)) return null;
             text = r.IsDBNull(0) ? null : r.GetString(0);
             html = r.IsDBNull(1) ? null : r.GetString(1);
+            unsubscribe = r.IsDBNull(2) ? null : r.GetString(2);
+            invite = r.IsDBNull(3) ? null : r.GetString(3);
         }
 
         var attachments = new List<AttachmentInfo>();
@@ -547,7 +558,11 @@ public sealed class MailStore
             while (await r.ReadAsync(ct).ConfigureAwait(false))
                 attachments.Add(new AttachmentInfo(r.GetString(0), r.GetString(1), r.GetInt64(2)));
         }
-        return new MessageBody { MessageId = messageId, TextBody = text, HtmlBody = html, Attachments = attachments };
+        return new MessageBody
+        {
+            MessageId = messageId, TextBody = text, HtmlBody = html, Attachments = attachments,
+            Unsubscribe = Mail.UnsubscribeInfo.Decode(unsubscribe), InviteIcs = invite,
+        };
     }
 
     // ----------------------------------------------------------------- helpers
@@ -562,6 +577,7 @@ public sealed class MailStore
             var fn = r.GetOrdinal("from_name");
             var mid = r.GetOrdinal("message_id");
             var pv = r.GetOrdinal("preview");
+            var irt = r.GetOrdinal("in_reply_to");
             list.Add(new MessageSummary
             {
                 Id = r.GetInt64(r.GetOrdinal("id")),
@@ -577,6 +593,8 @@ public sealed class MailStore
                 Size = r.GetInt64(r.GetOrdinal("size")),
                 Preview = r.IsDBNull(pv) ? null : r.GetString(pv),
                 HasAttachments = r.GetInt32(r.GetOrdinal("has_attachments")) != 0,
+                InReplyTo = r.IsDBNull(irt) ? null : r.GetString(irt),
+                References = Mail.MessageIds.Parse(r.GetString(r.GetOrdinal("refs"))),
             });
         }
         return list;

@@ -24,7 +24,7 @@ public sealed partial class FolderItem(MailFolder folder, string accountEmail, s
 
     public FolderRole Role => Folder.Role;
 
-    public string Name => IsAllInboxes ? Folder.DisplayName : Folder.Role == FolderRole.Inbox ? "Inbox" : Folder.DisplayName;
+    public string Name => IsVirtual ? Folder.DisplayName : Folder.Role == FolderRole.Inbox ? "Inbox" : Folder.DisplayName;
 
     /// <summary>Id of the "All inboxes" item; real folders have positive ids.</summary>
     public const long AllInboxesId = -1;
@@ -38,6 +38,20 @@ public sealed partial class FolderItem(MailFolder folder, string accountEmail, s
         "Every account's inbox together",
         "#0078D4");
 
+    /// <summary>Id of the "Snoozed" item: snoozed messages of every account, until their time comes.</summary>
+    public const long SnoozedId = -2;
+
+    public bool IsSnoozedFolder => Folder.Id == SnoozedId;
+
+    /// <summary>Moth's own lists ("All inboxes", "Snoozed") rather than a folder on a mail server.</summary>
+    public bool IsVirtual => Folder.Id < 0;
+
+    /// <summary>Makes the "Snoozed" item (only shown while something is snoozed).</summary>
+    public static FolderItem Snoozed() => new(
+        new MailFolder { Id = SnoozedId, AccountId = Guid.Empty, FullName = "", DisplayName = "Snoozed", Role = FolderRole.Other },
+        "Snoozed messages of every account",
+        "#8764B8");
+
     /// <summary>Folders shown nested under this one in the pane.</summary>
     public ObservableCollection<FolderItem> Children { get; } = [];
 
@@ -45,7 +59,7 @@ public sealed partial class FolderItem(MailFolder folder, string accountEmail, s
     public bool CanMove => Folder.Role == FolderRole.Other && Folder.Delimiter is not null;
 
     /// <summary>Segoe Fluent Icons glyph for the folder's role.</summary>
-    public string Glyph => IsAllInboxes ? "\uE8A9" : Folder.Role switch
+    public string Glyph => IsAllInboxes ? "\uE8A9" : IsSnoozedFolder ? "\uE823" : Folder.Role switch
     {
         FolderRole.Inbox => "\uE715",
         FolderRole.Drafts => "\uE70B",

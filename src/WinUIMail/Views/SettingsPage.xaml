@@ -176,6 +176,13 @@
                     </ComboBox>
                 </toolkit:SettingsCard>
 
+                <toolkit:SettingsCard Description="Replies and forwards show together as one row, newest first, and read as one thread" Header="Group messages into conversations">
+                    <toolkit:SettingsCard.HeaderIcon>
+                        <FontIcon Glyph="&#xE8BD;" />
+                    </toolkit:SettingsCard.HeaderIcon>
+                    <ToggleSwitch x:Name="ConversationSwitch" Toggled="ConversationSwitch_Toggled" />
+                </toolkit:SettingsCard>
+
                 <!-- ===== Writing ===== -->
                 <TextBlock Style="{StaticResource SectionHeaderStyle}" Text="Writing" />
                 <toolkit:SettingsCard Description="Each account's signature is set under Accounts" Header="Add my signature to replies and forwards">
@@ -197,6 +204,56 @@
                         <x:String>30 seconds</x:String>
                     </ComboBox>
                 </toolkit:SettingsCard>
+
+                <!-- ===== Notifications and background ===== -->
+                <TextBlock Style="{StaticResource SectionHeaderStyle}" Text="Notifications and background" />
+                <toolkit:SettingsCard Description="A notification for each new Inbox message, with Mark as read and Archive buttons" Header="Notify me about new mail">
+                    <toolkit:SettingsCard.HeaderIcon>
+                        <FontIcon Glyph="&#xEA8F;" />
+                    </toolkit:SettingsCard.HeaderIcon>
+                    <ToggleSwitch x:Name="NewMailAlertsSwitch" Toggled="NewMailAlertsSwitch_Toggled" />
+                </toolkit:SettingsCard>
+                <toolkit:SettingsCard Description="Closing the window leaves Moth by the clock, still checking mail and sending reminders. Right-click its icon there to quit." Header="Keep Moth running when I close the window">
+                    <toolkit:SettingsCard.HeaderIcon>
+                        <FontIcon Glyph="&#xE9F5;" />
+                    </toolkit:SettingsCard.HeaderIcon>
+                    <ToggleSwitch x:Name="RunInBackgroundSwitch" Toggled="RunInBackgroundSwitch_Toggled" />
+                </toolkit:SettingsCard>
+                <toolkit:SettingsCard
+                    x:Name="StartupCard"
+                    Description="Moth starts without a window, ready for new mail"
+                    Header="Start Moth when I sign in to Windows">
+                    <toolkit:SettingsCard.HeaderIcon>
+                        <FontIcon Glyph="&#xE7E8;" />
+                    </toolkit:SettingsCard.HeaderIcon>
+                    <ToggleSwitch x:Name="StartupSwitch" Toggled="StartupSwitch_Toggled" />
+                </toolkit:SettingsCard>
+                <toolkit:SettingsCard Description="The number of unread Inbox messages on Moth's taskbar button" Header="Show unread count on the taskbar">
+                    <toolkit:SettingsCard.HeaderIcon>
+                        <FontIcon Glyph="&#xE75B;" />
+                    </toolkit:SettingsCard.HeaderIcon>
+                    <ToggleSwitch x:Name="TaskbarBadgeSwitch" Toggled="TaskbarBadgeSwitch_Toggled" />
+                </toolkit:SettingsCard>
+
+                <!-- ===== Rules ===== -->
+                <TextBlock Style="{StaticResource SectionHeaderStyle}" Text="Rules" />
+                <toolkit:SettingsExpander
+                    Description="Sort new Inbox mail as it arrives, for any account. Rules run in Moth, top to bottom, while it is running."
+                    Header="Rules"
+                    IsExpanded="True">
+                    <toolkit:SettingsExpander.HeaderIcon>
+                        <FontIcon Glyph="&#xE71C;" />
+                    </toolkit:SettingsExpander.HeaderIcon>
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button x:Name="RunRulesButton" Click="RunRulesButton_Click" Content="Run on Inbox now" />
+                        <Button Click="AddRuleButton_Click" Content="Add rule" Style="{StaticResource AccentButtonStyle}" />
+                    </StackPanel>
+                    <toolkit:SettingsExpander.Items>
+                        <toolkit:SettingsCard HorizontalContentAlignment="Stretch" ContentAlignment="Left">
+                            <StackPanel x:Name="RulesList" Spacing="4" />
+                        </toolkit:SettingsCard>
+                    </toolkit:SettingsExpander.Items>
+                </toolkit:SettingsExpander>
 
                 <!-- ===== Packages ===== -->
                 <TextBlock Style="{StaticResource SectionHeaderStyle}" Text="Packages" />

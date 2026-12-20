@@ -15,6 +15,10 @@
     <EnableMsixTooling>true</EnableMsixTooling>
     <!-- Packaged (MSIX) app. -->
     <WindowsPackageType>MSIX</WindowsPackageType>
+    <!-- Program.cs has Main: one Moth at a time, the widget provider, and starting hidden. -->
+    <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
+    <!-- Source-generated COM (the Windows widget provider) needs it; it also works in trimmed builds. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>

@@ -8,15 +8,59 @@ namespace WinUIMail.Models;
 /// <summary>One row of the message list. Read and flagged state can change while it is shown.</summary>
 public sealed partial class MessageItem : ObservableObject
 {
-    public MessageItem(MessageSummary summary, SolidColorBrush accountBrush, string accountEmail)
+    /// <param name="members">For a conversation row, every message in it, newest first (the summary is the newest).</param>
+    public MessageItem(MessageSummary summary, SolidColorBrush accountBrush, string accountEmail,
+        IReadOnlyList<MessageSummary>? members = null)
     {
         AccountBrush = accountBrush;
         AccountEmail = accountEmail;
         Summary = summary;
-        IsRead = summary.IsRead;
-        IsFlagged = summary.IsFlagged;
+        Members = members is { Count: > 0 } ? members : [summary];
+        IsRead = Members.All(m => m.IsRead);
+        IsFlagged = Members.Any(m => m.IsFlagged);
         Preview = Previews.Clean(summary.Preview);
     }
+
+    /// <summary>The messages this row stands for: just itself, or a whole conversation (newest first).</summary>
+    public IReadOnlyList<MessageSummary> Members { get; private set; }
+
+    /// <summary>True when the row is a conversation of several messages.</summary>
+    public bool IsConversation => Members.Count > 1;
+
+    /// <summary>How many messages the conversation has, for the little count on the row ("" for one).</summary>
+    public string ConversationCountText => IsConversation ? Members.Count.ToString(System.Globalization.CultureInfo.CurrentCulture) : string.Empty;
+
+    /// <summary>True if this row is, or holds, the message.</summary>
+    public bool Contains(long messageId) => Members.Any(m => m.Id == messageId);
+
+    /// <summary>A message of this row was marked read or unread (in the reading pane): the row follows.</summary>
+    public void SetMemberRead(long messageId, bool read)
+    {
+        Members = Members.Select(m => m.Id != messageId ? m
+            : m with { Flags = read ? m.Flags | MessageFlags.Seen : m.Flags & ~MessageFlags.Seen }).ToList();
+        if (Summary.Id == messageId) Summary = Members[0];
+        IsRead = Members.All(m => m.IsRead);
+    }
+
+    /// <summary>Pinned to the top of the list (kept on this PC).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PinLabel))]
+    public partial bool IsPinned { get; set; }
+
+    public string PinLabel => IsPinned ? "Unpin" : "Pin";
+
+    /// <summary>When it comes back, in the Snoozed list; null elsewhere.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SnoozeText), nameof(IsSnoozed))]
+    public partial DateTimeOffset? SnoozedUntil { get; set; }
+
+    public bool IsSnoozed => SnoozedUntil is not null;
+
+    /// <summary>"Back Tue 9:00", shown in the Snoozed list.</summary>
+    public string SnoozeText => SnoozedUntil is { } until ? "Back " + until.LocalDateTime.ToString("ddd t") : string.Empty;
+
+    /// <summary>Where the row sorts: when it arrived, or when its snooze ended if that's later.</summary>
+    public DateTimeOffset SortDate { get; set; }
 
     /// <summary>The account this message is in.</summary>
     public string AccountEmail { get; }
@@ -27,7 +71,16 @@ public sealed partial class MessageItem : ObservableObject
 
     public long FolderId => Summary.FolderId;
 
-    public string FromName => Summary.From switch
+    /// <summary>The sender; for a conversation, everyone who wrote in it, newest first ("Ann, Bob").</summary>
+    public string FromName => IsConversation
+        ? string.Join(", ", Members.Select(m => FirstName(SenderOf(m))).Distinct(StringComparer.CurrentCultureIgnoreCase).Take(3))
+        : SenderOf(Summary);
+
+    /// <summary>"Ann" from "Ann Lee"; an address stays whole.</summary>
+    private static string FirstName(string sender) =>
+        sender.Contains('@') || sender.StartsWith('(') ? sender : sender.Split(' ', StringSplitOptions.RemoveEmptyEntries)[0].TrimEnd(',');
+
+    private static string SenderOf(MessageSummary m) => m.From switch
     {
         { Name: { Length: > 0 } name } => name,
         { Address: var address } => address,
@@ -44,7 +97,7 @@ public sealed partial class MessageItem : ObservableObject
 
     public string Subject => string.IsNullOrWhiteSpace(Summary.Subject) ? "(no subject)" : Summary.Subject;
 
-    public bool HasAttachments => Summary.HasAttachments;
+    public bool HasAttachments => Members.Any(m => m.HasAttachments);
 
     public DateTimeOffset Received => Summary.Date;
 
@@ -84,12 +137,24 @@ public sealed partial class MessageItem : ObservableObject
     public string FlagLabel => IsFlagged ? "Unflag" : "Flag";
 
     /// <summary>Takes newer state from the cache without replacing the row (keeps selection and scroll).</summary>
-    public void Update(MessageSummary summary)
+    public void Update(MessageSummary summary, IReadOnlyList<MessageSummary>? members = null)
     {
+        var changedShape = Summary.Id != summary.Id || (members?.Count ?? 1) != Members.Count;
         Summary = summary;
-        IsRead = summary.IsRead;
-        IsFlagged = summary.IsFlagged;
+        Members = members is { Count: > 0 } ? members : [summary];
+        IsRead = Members.All(m => m.IsRead);
+        IsFlagged = Members.Any(m => m.IsFlagged);
         if (!string.IsNullOrEmpty(summary.Preview)) Preview = Previews.Clean(summary.Preview);
+        if (changedShape)
+        {
+            // A new reply arrived (or one left): the row now shows it.
+            OnPropertyChanged(nameof(FromName));
+            OnPropertyChanged(nameof(Subject));
+            OnPropertyChanged(nameof(ReceivedDisplay));
+            OnPropertyChanged(nameof(ConversationCountText));
+            OnPropertyChanged(nameof(IsConversation));
+            OnPropertyChanged(nameof(HasAttachments));
+        }
     }
 
     /// <summary>
@@ -99,7 +164,9 @@ public sealed partial class MessageItem : ObservableObject
     public override string ToString()
     {
         var parts = new List<string>();
+        if (IsPinned) parts.Add("Pinned");
         if (IsUnread) parts.Add("Unread");
+        if (IsConversation) parts.Add($"conversation of {Members.Count} messages");
         parts.Add($"from {FromName}");
         parts.Add(Subject);
         parts.Add(ReceivedDisplay);

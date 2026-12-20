@@ -55,18 +55,113 @@ public sealed partial class MainWindow : Window
     private bool _outboxFlushed;
 
     /// <summary>
-    /// Mail still in its undo seconds goes out before Moth closes, instead of waiting for the next start. (Send later
-    /// mail stays in the Outbox and goes when its time has come and Moth is open.)
+    /// Closing the window: Moth keeps running in the background (Settings > Notifications), with its icon by the clock,
+    /// unless that is turned off or Quit was chosen. When it really closes, mail still in its undo seconds goes out
+    /// first, instead of waiting for the next start. (Send later mail stays in the Outbox and goes when its time has
+    /// come and Moth runs.)
     /// </summary>
     private async void AppWindow_Closing(Microsoft.UI.Windowing.AppWindow sender, Microsoft.UI.Windowing.AppWindowClosingEventArgs args)
     {
+        if (!App.IsQuitting && _settings.RunInBackground)
+        {
+            args.Cancel = true;
+            SaveWindowSize();
+            AppWindow.Hide();
+            if (!_settings.BackgroundNoticeShown)
+            {
+                _settings.BackgroundNoticeShown = true;
+                Services.MailNotifier.ShowStillRunning();
+            }
+
+            return;
+        }
+
         var undoWindow = TimeSpan.FromSeconds(_settings.UndoSendSeconds + 5);
-        if (_outboxFlushed || !Outbox.HasDueWithin(undoWindow)) return;
+        if (_outboxFlushed || !Outbox.HasDueWithin(undoWindow))
+        {
+            if (App.IsQuitting) DispatcherQueue.TryEnqueue(() => Application.Current.Exit());
+            return;
+        }
+
         args.Cancel = true;
         _outboxFlushed = true;
         AppWindow.Hide();
         await Outbox.FlushAsync(undoWindow);
         Close();
+        if (App.IsQuitting) Application.Current.Exit();
+    }
+
+    // ------------------------------------------------------------ starts and notifications
+
+    private bool _loadStarted;
+
+    /// <summary>Loads accounts and starts checking mail, once, whether or not the window is showing.</summary>
+    public void EnsureLoaded()
+    {
+        if (_loadStarted) return;
+        _loadStarted = true;
+        _ = LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            await ViewModel.LoadCommand.ExecuteAsync(null);
+            SyncNavigationWithViewModel();
+        }
+        catch (Exception ex)
+        {
+            ShowError(Services.CrashReporter.Report(ex, "Loading accounts"));
+        }
+    }
+
+    /// <summary>The taskbar menu (jump list) and the tray menu: New mail, Calendar, Packages.</summary>
+    public async Task HandleLaunchArgumentsAsync(string arguments)
+    {
+        switch (arguments.Trim())
+        {
+            case Services.WindowsShell.NewMailArgument:
+                if (ViewModel.LoadCommand.ExecutionTask is { } loading) await loading;
+                NewMail();
+                break;
+            case Services.WindowsShell.CalendarArgument:
+                ShowCalendar(null);
+                break;
+            case Services.WindowsShell.PackagesArgument:
+                ShowPackages();
+                break;
+        }
+    }
+
+    /// <summary>Files, text or links shared to Moth from another app: each share opens a new email.</summary>
+    public async Task OpenSharesAsync()
+    {
+        if (ViewModel.LoadCommand.ExecutionTask is { } loading) await loading;
+        if (!ViewModel.HasAccounts)
+        {
+            await ShowMessageAsync("Add an account first", "To share to Moth, add a mail account in Settings first.");
+            return;
+        }
+
+        var folder = ViewModel.SelectedFolder;
+        var accountId = folder is { IsAllInboxes: false, IsVirtual: false } ? folder.AccountId : ViewModel.Accounts[0].Id;
+        foreach (var start in await Services.SharedItems.TakeAllAsync(accountId)) Views.ComposeWindow.Open(start);
+    }
+
+    /// <summary>A notification was clicked: show its message.</summary>
+    public async Task OpenMessageAsync(long messageId)
+    {
+        if (ViewModel.LoadCommand.ExecutionTask is { } loading) await loading;
+        if (ContentFrame.CurrentSourcePageType != typeof(MailPage))
+            ContentFrame.Navigate(typeof(MailPage), null, new EntranceNavigationTransitionInfo());
+        if (await ViewModel.OpenMessageAsync(messageId))
+        {
+            NavView.SelectedItem = ViewModel.SelectedFolder;
+            return;
+        }
+
+        await ShowMessageAsync("Message not found", "That message is no longer here. It may have been deleted or moved, by you or a rule.");
     }
 
     private async void UndoSend_Click(object sender, RoutedEventArgs e) => await Outbox.UndoAsync(Outbox.Undoable);
@@ -193,7 +288,7 @@ public sealed partial class MainWindow : Window
     {
         if (!ViewModel.HasAccounts) return;
         var folder = ViewModel.SelectedFolder;
-        var accountId = folder is { IsAllInboxes: false } ? folder.AccountId : ViewModel.Accounts[0].Id;
+        var accountId = folder is { IsAllInboxes: false, IsVirtual: false } ? folder.AccountId : ViewModel.Accounts[0].Id;
         Views.ComposeWindow.Open(Core.Sending.ComposeStart.New(accountId));
     }
 
@@ -221,17 +316,10 @@ public sealed partial class MainWindow : Window
 
     private bool IsOnPackages => ContentFrame.CurrentSourcePageType == typeof(PackagesPage);
 
-    private async void RootGrid_Loaded(object sender, RoutedEventArgs e)
+    private void RootGrid_Loaded(object sender, RoutedEventArgs e)
     {
-        try
-        {
-            await ViewModel.LoadCommand.ExecuteAsync(null);
-            SyncNavigationWithViewModel();
-        }
-        catch (Exception ex)
-        {
-            ShowError(Services.CrashReporter.Report(ex, "Loading accounts"));
-        }
+        EnsureLoaded();
+        SyncNavigationWithViewModel();
     }
 
     /// <summary>Shows an unexpected error in a dialog with its full text, so it can be copied and reported.</summary>

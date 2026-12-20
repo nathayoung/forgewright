@@ -38,7 +38,8 @@ public sealed class MailKitImapSession : IImapSession
 {
     private const MessageSummaryItems SummaryItems =
         MessageSummaryItems.UniqueId | MessageSummaryItems.Flags | MessageSummaryItems.InternalDate |
-        MessageSummaryItems.Size | MessageSummaryItems.Envelope | MessageSummaryItems.BodyStructure;
+        MessageSummaryItems.Size | MessageSummaryItems.Envelope | MessageSummaryItems.BodyStructure |
+        MessageSummaryItems.References;
 
     private readonly ImapClient _client;
     private IMailFolder? _open;
@@ -194,6 +195,29 @@ public sealed class MailKitImapSession : IImapSession
         await folder.AppendAsync(new AppendRequest(message, MailKitMapping.ToMailKit(flags)), ct).ConfigureAwait(false);
     }
 
+    public async Task<IReadOnlyList<uint>> SearchAsync(string text, CancellationToken ct = default)
+    {
+        var words = text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        if (words.Length == 0) return [];
+        SearchQuery query;
+        if (_client.Capabilities.Contains(ImapCapability.GMailExt1))
+        {
+            // Gmail's own search, the same as its search box (and much faster than IMAP's text search there).
+            query = SearchQuery.GMailRawSearch(text);
+        }
+        else
+        {
+            query = words.Select(w => (SearchQuery)SearchQuery.SubjectContains(w)
+                    .Or(SearchQuery.FromContains(w))
+                    .Or(SearchQuery.ToContains(w))
+                    .Or(SearchQuery.BodyContains(w)))
+                .Aggregate((a, b) => a.And(b));
+        }
+
+        var found = await Open.SearchAsync(query, ct).ConfigureAwait(false);
+        return found.Select(u => u.Id).Order().ToList();
+    }
+
     public async ValueTask DisposeAsync()
     {
         try
@@ -223,7 +247,9 @@ public sealed class MailKitImapSession : IImapSession
             env?.Date ?? s.InternalDate ?? DateTimeOffset.UnixEpoch,
             MailKitMapping.FromMailKit(s.Flags ?? MailKit.MessageFlags.None),
             (long)(s.Size ?? 0),
-            s.Body is not null && s.Attachments.Any());
+            s.Body is not null && s.Attachments.Any(),
+            Mail.MessageIds.Clean(env?.InReplyTo),
+            s.References?.Select(r => r).ToList() ?? []);
     }
 
     private static EmailAddress ToAddress(MailboxAddress m) =>

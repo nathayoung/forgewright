@@ -5,7 +5,9 @@
   xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
   xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10"
   xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
-  IgnorableNamespaces="uap rescap com desktop">
+  xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
+  xmlns:uap5="http://schemas.microsoft.com/appx/manifest/uap/windows10/5"
+  IgnorableNamespaces="uap rescap com desktop uap3 uap5">
 
   <!-- Placeholder identity for local development. Replace Name/Publisher with your Partner Center values before shipping.
        Version is stamped at build time from $(Version); see WinUIMail.csproj. -->
@@ -54,6 +56,68 @@
             </com:ExeServer>
           </com:ComServer>
         </com:Extension>
+
+        <!-- The "Coming up" widget: the widget board starts Moth with this argument (no window) to draw it. -->
+        <com:Extension Category="windows.comServer">
+          <com:ComServer>
+            <com:ExeServer Executable="WinUIMail.exe" DisplayName="Moth widget" Arguments="-RegisterProcessAsComServer">
+              <com:Class Id="B7D3E1A2-5C4F-4A8B-9E21-7F6D3C2B1A90" DisplayName="Moth widget" />
+            </com:ExeServer>
+          </com:ComServer>
+        </com:Extension>
+        <uap3:Extension Category="windows.appExtension">
+          <uap3:AppExtension Name="com.microsoft.windows.widgets" DisplayName="Moth" Id="MothWidgets">
+            <uap3:Properties>
+              <WidgetProvider>
+                <ProviderIcons>
+                  <Icon Path="Assets\StoreLogo.png" />
+                </ProviderIcons>
+                <Activation>
+                  <CreateInstance ClassId="B7D3E1A2-5C4F-4A8B-9E21-7F6D3C2B1A90" />
+                </Activation>
+                <Definitions>
+                  <Definition Id="Moth_Upcoming" DisplayName="Coming up" Description="Your next events and the packages on the way, from Moth.">
+                    <Capabilities>
+                      <Capability>
+                        <Size Name="medium" />
+                      </Capability>
+                      <Capability>
+                        <Size Name="large" />
+                      </Capability>
+                    </Capabilities>
+                    <ThemeResources>
+                      <Icons>
+                        <Icon Path="Assets\StoreLogo.png" />
+                      </Icons>
+                      <Screenshots>
+                        <Screenshot Path="Assets\Wide310x150Logo.png" DisplayAltText="Moth's Coming up widget" />
+                      </Screenshots>
+                      <DarkMode />
+                      <LightMode />
+                    </ThemeResources>
+                  </Definition>
+                </Definitions>
+              </WidgetProvider>
+            </uap3:Properties>
+          </uap3:AppExtension>
+        </uap3:Extension>
+
+        <!-- "Share" in other apps can send files, text and links to Moth: they open in a new email. -->
+        <uap:Extension Category="windows.shareTarget">
+          <uap:ShareTarget Description="Send in a new email">
+            <uap:SupportedFileTypes>
+              <uap:SupportsAnyFileType />
+            </uap:SupportedFileTypes>
+            <uap:DataFormat>StorageItems</uap:DataFormat>
+            <uap:DataFormat>Text</uap:DataFormat>
+            <uap:DataFormat>URI</uap:DataFormat>
+          </uap:ShareTarget>
+        </uap:Extension>
+
+        <!-- Settings > "Start Moth when Windows starts". Off until turned on there. -->
+        <uap5:Extension Category="windows.startupTask">
+          <uap5:StartupTask TaskId="MothStartup" Enabled="false" DisplayName="Moth" />
+        </uap5:Extension>
       </Extensions>
     </Application>
   </Applications>

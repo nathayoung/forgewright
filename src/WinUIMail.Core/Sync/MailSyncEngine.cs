@@ -121,6 +121,8 @@ public sealed class MailSyncEngine
         Flags = m.Flags,
         Size = m.Size,
         HasAttachments = m.HasAttachments,
+        InReplyTo = m.InReplyTo,
+        References = m.References ?? [],
     };
 
     /// <summary>Turns a downloaded MIME message into a stored body plus a short preview.</summary>
@@ -138,8 +140,31 @@ public sealed class MailSyncEngine
             TextBody = message.TextBody,
             HtmlBody = Rendering.InlineImages.Embed(message.HtmlBody, message.BodyParts),
             Attachments = attachments,
+            Unsubscribe = Mail.UnsubscribeInfo.Parse(message.Headers["List-Unsubscribe"], message.Headers["List-Unsubscribe-Post"]),
+            InviteIcs = FindInvite(message),
         };
         return (body, Previews.Make(message.TextBody, message.HtmlBody, previewLength));
+    }
+
+    /// <summary>The text of the message's calendar invitation (a text/calendar part, or an attached .ics), if any.</summary>
+    internal static string? FindInvite(MimeMessage message)
+    {
+        var part = message.BodyParts.OfType<TextPart>().FirstOrDefault(p => p.ContentType.IsMimeType("text", "calendar"))
+                   ?? message.Attachments.OfType<MimePart>().FirstOrDefault(p =>
+                       p.ContentType.IsMimeType("application", "ics") ||
+                       (p.FileName?.EndsWith(".ics", StringComparison.OrdinalIgnoreCase) ?? false));
+        if (part is null) return null;
+        try
+        {
+            if (part is TextPart text) return text.Text;
+            using var data = new MemoryStream();
+            part.Content?.DecodeTo(data);
+            return System.Text.Encoding.UTF8.GetString(data.ToArray());
+        }
+        catch (Exception ex) when (ex is FormatException or IOException or NotSupportedException)
+        {
+            return null;
+        }
     }
 
     private static long EstimateDecodedSize(MimePart part)

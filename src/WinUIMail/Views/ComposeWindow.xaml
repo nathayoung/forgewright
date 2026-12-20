@@ -235,6 +235,7 @@
                 Text="Cc"
                 Visibility="{x:Bind ViewModel.ShowCcBcc, Mode=OneWay}" />
             <TextBox
+                x:Name="CcBox"
                 Grid.Row="2"
                 Grid.Column="1"
                 Grid.ColumnSpan="2"
@@ -251,6 +252,7 @@
                 ToolTipService.ToolTip="Gets a copy; other recipients don't see them"
                 Visibility="{x:Bind ViewModel.ShowCcBcc, Mode=OneWay}" />
             <TextBox
+                x:Name="BccBox"
                 Grid.Row="3"
                 Grid.Column="1"
                 Grid.ColumnSpan="2"
