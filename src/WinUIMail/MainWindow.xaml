@@ -23,7 +23,12 @@
             <views:NavItemTemplateSelector x:Key="NavItemTemplateSelector">
                 <views:NavItemTemplateSelector.AccountTemplate>
                     <DataTemplate x:DataType="models:AccountHeaderItem">
-                        <NavigationViewItemHeader>
+                        <!-- Dropping a folder on its account's heading moves it to the top level. -->
+                        <NavigationViewItemHeader
+                            AllowDrop="True"
+                            DragOver="AccountHeader_DragOver"
+                            Drop="AccountHeader_Drop"
+                            Tag="{x:Bind}">
                             <StackPanel Orientation="Horizontal" Spacing="8">
                                 <Ellipse
                                     Width="10"
@@ -37,7 +42,34 @@
                 </views:NavItemTemplateSelector.AccountTemplate>
                 <views:NavItemTemplateSelector.FolderTemplate>
                     <DataTemplate x:DataType="models:FolderItem">
-                        <NavigationViewItem Content="{x:Bind Name}" ToolTipService.ToolTip="{x:Bind AccountEmail}">
+                        <!--
+                            Folders nest (MenuItemsSource), can be dragged onto another folder to move them
+                            inside it, and have a right-click menu with "Move folder to...".
+                        -->
+                        <NavigationViewItem
+                            AllowDrop="True"
+                            CanDrag="{x:Bind CanMove}"
+                            Content="{x:Bind Name}"
+                            DragOver="Folder_DragOver"
+                            DragStarting="Folder_DragStarting"
+                            Drop="Folder_Drop"
+                            IsExpanded="True"
+                            MenuItemsSource="{x:Bind Children}"
+                            Tag="{x:Bind}"
+                            ToolTipService.ToolTip="{x:Bind AccountEmail}">
+                            <NavigationViewItem.ContextFlyout>
+                                <MenuFlyout>
+                                    <MenuFlyoutItem
+                                        Click="MoveFolder_Click"
+                                        IsEnabled="{x:Bind CanMove}"
+                                        Tag="{x:Bind}"
+                                        Text="Move folder to...">
+                                        <MenuFlyoutItem.Icon>
+                                            <FontIcon Glyph="&#xE8DE;" />
+                                        </MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                </MenuFlyout>
+                            </NavigationViewItem.ContextFlyout>
                             <NavigationViewItem.Icon>
                                 <!-- Tinted with the account's color (Settings > Accounts). -->
                                 <FontIcon Foreground="{x:Bind AccountBrush}" Glyph="{x:Bind Glyph}" />

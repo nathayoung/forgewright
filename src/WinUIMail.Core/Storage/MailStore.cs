@@ -180,6 +180,55 @@ public sealed class MailStore
         return await GetFoldersAsync(db, accountId, ct).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// After a folder moved on the server: renames it and every folder inside it, keeping their
+    /// cached mail (servers keep UIDs when a folder is renamed).
+    /// </summary>
+    public async Task RenameFolderTreeAsync(Guid accountId, string oldFullName, string newFullName, char delimiter,
+        CancellationToken ct = default)
+    {
+        await using var db = await OpenAsync(ct).ConfigureAwait(false);
+        await using var tx = (SqliteTransaction)await db.BeginTransactionAsync(ct).ConfigureAwait(false);
+        var renames = new List<(long Id, string Name)>();
+        await using (var sel = db.CreateCommand())
+        {
+            sel.Transaction = tx;
+            sel.CommandText = "SELECT id, full_name FROM folders WHERE account_id = $a;";
+            sel.Parameters.AddWithValue("$a", accountId.ToString());
+            await using var r = await sel.ExecuteReaderAsync(ct).ConfigureAwait(false);
+            var prefix = oldFullName + delimiter;
+            while (await r.ReadAsync(ct).ConfigureAwait(false))
+            {
+                var name = r.GetString(1);
+                if (name == oldFullName) renames.Add((r.GetInt64(0), newFullName));
+                else if (name.StartsWith(prefix, StringComparison.Ordinal))
+                    renames.Add((r.GetInt64(0), newFullName + name[oldFullName.Length..]));
+            }
+        }
+
+        // Rows already holding a target name (left from an earlier listing) would break the unique index.
+        foreach (var (_, name) in renames)
+        {
+            await using var del = db.CreateCommand();
+            del.Transaction = tx;
+            del.CommandText = "DELETE FROM folders WHERE account_id = $a AND full_name = $n;";
+            del.Parameters.AddWithValue("$a", accountId.ToString());
+            del.Parameters.AddWithValue("$n", name);
+            await del.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+        }
+
+        foreach (var (id, name) in renames)
+        {
+            await using var up = db.CreateCommand();
+            up.Transaction = tx;
+            up.CommandText = "UPDATE folders SET full_name = $n WHERE id = $id;";
+            up.Parameters.AddWithValue("$n", name);
+            up.Parameters.AddWithValue("$id", id);
+            await up.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+        }
+        await tx.CommitAsync(ct).ConfigureAwait(false);
+    }
+
     public async Task<IReadOnlyList<MailFolder>> GetFoldersAsync(Guid accountId, CancellationToken ct = default)
     {
         await using var db = await OpenAsync(ct).ConfigureAwait(false);

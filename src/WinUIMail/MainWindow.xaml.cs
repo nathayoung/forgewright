@@ -2,6 +2,9 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media.Animation;
+using Windows.ApplicationModel.DataTransfer;
+using WinUIMail.Core.Accounts;
+using WinUIMail.Core.Model;
 using WinUIMail.Models;
 using WinUIMail.ViewModels;
 using WinUIMail.Views;
@@ -157,5 +160,136 @@ public sealed partial class MainWindow : Window
                 ContentFrame.Navigate(typeof(MailPage), null, new EntranceNavigationTransitionInfo());
             }
         }
+    }
+
+    // ------------------------------------------------------------ moving folders
+
+    /// <summary>The folder being dragged in the folder pane, if any.</summary>
+    private FolderItem? _draggedFolder;
+
+    private void Folder_DragStarting(UIElement sender, DragStartingEventArgs args)
+    {
+        _draggedFolder = (sender as FrameworkElement)?.Tag as FolderItem;
+        if (_draggedFolder is null)
+        {
+            args.Cancel = true;
+            return;
+        }
+
+        args.Data.SetText(_draggedFolder.Name);
+        args.Data.RequestedOperation = DataPackageOperation.Move;
+    }
+
+    private void Folder_DragOver(object sender, DragEventArgs e)
+    {
+        var target = (sender as FrameworkElement)?.Tag as FolderItem;
+        AcceptIf(e, _draggedFolder is { } dragged && target is not null && ViewModel.CanMoveFolder(dragged, target),
+            target is null ? null : $"Move into {target.Name}");
+    }
+
+    private async void Folder_Drop(object sender, DragEventArgs e)
+    {
+        e.Handled = true;
+        if (_draggedFolder is { } dragged && (sender as FrameworkElement)?.Tag is FolderItem target)
+        {
+            _draggedFolder = null;
+            await MoveFolderAsync(dragged, target);
+        }
+    }
+
+    private void AccountHeader_DragOver(object sender, DragEventArgs e)
+    {
+        var header = (sender as FrameworkElement)?.Tag as AccountHeaderItem;
+        AcceptIf(e, _draggedFolder is { } dragged && header is not null && dragged.AccountId == header.AccountId &&
+            ViewModel.CanMoveFolder(dragged, null), "Move to the top level");
+    }
+
+    private async void AccountHeader_Drop(object sender, DragEventArgs e)
+    {
+        e.Handled = true;
+        if (_draggedFolder is { } dragged && (sender as FrameworkElement)?.Tag is AccountHeaderItem header &&
+            dragged.AccountId == header.AccountId)
+        {
+            _draggedFolder = null;
+            await MoveFolderAsync(dragged, null);
+        }
+    }
+
+    private static void AcceptIf(DragEventArgs e, bool ok, string? caption)
+    {
+        e.AcceptedOperation = ok ? DataPackageOperation.Move : DataPackageOperation.None;
+        if (ok && caption is not null) e.DragUIOverride.Caption = caption;
+        e.Handled = true;
+    }
+
+    /// <summary>Right-click "Move folder to...": asks where, then moves it.</summary>
+    private async void MoveFolder_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.Tag is not FolderItem folder) return;
+        var targets = ViewModel.MoveTargets(folder);
+        var account = ViewModel.Accounts.FirstOrDefault(a => a.Id == folder.AccountId);
+        if (targets.Count == 0)
+        {
+            await ShowMessageAsync("Move folder", $"There's nowhere else to move \"{folder.Name}\".");
+            return;
+        }
+
+        var list = new ListView
+        {
+            SelectionMode = ListViewSelectionMode.Single,
+            MaxHeight = 360,
+            ItemsSource = targets.Select(t => t is null
+                ? $"Top level of {account?.EmailAddress ?? "this account"}"
+                : FolderPath(t)).ToList(),
+        };
+        var dialog = new ContentDialog
+        {
+            XamlRoot = Content.XamlRoot,
+            Title = $"Move \"{folder.Name}\" to",
+            Content = list,
+            PrimaryButtonText = "Move",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Primary,
+            IsPrimaryButtonEnabled = false,
+        };
+        list.SelectionChanged += (_, _) => dialog.IsPrimaryButtonEnabled = list.SelectedIndex >= 0;
+        if (await dialog.ShowAsync() == ContentDialogResult.Primary && list.SelectedIndex >= 0)
+        {
+            await MoveFolderAsync(folder, targets[list.SelectedIndex]);
+        }
+    }
+
+    /// <summary>A folder's place in its account, such as "Archive › School".</summary>
+    private static string FolderPath(FolderItem folder)
+    {
+        if (folder.Role == FolderRole.Inbox || folder.Folder.Delimiter is not { } d) return folder.Name;
+        return string.Join(" \u203A ", folder.Folder.FullName.Split(d));
+    }
+
+    private async Task MoveFolderAsync(FolderItem folder, FolderItem? newParent)
+    {
+        try
+        {
+            await ViewModel.MoveFolderAsync(folder, newParent);
+        }
+        catch (Exception ex)
+        {
+            var account = ViewModel.Accounts.FirstOrDefault(a => a.Id == folder.AccountId);
+            var reason = account is null ? ex.Message : MailErrorMessages.Describe(ex, account);
+            await ShowMessageAsync("Couldn't move the folder", reason);
+        }
+    }
+
+    private async Task ShowMessageAsync(string title, string message)
+    {
+        if (Content?.XamlRoot is null) return;
+        var dialog = new ContentDialog
+        {
+            XamlRoot = Content.XamlRoot,
+            Title = title,
+            Content = new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap },
+            CloseButtonText = "OK",
+        };
+        await dialog.ShowAsync();
     }
 }

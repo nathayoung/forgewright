@@ -55,6 +55,63 @@ public class MailKitIntegrationTests
     }
 
     [Fact]
+    public async Task Lists_Gmail_folders_inside_a_parent_the_server_leaves_out()
+    {
+        var mail = new FakeMailServer();
+        mail.AddFolder("[Gmail]/Sent Mail", @"\Sent");
+        mail.AddFolder("[Gmail]/All Mail", @"\All");
+        mail.AddFolder("[Gmail]/Trash", @"\Trash");
+        mail.AddFolder("Space Force");
+        await using var server = new FakeImapServer(mail) { OmitImpliedParents = true };
+        await using var session = await Factory.ConnectAsync(Account(server.Port, 1), MailCredential.Password(mail.Password));
+
+        var byName = (await session.ListFoldersAsync()).ToDictionary(f => f.FullName);
+
+        Assert.Equal(FolderRole.Sent, byName["[Gmail]/Sent Mail"].Role);
+        Assert.Equal("Sent Mail", byName["[Gmail]/Sent Mail"].DisplayName);
+        Assert.Equal(FolderRole.All, byName["[Gmail]/All Mail"].Role);
+        Assert.Equal(FolderRole.Trash, byName["[Gmail]/Trash"].Role);
+        Assert.True(byName.ContainsKey("Space Force"));
+        Assert.True(byName.ContainsKey("INBOX"));
+    }
+
+    [Fact]
+    public async Task Moves_a_folder_on_the_server_and_keeps_its_cached_mail()
+    {
+        var mail = new FakeMailServer();
+        mail.AddFolder("Work");
+        mail.AddFolder("Work/Projects");
+        mail.AddFolder("Work/Projects/Old");
+        mail.AddFolder("Hobbies");
+        mail.Add("Work/Projects", "Plans");
+        await using var server = new FakeImapServer(mail);
+
+        await using var temp = await TempStore.CreateAsync();
+        var service = new MailService(temp.Store, new Security.InMemoryCredentialStore(), Factory);
+        var account = await service.AddAccountAsync(Account(server.Port, 1), mail.Password);
+        await service.SyncAccountAsync(account.Id);
+        MailFolder Folder(IReadOnlyList<MailFolder> all, string name) => all.Single(f => f.FullName == name);
+        var before = await service.GetFoldersAsync(account.Id);
+        var projects = Folder(before, "Work/Projects");
+
+        await service.MoveFolderAsync(projects.Id, Folder(before, "Hobbies").Id);
+
+        Assert.True(mail.Folders.ContainsKey("Hobbies/Projects"));
+        Assert.True(mail.Folders.ContainsKey("Hobbies/Projects/Old"));
+        Assert.False(mail.Folders.ContainsKey("Work/Projects"));
+        var after = await service.GetFoldersAsync(account.Id);
+        var moved = Folder(after, "Hobbies/Projects");
+        Assert.Equal(projects.Id, moved.Id);
+        Assert.Equal("Plans", Assert.Single(await service.GetMessagesAsync(moved.Id)).Subject);
+        Assert.Contains(after, f => f.FullName == "Hobbies/Projects/Old");
+
+        // Back out to the top level.
+        await service.MoveFolderAsync(moved.Id, null);
+        Assert.True(mail.Folders.ContainsKey("Projects/Old"));
+        Assert.Equal(projects.Id, Folder(await service.GetFoldersAsync(account.Id), "Projects").Id);
+    }
+
+    [Fact]
     public async Task Full_sync_and_actions_through_MailKit()
     {
         var mail = new FakeMailServer();
