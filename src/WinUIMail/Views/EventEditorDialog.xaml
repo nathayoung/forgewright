@@ -58,6 +58,12 @@
                     MinuteIncrement="5" />
             </Grid>
 
+            <ComboBox
+                x:Name="ReminderBox"
+                HorizontalAlignment="Stretch"
+                DisplayMemberPath="Label"
+                Header="Reminder" />
+
             <TextBox x:Name="LocationBox" Header="Location" PlaceholderText="Add a place or a link" />
 
             <TextBox

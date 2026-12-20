@@ -15,6 +15,7 @@ public sealed class AppSettings
     private const string ThemeKey = "Theme";
     private const string ReadingPaneKey = "ReadingPane";
     private const string AccountColorPrefix = "AccountColor.";
+    private const string CalendarRemindersKey = "CalendarReminders";
 
     private readonly IPropertySet _values = ApplicationData.Current.LocalSettings.Values;
 
@@ -58,6 +59,13 @@ public sealed class AppSettings
             _values[ReadingPaneKey] = (int)value;
             ReadingPaneChanged?.Invoke(this, EventArgs.Empty);
         }
+    }
+
+    /// <summary>Whether event reminders show as Windows notifications. On unless turned off.</summary>
+    public bool CalendarReminders
+    {
+        get => _values[CalendarRemindersKey] is not bool b || b;
+        set => _values[CalendarRemindersKey] = value;
     }
 
     /// <summary>The account's saved color as "#RRGGBB", or null if it has none yet.</summary>

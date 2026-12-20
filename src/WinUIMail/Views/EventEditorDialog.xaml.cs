@@ -50,6 +50,12 @@ public sealed partial class EventEditorDialog : ContentDialog
 
     private void Fill(EventDraft d)
     {
+        // The standard choices, plus the event's own if it's something else (like 45 minutes).
+        var choices = ReminderChoice.Standard.ToList();
+        if (choices.All(c => c.Minutes != d.ReminderMinutes)) choices.Add(new ReminderChoice(d.ReminderMinutes));
+        ReminderBox.ItemsSource = choices.OrderBy(c => c.Minutes ?? -1).ToList();
+        ReminderBox.SelectedItem = ((List<ReminderChoice>)ReminderBox.ItemsSource).First(c => c.Minutes == d.ReminderMinutes);
+
         TitleBox.Text = d.Title;
         LocationBox.Text = d.Location ?? "";
         NotesBox.Text = d.Description ?? "";
@@ -118,6 +124,7 @@ public sealed partial class EventEditorDialog : ContentDialog
             Location = LocationBox.Text,
             Description = NotesBox.Text,
             IsAllDay = allDay,
+            ReminderMinutes = (ReminderBox.SelectedItem as ReminderChoice)?.Minutes,
             Start = start,
             End = end,
         };

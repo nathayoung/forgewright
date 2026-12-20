@@ -156,11 +156,29 @@ public sealed partial class MainWindow : Window
     }
 
     /// <summary>Opens the calendar. Picking a folder in the pane goes back to mail.</summary>
-    private void Calendar_Click(object sender, RoutedEventArgs e)
+    private void Calendar_Click(object sender, RoutedEventArgs e) => ShowCalendar(null);
+
+    /// <summary>Brings Moth to the front on the calendar, on <paramref name="day"/> if given (from a reminder click).</summary>
+    public async void ShowCalendar(DateOnly? day)
     {
-        // Clear the folder selection first, so clicking the same folder again counts as a choice.
-        ContentFrame.Navigate(typeof(CalendarPage), null, new EntranceNavigationTransitionInfo());
-        NavView.SelectedItem = null;
+        try
+        {
+            if (!IsOnCalendar)
+            {
+                ContentFrame.Navigate(typeof(CalendarPage), null, new EntranceNavigationTransitionInfo());
+            }
+            // Clear the folder selection, so clicking the same folder again counts as a choice.
+            NavView.SelectedItem = null;
+            Activate();
+            if (day is { } d)
+            {
+                await App.Services.GetRequiredService<CalendarViewModel>().SelectDayAsync(d);
+            }
+        }
+        catch (Exception ex)
+        {
+            ShowError(Services.CrashReporter.Report(ex, "Opening calendar"));
+        }
     }
 
     private async void AddAccount_Click(object sender, RoutedEventArgs e)

@@ -14,6 +14,12 @@ public sealed record CalendarInfo
     /// <summary>The color the provider shows it in, as #RRGGBB, or null if it has none.</summary>
     public string? Color { get; init; }
 
+    /// <summary>The color the user picked in Moth (#RRGGBB), or null to use <see cref="Color"/>. Stays on this PC.</summary>
+    public string? CustomColor { get; init; }
+
+    /// <summary>The color to draw the calendar in.</summary>
+    public string? DisplayColor => CustomColor ?? Color;
+
     /// <summary>The account's main calendar.</summary>
     public bool IsDefault { get; init; }
 
@@ -98,6 +104,9 @@ public sealed record CalendarEvent
     /// <summary>The provider's version tag, used later to avoid overwriting someone else's change.</summary>
     public string? ETag { get; init; }
 
+    /// <summary>Minutes before the start to remind the user, or null for no reminder.</summary>
+    public int? ReminderMinutes { get; init; }
+
     public bool IsRecurring => SeriesId is not null;
 
     /// <summary>First day of an all-day event.</summary>
@@ -135,6 +144,10 @@ public sealed record EventDraft
     public string? Location { get; init; }
     public string? Description { get; init; }
     public bool IsAllDay { get; init; }
+
+    /// <summary>Minutes before the start to remind the user, or null for no reminder.</summary>
+    public int? ReminderMinutes { get; init; } = 15;
+
     public DateTime Start { get; init; }
     public DateTime End { get; init; }
 
@@ -175,11 +188,13 @@ public sealed record EventDraft
             ? new EventDraft
             {
                 Title = e.Title, Location = e.Location, Description = e.Description, IsAllDay = true, TimeZone = zone,
+                ReminderMinutes = e.ReminderMinutes,
                 Start = e.StartDate.ToDateTime(TimeOnly.MinValue), End = e.LastDate.ToDateTime(TimeOnly.MinValue),
             }
             : new EventDraft
             {
                 Title = e.Title, Location = e.Location, Description = e.Description, TimeZone = zone,
+                ReminderMinutes = e.ReminderMinutes,
                 Start = TimeZoneInfo.ConvertTime(e.StartUtc, zone).DateTime,
                 End = TimeZoneInfo.ConvertTime(e.EndUtc, zone).DateTime,
             };

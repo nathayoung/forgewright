@@ -37,6 +37,9 @@ public partial class App : Application
 
     protected override async void OnLaunched(LaunchActivatedEventArgs args)
     {
+        // Before anything else: lets clicks on reminder notifications reach Moth.
+        ReminderNotifier.Register();
+
         try
         {
             // Create or upgrade the local mail cache before any page reads from it.
@@ -45,6 +48,9 @@ public partial class App : Application
 
             MainWindow = new MainWindow();
             MainWindow.Activate();
+
+            // Event reminders as Windows notifications, while Moth is open.
+            Services.GetRequiredService<ReminderNotifier>().Start(MainWindow.DispatcherQueue);
         }
         catch (Exception ex)
         {
@@ -131,6 +137,8 @@ public partial class App : Application
 
         services.AddSingleton<MailListViewModel>();
         services.AddSingleton<CalendarViewModel>();
+        services.AddSingleton(sp => new CalendarReminders(sp.GetRequiredService<CalendarStore>()));
+        services.AddSingleton<ReminderNotifier>();
         services.AddSingleton<ShellViewModel>();
         services.AddTransient<AccountSetupViewModel>();
 

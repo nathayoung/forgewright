@@ -90,7 +90,13 @@
                     <DropDownButton.Flyout>
                         <Flyout Placement="BottomEdgeAlignedRight">
                             <ScrollViewer MaxHeight="480">
-                                <StackPanel MinWidth="240" Spacing="4">
+                                <StackPanel MinWidth="260" Spacing="4">
+                                    <ToggleSwitch
+                                        Header="Event reminders"
+                                        IsOn="{x:Bind ViewModel.RemindersOn, Mode=TwoWay}"
+                                        OffContent="Off"
+                                        OnContent="Show a Windows notification"
+                                        ToolTipService.ToolTip="Reminders show while Moth is open" />
                                     <TextBlock
                                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                         Text="No calendars yet. They appear here after the first update."
@@ -107,16 +113,27 @@
                                                     <ItemsControl ItemsSource="{x:Bind Calendars}">
                                                         <ItemsControl.ItemTemplate>
                                                             <DataTemplate x:DataType="models:CalendarToggleItem">
-                                                                <CheckBox IsChecked="{x:Bind IsShown, Mode=TwoWay}">
-                                                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                                                <Grid ColumnSpacing="4">
+                                                                    <Grid.ColumnDefinitions>
+                                                                        <ColumnDefinition Width="*" />
+                                                                        <ColumnDefinition Width="Auto" />
+                                                                    </Grid.ColumnDefinitions>
+                                                                    <CheckBox Content="{x:Bind Name}" IsChecked="{x:Bind IsShown, Mode=TwoWay}" />
+                                                                    <!-- The calendar's color; click to pick another. -->
+                                                                    <Button
+                                                                        Grid.Column="1"
+                                                                        Padding="6"
+                                                                        VerticalAlignment="Center"
+                                                                        AutomationProperties.Name="Change color"
+                                                                        Click="CalendarColor_Click"
+                                                                        Style="{StaticResource SubtleButtonStyle}"
+                                                                        ToolTipService.ToolTip="Change color">
                                                                         <Ellipse
-                                                                            Width="10"
-                                                                            Height="10"
-                                                                            VerticalAlignment="Center"
+                                                                            Width="14"
+                                                                            Height="14"
                                                                             Fill="{x:Bind ColorBrush}" />
-                                                                        <TextBlock Text="{x:Bind Name}" />
-                                                                    </StackPanel>
-                                                                </CheckBox>
+                                                                    </Button>
+                                                                </Grid>
                                                             </DataTemplate>
                                                         </ItemsControl.ItemTemplate>
                                                     </ItemsControl>
@@ -273,6 +290,9 @@
                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                             Text="{x:Bind ViewModel.SelectedEvent.RepeatText, Mode=OneWay, FallbackValue=''}"
                             Visibility="{x:Bind ViewModel.SelectedEvent.IsRecurring, Mode=OneWay, FallbackValue=Collapsed}" />
+                        <TextBlock
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Text="{x:Bind ViewModel.SelectedEvent.ReminderText, Mode=OneWay, FallbackValue=''}" />
                         <TextBlock
                             IsTextSelectionEnabled="True"
                             Text="{x:Bind ViewModel.SelectedEvent.Location, Mode=OneWay, FallbackValue=''}"
