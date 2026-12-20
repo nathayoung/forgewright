@@ -29,19 +29,31 @@ public sealed class TempCalendarStore : IAsyncDisposable
     }
 }
 
-/// <summary>Answers HTTP GETs from a function of the URL, and records each request.</summary>
-public sealed class FakeWebApi(Func<Uri, (HttpStatusCode Status, object Body)> answer) : HttpMessageHandler
+/// <summary>Answers HTTP requests from a function of the request, and records each request and its body.</summary>
+public sealed class FakeWebApi : HttpMessageHandler
 {
+    private readonly Func<HttpRequestMessage, (HttpStatusCode Status, object? Body)> _answer;
+
+    public FakeWebApi(Func<Uri, (HttpStatusCode Status, object Body)> answer) => _answer = r => answer(r.RequestUri!);
+    private FakeWebApi(Func<HttpRequestMessage, (HttpStatusCode Status, object? Body)> answer, bool _) => _answer = answer;
+
+    /// <summary>For answers that depend on the method or body, not only the URL.</summary>
+    public static FakeWebApi ByRequest(Func<HttpRequestMessage, (HttpStatusCode Status, object? Body)> answer) => new(answer, true);
+
     public List<HttpRequestMessage> Requests { get; } = [];
 
-    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+    /// <summary>Request bodies as parsed JSON (default when there was none), in order.</summary>
+    public List<JsonElement> Bodies { get; } = [];
+
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
     {
         Requests.Add(request);
-        var (status, body) = answer(request.RequestUri!);
-        return Task.FromResult(new HttpResponseMessage(status)
+        Bodies.Add(request.Content is null ? default : JsonDocument.Parse(await request.Content.ReadAsStringAsync(ct)).RootElement.Clone());
+        var (status, body) = _answer(request);
+        return new HttpResponseMessage(status)
         {
-            Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json"),
-        });
+            Content = body is null ? new StringContent("") : new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json"),
+        };
     }
 }
 
@@ -85,6 +97,50 @@ public sealed class FakeCalendarApi(AuthMethod method) : ICalendarApi
         WindowsAsked.Add(window);
         return Task.FromResult<IReadOnlyList<CalendarEvent>>(
             Events.TryGetValue(calendarRemoteId, out var list) ? list.ToList() : []);
+    }
+
+    public List<string> Calls { get; } = [];
+    public List<EventDraft> Drafts { get; } = [];
+    public Exception? ThrowOnWrite { get; set; }
+
+    private CalendarEvent FromDraft(string id, EventDraft d) => new()
+    {
+        RemoteId = id, Title = d.Title, Location = d.Location, Description = d.Description, IsAllDay = d.IsAllDay,
+        StartUtc = d.IsAllDay ? new DateTimeOffset(d.StartDate.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero) : d.StartUtc,
+        EndUtc = d.IsAllDay ? new DateTimeOffset(d.LastDate.AddDays(1).ToDateTime(TimeOnly.MinValue), TimeSpan.Zero) : d.EndUtc,
+        MyResponse = EventResponse.Organizer,
+    };
+
+    public Task<CalendarEvent> CreateEventAsync(string accessToken, string calendarRemoteId, EventDraft draft, CancellationToken ct = default)
+    {
+        if (ThrowOnWrite is { } ex) return Task.FromException<CalendarEvent>(ex);
+        Calls.Add($"create {calendarRemoteId}");
+        Drafts.Add(draft);
+        return Task.FromResult(FromDraft("new-" + Calls.Count, draft));
+    }
+
+    public Task<CalendarEvent> UpdateEventAsync(string accessToken, string calendarRemoteId, string eventRemoteId, EventDraft draft,
+        CancellationToken ct = default)
+    {
+        if (ThrowOnWrite is { } ex) return Task.FromException<CalendarEvent>(ex);
+        Calls.Add($"update {calendarRemoteId} {eventRemoteId}");
+        Drafts.Add(draft);
+        return Task.FromResult(FromDraft(eventRemoteId, draft));
+    }
+
+    public Task DeleteEventAsync(string accessToken, string calendarRemoteId, string eventRemoteId, CancellationToken ct = default)
+    {
+        if (ThrowOnWrite is { } ex) return Task.FromException(ex);
+        Calls.Add($"delete {calendarRemoteId} {eventRemoteId}");
+        return Task.CompletedTask;
+    }
+
+    public Task RespondAsync(string accessToken, string calendarRemoteId, string eventRemoteId, EventResponse response,
+        CancellationToken ct = default)
+    {
+        if (ThrowOnWrite is { } ex) return Task.FromException(ex);
+        Calls.Add($"respond {calendarRemoteId} {eventRemoteId} {response}");
+        return Task.CompletedTask;
     }
 }
 

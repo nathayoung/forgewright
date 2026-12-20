@@ -49,14 +49,71 @@ public sealed class GraphCalendarApi(HttpClient? http = null) : CalendarApiBase(
             $"&$top=250&$select={EventFields}";
         while (url is not null)
         {
-            var page = await GetJsonAsync(url, accessToken, ct,
-                ("Prefer", "outlook.timezone=\"UTC\""),
-                ("Prefer", "outlook.body-content-type=\"text\"")).ConfigureAwait(false);
+            var page = await GetJsonAsync(url, accessToken, ct, UtcTimes).ConfigureAwait(false);
             foreach (var e in Items(page, "value"))
                 if (ReadEvent(e) is { } ev) list.Add(ev);
             url = Str(page, "@odata.nextLink");
         }
         return list;
+    }
+
+    private static readonly (string, string)[] UtcTimes = [("Prefer", "outlook.timezone=\"UTC\""), ("Prefer", "outlook.body-content-type=\"text\"")];
+
+    public async Task<CalendarEvent> CreateEventAsync(string accessToken, string calendarRemoteId, EventDraft draft,
+        CancellationToken ct = default)
+    {
+        var json = await SendJsonAsync(HttpMethod.Post, $"{BaseUrl}/me/calendars/{Uri.EscapeDataString(calendarRemoteId)}/events",
+            accessToken, Body(draft), ct, UtcTimes).ConfigureAwait(false);
+        return ReadEvent(json) ?? throw new HttpRequestException("Microsoft didn't return the new event.");
+    }
+
+    public async Task<CalendarEvent> UpdateEventAsync(string accessToken, string calendarRemoteId, string eventRemoteId,
+        EventDraft draft, CancellationToken ct = default)
+    {
+        var json = await SendJsonAsync(HttpMethod.Patch, $"{BaseUrl}/me/events/{Uri.EscapeDataString(eventRemoteId)}",
+            accessToken, Body(draft), ct, UtcTimes).ConfigureAwait(false);
+        return ReadEvent(json) ?? throw new HttpRequestException("Microsoft didn't return the changed event.");
+    }
+
+    public Task DeleteEventAsync(string accessToken, string calendarRemoteId, string eventRemoteId, CancellationToken ct = default) =>
+        SendJsonAsync(HttpMethod.Delete, $"{BaseUrl}/me/events/{Uri.EscapeDataString(eventRemoteId)}", accessToken, null, ct);
+
+    public Task RespondAsync(string accessToken, string calendarRemoteId, string eventRemoteId, EventResponse response,
+        CancellationToken ct = default)
+    {
+        var action = response switch
+        {
+            EventResponse.Accepted => "accept",
+            EventResponse.Tentative => "tentativelyAccept",
+            EventResponse.Declined => "decline",
+            _ => throw new ArgumentOutOfRangeException(nameof(response), "Answer with Accepted, Tentative or Declined."),
+        };
+        return SendJsonAsync(HttpMethod.Post, $"{BaseUrl}/me/events/{Uri.EscapeDataString(eventRemoteId)}/{action}",
+            accessToken, new Dictionary<string, object> { ["sendResponse"] = true }, ct);
+    }
+
+    /// <summary>
+    /// Graph wants wall-clock times plus a Windows time zone name. All-day events run from midnight
+    /// of the first day to midnight after the last day.
+    /// </summary>
+    internal static Dictionary<string, object?> Body(EventDraft d)
+    {
+        const string format = "yyyy-MM-dd'T'HH:mm:ss";
+        var zone = d.WindowsTimeZone;
+        (string Start, string End) times = d.IsAllDay
+            ? (d.StartDate.ToDateTime(TimeOnly.MinValue).ToString(format, CultureInfo.InvariantCulture),
+               d.LastDate.AddDays(1).ToDateTime(TimeOnly.MinValue).ToString(format, CultureInfo.InvariantCulture))
+            : (d.Start.ToString(format, CultureInfo.InvariantCulture),
+               (d.End < d.Start ? d.Start : d.End).ToString(format, CultureInfo.InvariantCulture));
+        return new Dictionary<string, object?>
+        {
+            ["subject"] = d.Title,
+            ["body"] = new Dictionary<string, object?> { ["contentType"] = "text", ["content"] = d.Description ?? "" },
+            ["location"] = new Dictionary<string, object?> { ["displayName"] = d.Location ?? "" },
+            ["isAllDay"] = d.IsAllDay,
+            ["start"] = new Dictionary<string, object?> { ["dateTime"] = times.Start, ["timeZone"] = zone },
+            ["end"] = new Dictionary<string, object?> { ["dateTime"] = times.End, ["timeZone"] = zone },
+        };
     }
 
     internal static CalendarEvent? ReadEvent(JsonElement e)
