@@ -32,21 +32,50 @@ The app shows the cache straight away, then checks the servers at startup, every
 | Windows | Windows 11 (build 22000 or later) |
 | .NET SDK | 10.0 (see `global.json`) |
 | Windows App SDK | 2.7.2 (NuGet) |
-| Visual Studio | 2026, with the **WinUI application development** workload |
+| Editor | Visual Studio 2026 with the **WinUI application development** workload, or VS Code with the **C# Dev Kit** extension |
 
 Developer Mode must be on (Settings > System > For developers) to deploy the MSIX locally.
 
 ## Build and run
 
-In Visual Studio: open `WinUIMail.slnx`, pick the `x64` (or `ARM64`) platform, choose the **WinUIMail (Package)** profile, and press F5.
+### Visual Studio
 
-From the command line:
+Open `WinUIMail.slnx`, pick the `x64` (or `ARM64`) platform, choose the **WinUIMail (Package)** profile, and press F5.
+
+### VS Code
+
+One-time setup:
+
+1. Install the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0).
+2. Turn on Developer Mode (Settings > System > For developers).
+3. Open the repository folder in VS Code and install the recommended extensions when it asks (**C# Dev Kit** and **C#**).
+
+Then:
+
+| To | Do this |
+| --- | --- |
+| Run the app with the debugger | Press **F5** (configuration **WinUI Mail**). |
+| Run the tests | **Terminal > Run Task > Run tests**, or the Testing panel (flask icon). |
+| Build everything | **Ctrl+Shift+B**. |
+| Attach to a copy that's already running | Run and Debug > **Attach to running WinUI Mail**. |
+
+F5 runs [`scripts/run-app.ps1`](scripts/run-app.ps1), which builds the app for your PC's processor, installs that build for development, starts it, and then VS Code attaches the debugger. The app is a packaged Windows app, so Windows has to install it before it can start; running the `.exe` directly doesn't work. Your accounts and cached mail are kept between runs.
+
+The debugger joins a moment after the window opens, so a breakpoint in the very first startup code (the `App` constructor) can be missed. Everything after that, such as page and view model code, stops as normal.
+
+If the script says the app is already installed from another folder (for example after running it from Visual Studio), run `.\scripts\run-app.ps1 -Reinstall` once. That removes the other copy, including its cached mail and account list on this PC; saved passwords and your mail on the server are kept.
+
+### Command line
 
 ```powershell
-dotnet build src/WinUIMail/WinUIMail.csproj -c Debug -p:Platform=x64
+.\scripts\run-app.ps1                # build, install and start (what F5 does, minus the debugger)
+dotnet test tests/WinUIMail.Core.Tests # run the tests
+dotnet build src/WinUIMail/WinUIMail.csproj -c Debug -p:Platform=x64   # build only
 ```
 
-A command-line build produces the app and an unsigned package layout. To install and launch it, deploy from Visual Studio, or create a signed MSIX with **Package and Publish > Create App Packages**.
+If PowerShell refuses to run the script, use `powershell -ExecutionPolicy Bypass -File .\scripts\run-app.ps1`.
+
+To make an installable package to give to someone else, use Visual Studio's **Package and Publish > Create App Packages**.
 
 ## Versioning
 
@@ -67,6 +96,8 @@ MSIX versions need four numeric parts (`1.2.3` becomes `1.2.3.0`). To set only t
 
 ```
 WinUIMail.slnx
+.vscode/                     VS Code tasks (build, test, run) and F5 debug setup
+scripts/run-app.ps1          build, install and start the app outside Visual Studio
 global.json
 Directory.Build.props        shared C# settings (nullable, implicit usings, latest C#)
 src/WinUIMail/
