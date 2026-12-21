@@ -53,6 +53,7 @@ public sealed partial class SettingsPage : Page
         TaskbarBadgeSwitch.IsOn = _settings.TaskbarBadge;
         SwipeSwitch.IsOn = _settings.SwipeEnabled;
         LiveInboxSwitch.IsOn = _settings.LiveInbox;
+        MatchCalendarColorsSwitch.IsOn = _settings.MatchCalendarColors;
         FillNumberChoices();
         ShowPeopleSettings();
         ShowTaskSettings();

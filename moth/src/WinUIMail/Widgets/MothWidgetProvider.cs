@@ -5,6 +5,8 @@ using Windows.ApplicationModel;
 using Windows.Storage;
 using WinUIMail.Core.Calendar;
 using WinUIMail.Core.Shipping;
+using WinUIMail.Core.Widgets;
+using PackageStatus = WinUIMail.Core.Shipping.PackageStatus;
 
 namespace WinUIMail.Widgets;
 
@@ -71,7 +73,6 @@ public sealed partial class MothWidgetProvider : IWidgetProvider
     public void OnActionInvoked(WidgetActionInvokedArgs actionInvokedArgs)
     {
         if (actionInvokedArgs.Verb == "open") _ = OpenMothAsync();
-        else if (actionInvokedArgs.Verb == "refresh") _ = RefreshAsync(actionInvokedArgs.WidgetContext.Id);
     }
 
     public void OnWidgetContextChanged(WidgetContextChangedArgs contextChangedArgs) =>
@@ -105,7 +106,7 @@ public sealed partial class MothWidgetProvider : IWidgetProvider
         }
         try
         {
-            var data = await BuildDataAsync(size == WidgetSize.Large ? 6 : 3).ConfigureAwait(false);
+            var data = await BuildDataAsync(size == WidgetSize.Large).ConfigureAwait(false);
             var update = new WidgetUpdateRequestOptions(widgetId)
             {
                 Template = Template,
@@ -119,7 +120,7 @@ public sealed partial class MothWidgetProvider : IWidgetProvider
         }
     }
 
-    private async Task<JsonObject> BuildDataAsync(int perSection)
+    private async Task<JsonObject> BuildDataAsync(bool large)
     {
         var folder = ApplicationData.Current.LocalFolder.Path;
         if (_calendar is null)
@@ -136,45 +137,69 @@ public sealed partial class MothWidgetProvider : IWidgetProvider
         }
 
         var now = DateTimeOffset.Now;
-        var events = new JsonArray();
-        var upcoming = await _calendar.GetEventsAsync(now.ToUniversalTime(), now.AddDays(7).ToUniversalTime())
-            .ConfigureAwait(false);
-        var today = DateOnly.FromDateTime(now.DateTime);
-        foreach (var e in upcoming
-                     .Where(e => !e.IsAllDay ? e.EndUtc > now : e.LastDate >= today)
-                     .OrderBy(e => e.IsAllDay ? e.StartDate.ToDateTime(TimeOnly.MinValue) : e.StartUtc.ToLocalTime().DateTime)
-                     .Take(perSection))
-        {
-            events.Add(new JsonObject { ["title"] = e.Title.Length == 0 ? "(No title)" : e.Title, ["when"] = When(e, now) });
-        }
+        var settings = new Services.AppSettings();
+        var colors = CalendarColors.Assign(await _calendar.GetCalendarsAsync().ConfigureAwait(false),
+            settings.GetAccountColor, settings.MatchCalendarColors);
+        var events = await _calendar.GetEventsAsync(now.ToUniversalTime(), now.AddDays(7).ToUniversalTime()).ConfigureAwait(false);
+        var packages = await _packages.GetPackagesAsync().ConfigureAwait(false);
+        var staleAfter = TimeSpan.FromDays(settings.PackageStaleDays);
+        var card = ComingUp.Build(events, colors, packages.Where(p => p.IsActive(now, staleAfter)), now, TimeZoneInfo.Local, large);
 
-        var packages = new JsonArray();
-        foreach (var p in (await _packages.GetPackagesAsync().ConfigureAwait(false))
-                     .Where(p => p.IsActive(now, ViewModels.PackagesViewModel.StaleAfter))
-                     .OrderByDescending(p => p.UpdatedAt)
-                     .Take(perSection))
-        {
-            packages.Add(new JsonObject { ["title"] = p.Title, ["status"] = ShippingEmails.Describe(p.Status) });
-        }
-
+        var first = card.First;
         return new JsonObject
         {
-            ["events"] = events,
-            ["packages"] = packages,
-            ["noEvents"] = events.Count == 0,
-            ["noPackages"] = packages.Count == 0,
+            ["isEmpty"] = card.IsEmpty,
+            ["moth"] = card.IsEmpty ? MothPicture() : "",
+            ["hasFirst"] = first is not null,
+            ["first"] = new JsonObject
+            {
+                ["label"] = first?.Label ?? "",
+                ["title"] = first?.Title ?? "",
+                ["detail"] = first?.Detail ?? "",
+                ["tint"] = first is null ? "" : ComingUpArt.Tint(first.Color),
+                ["bar"] = first is null ? "" : ComingUpArt.Bar(first.Color, 54),
+                ["hasProgress"] = first?.Progress is not null,
+                ["progress"] = first?.Progress is { } done ? ComingUpArt.Progress(first.Color, done) : "",
+            },
+            ["days"] = new JsonArray([.. card.Days.Select(d => new JsonObject
+            {
+                ["label"] = d.Label,
+                ["events"] = new JsonArray([.. d.Events.Select(e => new JsonObject
+                {
+                    ["time"] = e.Time, ["title"] = e.Title, ["bar"] = ComingUpArt.Bar(e.Color, 18),
+                })]),
+            })]),
+            ["hasMoreEvents"] = card.MoreEvents > 0,
+            ["moreEvents"] = $"+ {card.MoreEvents} more",
+            ["packages"] = new JsonArray([.. card.Packages.Select(p => new JsonObject
+            {
+                ["title"] = p.Title,
+                ["status"] = p.StatusText,
+                ["tone"] = p.Status switch
+                {
+                    PackageStatus.OutForDelivery => "Good",
+                    PackageStatus.Problem => "Attention",
+                    _ => "Default",
+                },
+                ["track"] = ComingUpArt.Track(p.Status, p.Steps),
+                ["steps"] = $"{p.Steps} of 4 steps done",
+            })]),
+            ["hasMorePackages"] = card.MorePackages > 0,
+            ["morePackages"] = card.MorePackages == 1 ? "+ 1 more package" : $"+ {card.MorePackages} more packages",
         };
     }
 
-    private static string When(CalendarEvent e, DateTimeOffset now)
+    private static string MothPicture()
     {
-        var start = e.IsAllDay ? e.StartDate.ToDateTime(TimeOnly.MinValue) : e.StartUtc.ToLocalTime().DateTime;
-        var day = DateOnly.FromDateTime(start);
-        var today = DateOnly.FromDateTime(now.DateTime);
-        var dayText = day <= today ? "Today" : day == today.AddDays(1) ? "Tomorrow" : start.ToString("dddd");
-        if (e.IsAllDay) return $"{dayText}, all day";
-        if (e.StartUtc <= now) return $"Now, until {e.EndUtc.ToLocalTime():t}";
-        return $"{dayText}, {start:t}";
+        try
+        {
+            return TinyPng.DataUri(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Assets",
+                "Square44x44Logo.targetsize-96_altform-unplated.png")));
+        }
+        catch (IOException)
+        {
+            return ""; // the text still says it
+        }
     }
 
     private static async Task OpenMothAsync()
@@ -190,39 +215,89 @@ public sealed partial class MothWidgetProvider : IWidgetProvider
         }
     }
 
-    // Adaptive Card template; ${...} values come from BuildDataAsync.
+    // Adaptive Card template; ${...} values come from BuildDataAsync. Clicking anywhere opens Moth. ComingUp works out
+    // how many rows fit from the heights used here: change them together.
     private const string Template = """
         {
           "type": "AdaptiveCard",
           "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
           "version": "1.5",
           "body": [
-            { "type": "TextBlock", "text": "Coming up", "weight": "Bolder", "size": "Medium" },
-            { "type": "TextBlock", "text": "Nothing in the next 7 days", "isSubtle": true, "$when": "${noEvents}", "wrap": true },
             {
               "type": "Container",
-              "$data": "${events}",
-              "spacing": "Small",
+              "selectAction": { "type": "Action.Execute", "title": "Open Moth", "verb": "open" },
               "items": [
-                { "type": "TextBlock", "text": "${title}", "weight": "Bolder", "maxLines": 1 },
-                { "type": "TextBlock", "text": "${when}", "isSubtle": true, "spacing": "None", "maxLines": 1 }
-              ]
-            },
-            { "type": "TextBlock", "text": "On the way", "weight": "Bolder", "size": "Medium", "separator": true, "spacing": "Medium" },
-            { "type": "TextBlock", "text": "No packages on the way", "isSubtle": true, "$when": "${noPackages}", "wrap": true },
-            {
-              "type": "Container",
-              "$data": "${packages}",
-              "spacing": "Small",
-              "items": [
-                { "type": "TextBlock", "text": "${title}", "weight": "Bolder", "maxLines": 1 },
-                { "type": "TextBlock", "text": "${status}", "isSubtle": true, "spacing": "None", "maxLines": 1 }
+                {
+                  "type": "Container",
+                  "$when": "${isEmpty}",
+                  "spacing": "Large",
+                  "items": [
+                    { "type": "Image", "url": "${moth}", "width": "56px", "horizontalAlignment": "Center", "altText": "" },
+                    { "type": "TextBlock", "text": "Nothing coming up", "weight": "Bolder", "horizontalAlignment": "Center" },
+                    { "type": "TextBlock", "text": "No events this week and no packages on the way", "isSubtle": true, "size": "Small", "spacing": "None", "wrap": true, "horizontalAlignment": "Center" }
+                  ]
+                },
+                {
+                  "type": "Container",
+                  "$when": "${hasFirst}",
+                  "style": "emphasis",
+                  "backgroundImage": { "url": "${first.tint}", "fillMode": "Cover" },
+                  "items": [
+                    {
+                      "type": "ColumnSet",
+                      "columns": [
+                        { "type": "Column", "width": "auto", "items": [ { "type": "Image", "url": "${first.bar}", "width": "4px", "height": "54px", "altText": "" } ] },
+                        {
+                          "type": "Column",
+                          "width": "stretch",
+                          "items": [
+                            { "type": "TextBlock", "text": "${first.label}", "size": "Small", "weight": "Bolder", "isSubtle": true },
+                            { "type": "TextBlock", "text": "${first.title}", "weight": "Bolder", "spacing": "None", "maxLines": 1 },
+                            { "type": "TextBlock", "text": "${first.detail}", "size": "Small", "spacing": "None", "maxLines": 1 }
+                          ]
+                        }
+                      ]
+                    },
+                    { "type": "Image", "$when": "${first.hasProgress}", "url": "${first.progress}", "size": "Stretch", "spacing": "Small", "altText": "" }
+                  ]
+                },
+                {
+                  "type": "Container",
+                  "$data": "${days}",
+                  "spacing": "Small",
+                  "items": [
+                    { "type": "TextBlock", "text": "${label}", "size": "Small", "weight": "Bolder", "isSubtle": true },
+                    {
+                      "type": "ColumnSet",
+                      "$data": "${events}",
+                      "spacing": "Small",
+                      "columns": [
+                        { "type": "Column", "width": "auto", "verticalContentAlignment": "Center", "items": [ { "type": "Image", "url": "${bar}", "width": "4px", "height": "18px", "altText": "" } ] },
+                        { "type": "Column", "width": "66px", "spacing": "Small", "items": [ { "type": "TextBlock", "text": "${time}", "isSubtle": true, "maxLines": 1 } ] },
+                        { "type": "Column", "width": "stretch", "spacing": "Small", "items": [ { "type": "TextBlock", "text": "${title}", "maxLines": 1 } ] }
+                      ]
+                    }
+                  ]
+                },
+                { "type": "TextBlock", "$when": "${hasMoreEvents}", "text": "${moreEvents}", "size": "Small", "isSubtle": true, "spacing": "Small" },
+                {
+                  "type": "Container",
+                  "$data": "${packages}",
+                  "spacing": "Small",
+                  "items": [
+                    {
+                      "type": "ColumnSet",
+                      "columns": [
+                        { "type": "Column", "width": "stretch", "items": [ { "type": "TextBlock", "text": "📦 ${title}", "maxLines": 1 } ] },
+                        { "type": "Column", "width": "auto", "items": [ { "type": "TextBlock", "text": "${status}", "color": "${tone}", "size": "Small", "maxLines": 1 } ] }
+                      ]
+                    },
+                    { "type": "Image", "url": "${track}", "size": "Stretch", "spacing": "Small", "altText": "${steps}" }
+                  ]
+                },
+                { "type": "TextBlock", "$when": "${hasMorePackages}", "text": "${morePackages}", "size": "Small", "isSubtle": true, "spacing": "Small" }
               ]
             }
-          ],
-          "actions": [
-            { "type": "Action.Execute", "title": "Open Moth", "verb": "open" },
-            { "type": "Action.Execute", "title": "Refresh", "verb": "refresh" }
           ]
         }
         """;

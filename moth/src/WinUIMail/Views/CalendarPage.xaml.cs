@@ -835,9 +835,11 @@ public sealed partial class CalendarPage : Page
     private void CalendarColor_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not FrameworkElement { DataContext: CalendarToggleItem item } anchor) return;
-        ColorChoiceFlyout.Show(anchor, item.Calendar.CustomColor, item.ColorBrush.Color,
+        var shared = ViewModel.FollowsAccountColor(item);
+        var c = item.ColorBrush.Color;
+        ColorChoiceFlyout.Show(anchor, shared ? $"#{c.R:X2}{c.G:X2}{c.B:X2}" : item.Calendar.CustomColor, c,
             async hex => await ViewModel.SetCalendarColorAsync(item, hex),
-            item.Calendar.Color is null ? null : "Use the color from Outlook or Google");
+            shared || item.Calendar.Color is null ? null : "Use the color from Outlook or Google");
     }
 
     private async void Connect_Click(object sender, RoutedEventArgs e)

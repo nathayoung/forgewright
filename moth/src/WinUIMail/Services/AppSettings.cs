@@ -42,6 +42,7 @@ public sealed partial class AppSettings
     private const string BackgroundNoticeShownKey = "BackgroundNoticeShown";
     private const string TaskbarBadgeKey = "TaskbarBadge";
     private const string SwipeEnabledKey = "SwipeEnabled";
+    private const string MatchCalendarColorsKey = "MatchCalendarColors";
     private const string LiveInboxKey = "LiveInbox";
     private const string SyncIntervalKey = "SyncIntervalMinutes";
     private const string SwipeRightKey = "SwipeRight";
@@ -240,6 +241,21 @@ public sealed partial class AppSettings
             SwipeChanged?.Invoke(this, EventArgs.Empty);
         }
     }
+
+    /// <summary>Whether an account's main calendar is drawn in the account's color. On unless turned off.</summary>
+    public bool MatchCalendarColors
+    {
+        get => _values[MatchCalendarColorsKey] is not bool b || b;
+        set
+        {
+            if (value == MatchCalendarColors) return;
+            _values[MatchCalendarColorsKey] = value;
+            MatchCalendarColorsChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    /// <summary>Raised after <see cref="MatchCalendarColors"/> changes.</summary>
+    public event EventHandler? MatchCalendarColorsChanged;
 
     /// <summary>Raised with the account's id after its color changes.</summary>
     public event EventHandler<Guid>? AccountColorChanged;
