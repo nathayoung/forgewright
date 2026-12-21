@@ -47,6 +47,12 @@ public partial class App
     private static async void HandleActivation(AppActivationArguments activation, bool firstStart)
     {
         if (MainWindow is not { } window) return;
+        if (!await AreStoresReadyAsync())
+        {
+            ShowMainWindow();
+            return;
+        }
+
         try
         {
             switch (activation.Kind)
@@ -84,7 +90,7 @@ public partial class App
     /// <summary>A click on a notification or one of its buttons, on the UI thread.</summary>
     public static async Task HandleNotificationAsync(IDictionary<string, string> arguments)
     {
-        if (MainWindow is not { } window) return;
+        if (MainWindow is not { } window || !await AreStoresReadyAsync()) return;
         if (arguments.TryGetValue(MailNotifier.MessageArgument, out var idText) && long.TryParse(idText, out var messageId))
         {
             var shell = Services.GetRequiredService<ShellViewModel>();

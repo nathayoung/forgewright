@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Microsoft.UI.Dispatching;
 using WinUIMail.Core;
 using WinUIMail.Core.Accounts;
 using WinUIMail.Core.Appearance;
@@ -22,6 +23,7 @@ public sealed partial class ShellViewModel : ObservableObject
     private bool _autoSyncStarted;
     private bool _refreshing;
     private bool _refreshAgain;
+    private long _lastRefresh = -1000;
     private int _activeSyncs;
     private CancellationTokenSource? _searchDelay;
 
@@ -171,8 +173,9 @@ public sealed partial class ShellViewModel : ObservableObject
     [RelayCommand]
     private async Task LoadAsync()
     {
+        var accounts = await _mail.GetAccountsAsync();
         Accounts.Clear();
-        foreach (var account in await _mail.GetAccountsAsync())
+        foreach (var account in accounts)
         {
             Accounts.Add(account);
         }
@@ -180,12 +183,17 @@ public sealed partial class ShellViewModel : ObservableObject
         await RebuildNavAsync();
         SelectedFolder ??= FirstInbox();
 
-        if (HasAccounts)
+        // Checking mail waits until the Inbox is listed, so it never holds that up. (A failed load reports itself.)
+        if (MailList.LoadFolderCommand.ExecutionTask is { } loading)
         {
-            _ = SyncAllAsync();
+            await loading.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing | ConfigureAwaitOptions.ContinueOnCapturedContext);
         }
 
-        StartAutoSync();
+        DispatcherQueue.GetForCurrentThread().TryEnqueue(DispatcherQueuePriority.Low, () =>
+        {
+            if (HasAccounts) _ = SyncAllAsync();
+            StartAutoSync();
+        });
     }
 
     /// <summary>Checks every account for new mail.</summary>
@@ -228,6 +236,8 @@ public sealed partial class ShellViewModel : ObservableObject
         {
             IsSyncing = --_activeSyncs > 0;
         }
+
+        StartupTimer.Mark(StartupTimer.Sync);
 
         StatusText = errors.Count == 0 ? $"Last checked at {DateTime.Now:t}" : "Some accounts couldn't be checked";
         ErrorMessage = errors.Count == 0 ? null : string.Join("\n", errors);
@@ -311,11 +321,12 @@ public sealed partial class ShellViewModel : ObservableObject
     private async Task SyncOneUnlockedAsync(MailAccount account)
     {
         // Progress is reported before each folder starts, so the folder before it has finished.
-        // Refreshing then lets the Inbox appear while the other folders are still downloading.
+        // Refreshing then lets the Inbox appear while the other folders are still downloading. Folders with nothing
+        // new go by quickly, so this refreshes once a second at most; SyncAsync refreshes when all is done.
         var progress = new Progress<string>(async folder =>
         {
             StatusText = $"Syncing {account.EmailAddress}: {folder}";
-            await RefreshFromCacheAsync();
+            if (Environment.TickCount64 - _lastRefresh >= 1000) await RefreshFromCacheAsync();
         });
         await _mail.SyncAccountAsync(account.Id, progress);
 
@@ -369,6 +380,7 @@ public sealed partial class ShellViewModel : ObservableObject
         }
 
         _refreshing = true;
+        _lastRefresh = Environment.TickCount64;
         try
         {
             do
@@ -393,7 +405,23 @@ public sealed partial class ShellViewModel : ObservableObject
         await MailList.RefreshAsync();
     }
 
+    private readonly SemaphoreSlim _navGate = new(1, 1);
+
+    /// <summary>Rebuilds the folder pane from the cache, one rebuild at a time so an older one never finishes last.</summary>
     private async Task RebuildNavAsync()
+    {
+        await _navGate.WaitAsync();
+        try
+        {
+            await RebuildNavUnlockedAsync();
+        }
+        finally
+        {
+            _navGate.Release();
+        }
+    }
+
+    private async Task RebuildNavUnlockedAsync()
     {
         var items = new List<object>();
         var several = Accounts.Count > 1;
@@ -422,13 +450,14 @@ public sealed partial class ShellViewModel : ObservableObject
 
             var all = await _mail.GetFoldersAsync(account.Id);
             _accountFolders[account.Id] = all;
+            var unread = await _mail.Store.GetUnreadCountsAsync(account.Id);
             var folders = all.Where(f => f.CanSelect).ToList();
             var byName = new Dictionary<string, FolderItem>(StringComparer.Ordinal);
             foreach (var folder in folders)
             {
                 byName[folder.FullName] = new FolderItem(folder, account.EmailAddress, color)
                 {
-                    UnreadCount = await _mail.Store.GetUnreadCountAsync(folder.Id),
+                    UnreadCount = unread.GetValueOrDefault(folder.Id),
                 };
             }
 

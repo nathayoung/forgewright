@@ -47,6 +47,63 @@ public class MailStoreTests
     }
 
     [Fact]
+    public async Task Unread_counts_match_each_folder_and_leave_out_other_accounts()
+    {
+        await using var t = await TempStore.CreateAsync();
+        var account = TestAccounts.Create();
+        var other = TestAccounts.Create("other@example.com");
+        await t.Store.SaveAccountAsync(account);
+        await t.Store.SaveAccountAsync(other);
+        var folders = await t.Store.ReplaceFoldersAsync(account.Id,
+        [
+            new MailFolder { FullName = "INBOX", DisplayName = "Inbox", Role = FolderRole.Inbox },
+            new MailFolder { FullName = "Read", DisplayName = "Read" },
+            new MailFolder { FullName = "Empty", DisplayName = "Empty" },
+        ]);
+        var otherInbox = (await t.Store.ReplaceFoldersAsync(other.Id,
+            [new MailFolder { FullName = "INBOX", DisplayName = "Inbox", Role = FolderRole.Inbox }]))[0];
+        var now = DateTimeOffset.UtcNow;
+        long Id(string name) => folders.Single(f => f.FullName == name).Id;
+        await t.Store.UpsertMessagesAsync(Id("INBOX"), [Msg(1, "a", now), Msg(2, "b", now, MessageFlags.Seen), Msg(3, "c", now, MessageFlags.Flagged)]);
+        await t.Store.UpsertMessagesAsync(Id("Read"), [Msg(1, "d", now, MessageFlags.Seen)]);
+        await t.Store.UpsertMessagesAsync(otherInbox.Id, [Msg(1, "e", now)]);
+
+        var counts = await t.Store.GetUnreadCountsAsync(account.Id);
+
+        Assert.Equal(new Dictionary<long, int> { [Id("INBOX")] = 2 }, counts);
+        foreach (var f in folders) Assert.Equal(await t.Store.GetUnreadCountAsync(f.Id), counts.GetValueOrDefault(f.Id));
+    }
+
+    /// <summary>Holds everything posted to it, like a UI thread that is busy: work that needs it can't finish.</summary>
+    private sealed class BusyUiThread : SynchronizationContext
+    {
+        public int Posted;
+
+        public override void Post(SendOrPostCallback d, object? state) => Interlocked.Increment(ref Posted);
+    }
+
+    [Fact]
+    public async Task Reads_run_off_the_calling_thread_and_never_need_it_back()
+    {
+        await using var t = await TempStore.CreateAsync();
+        var before = SynchronizationContext.Current;
+        var ui = new BusyUiThread();
+        Task<IReadOnlyList<MailAccount>> read;
+        SynchronizationContext.SetSynchronizationContext(ui);
+        try
+        {
+            read = t.Store.GetAccountsAsync();
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(before);
+        }
+
+        Assert.Empty(await read.WaitAsync(TimeSpan.FromSeconds(10)));
+        Assert.Equal(0, ui.Posted);
+    }
+
+    [Fact]
     public async Task Account_round_trips_and_updates_in_place()
     {
         await using var t = await TempStore.CreateAsync();

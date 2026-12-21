@@ -31,6 +31,8 @@ public partial class App : Application
         };
 
         Services = ConfigureServices();
+        StartupTimer.Mark("app");
+        _ = StartupTimer.WriteLaterAsync();
     }
 
     /// <summary>The app-wide service container.</summary>
@@ -46,12 +48,8 @@ public partial class App : Application
 
         try
         {
-            // Create or upgrade the local mail cache before any page reads from it.
-            await Services.GetRequiredService<MailStore>().InitializeAsync();
-            await Services.GetRequiredService<CalendarStore>().InitializeAsync();
-            await Services.GetRequiredService<PackageStore>().InitializeAsync();
-            await Services.GetRequiredService<ContactStore>().InitializeAsync();
-            await Services.GetRequiredService<TodoStore>().InitializeAsync();
+            // Create or upgrade the local databases while the window opens. Everything that reads them waits for this.
+            StoresReady = Task.Run(InitializeStoresAsync);
 
             var settings = Services.GetRequiredService<AppSettings>();
             settings.ApplyToCore();
@@ -65,7 +63,11 @@ public partial class App : Application
             else
             {
                 MainWindow.Activate();
+                StartupTimer.Mark("window");
+                StartupTimer.MarkWhenDrawn("frame");
             }
+
+            await StoresReady;
 
             // Event reminders as Windows notifications, while Moth runs.
             Services.GetRequiredService<ReminderNotifier>().Start(MainWindow.DispatcherQueue);
@@ -86,8 +88,43 @@ public partial class App : Application
         }
         catch (Exception ex)
         {
-            ShowStartupError(CrashReporter.Report(ex, "Startup"));
+            ShowErrorText(CrashReporter.Report(ex, "Startup"));
         }
+    }
+
+    /// <summary>Done when every local database is created and up to date; failed when one can't be opened.</summary>
+    public static Task StoresReady { get; private set; } = Task.CompletedTask;
+
+    private static async Task InitializeStoresAsync()
+    {
+        await Task.WhenAll(
+            Services.GetRequiredService<MailStore>().InitializeAsync(),
+            Services.GetRequiredService<CalendarStore>().InitializeAsync(),
+            Services.GetRequiredService<PackageStore>().InitializeAsync(),
+            Services.GetRequiredService<ContactStore>().InitializeAsync(),
+            Services.GetRequiredService<TodoStore>().InitializeAsync());
+        StartupTimer.Mark("stores");
+    }
+
+    /// <summary>Waits for <see cref="StoresReady"/>. False when it failed; OnLaunched shows that error.</summary>
+    public static async Task<bool> AreStoresReadyAsync()
+    {
+        try
+        {
+            await StoresReady;
+            return true;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Shows an error in the main window, or in a window of its own while there is none on screen.</summary>
+    private static void ShowErrorText(string text)
+    {
+        if (MainWindow is { CanShowError: true } window) window.ShowError(text);
+        else ShowStartupError(text);
     }
 
     private void App_UnhandledException(object sender, Microsoft.UI.Xaml.UnhandledExceptionEventArgs e)
@@ -96,14 +133,7 @@ public partial class App : Application
 
         // Keep running and show the error once the main window is up; before that, show it on its own.
         e.Handled = true;
-        if (MainWindow is { } window)
-        {
-            window.ShowError(text);
-        }
-        else
-        {
-            ShowStartupError(text);
-        }
+        ShowErrorText(text);
     }
 
     /// <summary>A bare window with the error text, for failures before the main window exists.</summary>
