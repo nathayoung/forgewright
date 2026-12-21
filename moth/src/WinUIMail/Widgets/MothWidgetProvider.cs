@@ -170,7 +170,7 @@ public sealed partial class MothWidgetProvider : IWidgetProvider
                 })]),
             })]),
             ["hasMoreEvents"] = card.MoreEvents > 0,
-            ["moreEvents"] = $"+ {card.MoreEvents} more",
+            ["moreEvents"] = $"and {card.MoreEvents} more",
             ["packages"] = new JsonArray([.. card.Packages.Select(p => new JsonObject
             {
                 ["title"] = p.Title,
@@ -185,7 +185,7 @@ public sealed partial class MothWidgetProvider : IWidgetProvider
                 ["steps"] = $"{p.Steps} of 4 steps done",
             })]),
             ["hasMorePackages"] = card.MorePackages > 0,
-            ["morePackages"] = card.MorePackages == 1 ? "+ 1 more package" : $"+ {card.MorePackages} more packages",
+            ["morePackages"] = card.MorePackages == 1 ? "and 1 more package" : $"and {card.MorePackages} more packages",
         };
     }
 

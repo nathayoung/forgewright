@@ -7,7 +7,7 @@ both have colors, but the same account can be blue in the folder list and green 
 
 - The event happening now (else the next one) gets its own block: tinted with its calendar's color, with a progress
   bar and time left, or "in 25 min".
-- Later events are grouped by day, each with a thin bar in its calendar's color. "+ 2 more" when they don't all fit.
+- Later events are grouped by day, each with a thin bar in its calendar's color. "and 2 more" when they don't all fit.
 - Packages show four steps: shipped, on the way, out for delivery, delivered. Out for delivery is green and comes
   first; problems are red; no news is gray.
 - No buttons. Clicking anything opens Moth. It still refreshes every 5 minutes.

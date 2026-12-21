@@ -19,7 +19,7 @@ public sealed record ComingUp(ComingUpFirst? First, IReadOnlyList<ComingUpDay> D
     IReadOnlyList<ComingUpPackage> Packages, int MorePackages)
 {
     // Heights in the widget, in pixels, rounded up; the card in MothWidgetProvider is laid out to match.
-    private const int MediumHeight = 236, LargeHeight = 408;
+    private const int MediumHeight = 288, LargeHeight = 472;
     private const int FirstHeight = 92, DayHeight = 26, EventHeight = 24, MoreHeight = 22, PackageHeight = 42, PackagesGap = 8;
 
     private const string NoColor = "#0078D4";
