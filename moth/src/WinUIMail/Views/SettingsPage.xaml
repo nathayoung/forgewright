@@ -195,6 +195,15 @@
                         <x:String>Edge engine (WebView2, full layout)</x:String>
                     </ComboBox>
                 </toolkit:SettingsCard>
+                <toolkit:SettingsCard
+                    x:Name="WebViewMaxCard"
+                    Description="Bigger formatted messages are drawn by Moth instead. The Edge engine can't take more than about 2 MB this way."
+                    Header="Largest message for the Edge engine">
+                    <toolkit:SettingsCard.HeaderIcon>
+                        <FontIcon Glyph="&#xE9F9;" />
+                    </toolkit:SettingsCard.HeaderIcon>
+                    <ComboBox x:Name="WebViewMaxCombo" />
+                </toolkit:SettingsCard>
                 <toolkit:SettingsCard Description="Mark read (Ctrl+Q) and Mark unread (Ctrl+U) always work too" Header="Mark messages as read">
                     <toolkit:SettingsCard.HeaderIcon>
                         <FontIcon Glyph="&#xE8C3;" />

@@ -307,6 +307,19 @@ public sealed partial class AppSettings
         }
     }
 
+    /// <summary>The choices for <see cref="WebViewMaxKb"/>, in Settings order. WebView2 takes at most about 2 MB this way.</summary>
+    public static IReadOnlyList<int> WebViewMaxKbChoices { get; } = [500, 1000, 1500, 1900];
+
+    /// <summary>
+    /// Largest formatted message (in KB, 1 KB = 1,000 characters) the Edge engine shows; bigger ones are drawn by Moth.
+    /// 1,500 unless changed.
+    /// </summary>
+    public int WebViewMaxKb
+    {
+        get => Choice("WebViewMaxKb", WebViewMaxKbChoices, 1500);
+        set { if (SetChoice("WebViewMaxKb", WebViewMaxKbChoices, 1500, value)) MessageRendererChanged?.Invoke(this, EventArgs.Empty); }
+    }
+
     /// <summary>When an opened message becomes read. Defaults to "when opened", or "never" if the old switch was off.</summary>
     public MarkReadMode MarkRead
     {

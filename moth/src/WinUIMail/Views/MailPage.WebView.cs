@@ -20,9 +20,6 @@ namespace WinUIMail.Views;
 /// </summary>
 public sealed partial class MailPage
 {
-    // WebView2's NavigateToString limit is 2 MB; larger messages are drawn natively instead.
-    private const int MaxWebViewHtmlLength = 1_500_000;
-
     private WebView2? _webView;
     private Task? _webViewReady;
     private bool _allowNextNavigation;
@@ -42,13 +39,14 @@ public sealed partial class MailPage
     }
 
     /// <summary>
-    /// Shows the message in the WebView2. False when it can't (too large, or the WebView2 runtime is
+    /// Shows the message in the WebView2. False when it can't (larger than the size chosen in Settings, or the WebView2 runtime is
     /// missing or failed to start); the caller then draws it natively.
     /// </summary>
     private async Task<bool> ShowInWebViewAsync(string html, int version)
     {
         var page = HtmlBodyFrame.Wrap(html, _settings.ReadingTextSize.Scale());
-        if (page.Length > MaxWebViewHtmlLength) return false;
+        // Settings > Reading picks the largest size (WebView2's own limit is about 2 MB); bigger messages are drawn natively.
+        if (page.Length > _settings.WebViewMaxKb * 1000) return false;
 
         try
         {
