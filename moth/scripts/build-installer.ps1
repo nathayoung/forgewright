@@ -85,11 +85,13 @@ if ($Version -match '^\d+\.\d+\.\d+$') { $Version = "$Version.0" }
 if ($Version -notmatch '^\d+\.\d+\.\d+\.\d+$') { Stop-WithError "Version must be four numbers like 0.1.0.0 (got '$Version')." }
 
 # --- Signing certificate ----------------------------------------------------------------
-$signing = @()
 if ($PfxPath) {
+    # `dotnet build` can't sign straight from a password-protected .pfx (APPX0105), so put the
+    # certificate into your personal certificate store and sign from there, like a local build.
     if (-not (Test-Path $PfxPath)) { Stop-WithError "No certificate file at $PfxPath." }
-    $signing = @("-p:PackageCertificateKeyFile=$((Resolve-Path $PfxPath).Path)")
-    if ($PfxPassword) { $signing += "-p:PackageCertificatePassword=$PfxPassword" }
+    $securePassword = if ($PfxPassword) { ConvertTo-SecureString $PfxPassword -AsPlainText -Force } else { $null }
+    $cert = Import-PfxCertificate -FilePath (Resolve-Path $PfxPath).Path -CertStoreLocation Cert:\CurrentUser\My -Password $securePassword
+    if ($cert.Subject -ne $publisher) { Stop-WithError "The certificate is for '$($cert.Subject)', but Moth's publisher is '$publisher'." }
 }
 else {
     $cert = Get-ChildItem Cert:\CurrentUser\My |
@@ -103,8 +105,8 @@ else {
         Stop-WithError ("No Moth signing certificate on this PC yet. Run new-signing-cert.ps1 once, " +
             "in a PowerShell window opened as administrator, then run this again.")
     }
-    $signing = @("-p:PackageCertificateThumbprint=$($cert.Thumbprint)")
 }
+$signing = @("-p:PackageCertificateThumbprint=$($cert.Thumbprint)")
 
 # --- Build and pack ---------------------------------------------------------------------
 $outputDir = Join-Path $repoRoot "artifacts\installer\$Version"
@@ -123,7 +125,7 @@ Write-Step "Building Moth $Version ($Platform, Release)"
     -p:AppxBundle=Never `
     -p:AppxSymbolPackageEnabled=false `
     -p:AppxPackageSigningEnabled=true `
-    "-p:AppxPackageDir=$outputDir" `
+    "-p:AppxPackageDir=$outputDir/" `
     @signing
 if ($LASTEXITCODE -ne 0) { Stop-WithError 'Build failed. See the errors above.' }
 
@@ -136,6 +138,12 @@ if (-not $msix) { Stop-WithError "The build didn't produce an .msix under $outpu
 $archFolder = @{ 'x64' = 'x64'; 'ARM64' = 'arm64' }[$Platform]
 $dependencies = @(Get-ChildItem -Path $outputDir -Recurse -File -Filter '*.msix' |
     Where-Object { $_.FullName -match "\\Dependencies\\$archFolder\\" })
+
+# The build only warns when signing fails; an unsigned package can't be installed, so stop here.
+$signature = Get-AuthenticodeSignature -FilePath $msix.FullName
+if (-not $signature.SignerCertificate -or $signature.SignerCertificate.Thumbprint -ne $cert.Thumbprint) {
+    Stop-WithError "The package wasn't signed with Moth's certificate. See the APPX warnings above."
+}
 
 Write-Step "Built $($msix.FullName)"
 
