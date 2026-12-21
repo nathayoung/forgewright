@@ -27,8 +27,7 @@ once and tell Windows to trust it.
 
    ```powershell
    cd D:\GitHub\forgewright\moth\scripts
-   Set-ExecutionPolicy -Scope Process Bypass
-   .\new-signing-cert.ps1
+   powershell -ExecutionPolicy Bypass -File .\new-signing-cert.ps1
    ```
 
 That's it. The certificate stays in your personal certificate store, and a copy of its public
@@ -40,9 +39,12 @@ In a normal (not administrator) PowerShell window:
 
 ```powershell
 cd D:\GitHub\forgewright\moth\scripts
-Set-ExecutionPolicy -Scope Process Bypass
-.\build-installer.ps1 -Install
+powershell -ExecutionPolicy Bypass -File .\build-installer.ps1 -Install
 ```
+
+(Windows blocks running downloaded scripts by default. `-ExecutionPolicy Bypass` allows just this
+one run and changes no settings. Typing `.\build-installer.ps1` on its own gives the error
+"running scripts is disabled on this system".)
 
 The script builds Moth for your PC's processor (ARM64 on yours), packs and signs it, and
 installs it. The package file is kept in `moth\artifacts\installer\<version>\` if you want it
@@ -62,7 +64,8 @@ Every release tag (for example `v0.1.0.0`) makes GitHub build installers for x64
 attach them to a release on the repo's **Releases** page. For that, GitHub needs your
 certificate, once:
 
-1. In PowerShell **as administrator**, run `.\new-signing-cert.ps1 -ForGitHub` and choose a
+1. In PowerShell **as administrator**, in `moth\scripts`, run
+   `powershell -ExecutionPolicy Bypass -File .\new-signing-cert.ps1 -ForGitHub` and choose a
    password. It saves `MOTH_SIGNING_PFX.txt` in `Documents\Moth signing`.
 2. On GitHub, open the repo's **Settings > Secrets and variables > Actions** and add two
    **repository secrets**:

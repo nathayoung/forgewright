@@ -36,7 +36,7 @@
     The .pfx file's password.
 
 .EXAMPLE
-    .\build-installer.ps1 -Install
+    powershell -ExecutionPolicy Bypass -File .\build-installer.ps1 -Install
 .EXAMPLE
     .\build-installer.ps1 -Platform x64 -Version 0.2.0.0
 #>
