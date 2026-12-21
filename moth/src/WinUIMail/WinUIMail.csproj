@@ -120,6 +120,27 @@
   </Target>
 
   <!--
+    Records which branch and commit this build came from; Settings > About shows it. Left out when git or the
+    branch name isn't available (GitHub builds check out a commit, not a branch).
+  -->
+  <Target Name="RecordBuildSource" BeforeTargets="GetAssemblyAttributes">
+    <Exec Command="git rev-parse --abbrev-ref HEAD" WorkingDirectory="$(MSBuildProjectDirectory)" ConsoleToMSBuild="true"
+          StandardOutputImportance="low" StandardErrorImportance="low" IgnoreExitCode="true" IgnoreStandardErrorWarningFormat="true">
+      <Output TaskParameter="ConsoleOutput" PropertyName="_MothBranch" />
+      <Output TaskParameter="ExitCode" PropertyName="_MothBranchExit" />
+    </Exec>
+    <Exec Command="git describe --always --dirty --exclude=*" WorkingDirectory="$(MSBuildProjectDirectory)" ConsoleToMSBuild="true"
+          StandardOutputImportance="low" StandardErrorImportance="low" IgnoreExitCode="true" IgnoreStandardErrorWarningFormat="true">
+      <Output TaskParameter="ConsoleOutput" PropertyName="_MothCommit" />
+      <Output TaskParameter="ExitCode" PropertyName="_MothCommitExit" />
+    </Exec>
+    <ItemGroup Condition="'$(_MothBranchExit)' == '0' and '$(_MothCommitExit)' == '0' and '$(_MothBranch)' != 'HEAD'">
+      <AssemblyMetadata Include="MothBranch" Value="$(_MothBranch)" />
+      <AssemblyMetadata Include="MothCommit" Value="$(_MothCommit)" />
+    </ItemGroup>
+  </Target>
+
+  <!--
     No trimming. Turning trimming on (PublishTrimmed) also switches off parts of .NET at run time
     in every Release build, not just trimmed ones: JSON reading and writing by reflection (used for
     contacts, tasks, calendar and settings) then fails with "Reflection-based serialization has

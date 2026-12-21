@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
+using System.Reflection;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -62,11 +63,7 @@ public sealed partial class SettingsPage : Page
         SwipeLeftCombo.SelectedIndex = (int)_settings.SwipeLeft;
         SwipeRightCard.IsEnabled = SwipeLeftCard.IsEnabled = _settings.SwipeEnabled;
 
-        var v = Package.Current.Id.Version;
-        // Builds made on a PC (not a tagged release) carry version 0.0.0.0.
-        VersionText.Text = v is { Major: 0, Minor: 0, Build: 0, Revision: 0 }
-            ? "Moth (development build)"
-            : $"Moth {v.Major}.{v.Minor}.{v.Build}.{v.Revision}";
+        VersionText.Text = VersionLine();
 
         Loaded += (_, _) =>
         {
@@ -83,6 +80,25 @@ public sealed partial class SettingsPage : Page
             Shell.Accounts.CollectionChanged -= Accounts_CollectionChanged;
             _settings.AccountColorChanged -= Settings_AccountColorChanged;
         };
+    }
+
+    /// <summary>"Moth 0.0.0.51022 · develop (1666e2b)": the version, and the branch and commit it was built from.</summary>
+    private static string VersionLine()
+    {
+#if MOTH_DEV
+        var text = "Moth Dev";
+#else
+        var v = Package.Current.Id.Version;
+        // Builds made without the installer script carry version 0.0.0.0.
+        var text = v is { Major: 0, Minor: 0, Build: 0, Revision: 0 }
+            ? "Moth (development build)"
+            : $"Moth {v.Major}.{v.Minor}.{v.Build}.{v.Revision}";
+#endif
+        // Written by RecordBuildSource in WinUIMail.csproj.
+        var source = typeof(SettingsPage).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().ToList();
+        var branch = source.Find(a => a.Key == "MothBranch")?.Value;
+        var commit = source.Find(a => a.Key == "MothCommit")?.Value?.Replace("-dirty", " + uncommitted changes");
+        return branch is null ? text : $"{text} · {branch} ({commit})";
     }
 
     public ShellViewModel Shell { get; }
