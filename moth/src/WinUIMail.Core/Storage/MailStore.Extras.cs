@@ -302,6 +302,21 @@ public sealed partial class MailStore
         return rows.Where(m => m.MessageId is null || seen.Add(m.MessageId)).Take(limit).ToList();
     }
 
+    /// <summary>When the newest message from any of <paramref name="addresses"/> came (not in Trash or Junk), or null.</summary>
+    public async Task<DateTimeOffset?> GetLastHeardAsync(IEnumerable<string> addresses, CancellationToken ct = default)
+    {
+        var list = addresses.Select(a => a.Trim()).Where(a => a.Contains('@')).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (list.Count == 0) return null;
+        await using var db = await OpenAsync(ct).ConfigureAwait(false);
+        await using var cmd = db.CreateCommand();
+        for (var i = 0; i < list.Count; i++) cmd.Parameters.AddWithValue($"$a{i}", list[i]);
+        cmd.CommandText = $"""
+            SELECT MAX(m.date_utc) FROM messages m JOIN folders f ON f.id = m.folder_id
+            WHERE f.role NOT IN (4, 5) AND m.from_address COLLATE NOCASE IN ({string.Join(", ", list.Select((_, i) => $"$a{i}"))});
+            """;
+        return await cmd.ExecuteScalarAsync(ct).ConfigureAwait(false) is long ms ? DateTimeOffset.FromUnixTimeMilliseconds(ms) : null;
+    }
+
     // ------------------------------------------------------- flagged mail (Tasks page)
 
     /// <summary>

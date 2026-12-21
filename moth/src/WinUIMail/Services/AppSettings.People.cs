@@ -43,6 +43,20 @@ public sealed partial class AppSettings
         set => SetFlag("ContactsByLastName", false, value, ContactsSettingsChanged);
     }
 
+    /// <summary>Whether the People list shows unsaved people you email often. On unless turned off.</summary>
+    public bool ContactsFrequent
+    {
+        get => _values["ContactsFrequent"] is not bool b || b;
+        set => SetFlag("ContactsFrequent", true, value, ContactsSettingsChanged);
+    }
+
+    /// <summary>Whether birthdays coming up show above the People list. On unless turned off.</summary>
+    public bool ContactBirthdays
+    {
+        get => _values["ContactBirthdays"] is not bool b || b;
+        set => SetFlag("ContactBirthdays", true, value, ContactsSettingsChanged);
+    }
+
     /// <summary>How many recent messages a contact's page lists. 10 unless changed.</summary>
     public int ContactRecentMailCount
     {

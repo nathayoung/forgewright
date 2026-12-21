@@ -3,7 +3,9 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using WinUIMail.Core;
 using WinUIMail.Core.Accounts;
+using WinUIMail.Core.Appearance;
 using WinUIMail.Core.Contacts;
+using WinUIMail.Core.Model;
 using WinUIMail.Core.Online;
 using WinUIMail.Models;
 using WinUIMail.Services;
@@ -18,13 +20,19 @@ namespace WinUIMail.ViewModels;
 public sealed partial class PeopleViewModel : ObservableObject
 {
     private const string LocalBookLabel = "On this PC";
+    private const string AllBooksLabel = "All accounts";
+    private const int FrequentShown = 5;
+    private const int BirthdayDays = 14;
 
     private readonly ContactsService _contacts;
     private readonly MailService _mail;
     private readonly AppSettings _settings;
     private List<MailAccount> _accounts = [];
     private List<ContactItem> _all = [];
+    private IReadOnlyList<EmailAddress> _frequent = [];
+    private DateTime _frequentRead;
     private bool _started;
+    private bool _rebuilding;
 
     public PeopleViewModel(ContactsService contacts, MailService mail, AppSettings settings)
     {
@@ -35,16 +43,44 @@ public sealed partial class PeopleViewModel : ObservableObject
         settings.ContactsSettingsChanged += (_, _) =>
         {
             IsEnabled = settings.ContactsEnabled;
-            ApplyFilter();
+            if (_started) _ = ReloadAsync();
         };
+        settings.AccountColorChanged += (_, _) => { if (_started) _ = ReloadAsync(); };
     }
 
     /// <summary>The People page is turned on in Settings.</summary>
     [ObservableProperty]
     public partial bool IsEnabled { get; set; }
 
-    /// <summary>The list, filtered by <see cref="SearchText"/> and sorted as chosen in Settings.</summary>
-    public ObservableCollection<ContactItem> Contacts { get; } = [];
+    /// <summary>
+    /// The list under its headings: favorites, unsaved people emailed often, then everyone by letter. Filtered by
+    /// <see cref="SearchText"/> and <see cref="BookFilter"/>, and sorted as chosen in Settings.
+    /// </summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<PeopleGroup> Groups { get; set; } = [];
+
+    /// <summary>Everyone, then each address book that has contacts.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasBookFilters))]
+    public partial IReadOnlyList<BookFilter> BookFilters { get; set; } = [new(null, AllBooksLabel, null)];
+
+    public bool HasBookFilters => BookFilters.Count > 2;
+
+    /// <summary>The address book the list is limited to. Null only for a moment, while the choices change.</summary>
+    [ObservableProperty]
+    public partial BookFilter? BookFilter { get; set; }
+
+    partial void OnBookFilterChanged(BookFilter? value)
+    {
+        if (!_rebuilding && value is not null) ApplyFilter();
+    }
+
+    /// <summary>Birthdays in the next two weeks, soonest first.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasBirthdays))]
+    public partial IReadOnlyList<BirthdayItem> Birthdays { get; set; } = [];
+
+    public bool HasBirthdays => Birthdays.Count > 0;
 
     /// <summary>Accounts whose contacts need attention (connect, sign in again, or an error).</summary>
     public ObservableCollection<FeatureAccountItem> Problems { get; } = [];
@@ -63,14 +99,34 @@ public sealed partial class PeopleViewModel : ObservableObject
 
     partial void OnSelectedChanged(ContactItem? value) => _ = LoadRecentMailAsync(value);
 
+    /// <summary>
+    /// The highlighted row. Not the same as <see cref="Selected"/>: someone opened from a message may not be in the
+    /// list, and the person shown stays while the list changes.
+    /// </summary>
+    [ObservableProperty]
+    public partial ContactItem? ListSelection { get; set; }
+
+    partial void OnListSelectionChanged(ContactItem? value)
+    {
+        if (!_rebuilding && value is not null) Selected = value;
+    }
+
+    /// <summary>"Last heard from 3 days ago", or empty.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasLastHeard))]
+    public partial string LastHeardText { get; set; } = "";
+
+    public bool HasLastHeard => LastHeardText.Length > 0;
+
     public bool HasSelection => Selected is not null;
     public bool HasNoSelection => Selected is null;
 
+    /// <summary>What to say in place of an empty list, or empty.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsEmpty))]
-    public partial int Count { get; set; }
+    public partial string EmptyText { get; set; } = "";
 
-    public bool IsEmpty => Count == 0;
+    public bool IsEmpty => EmptyText.Length > 0;
 
     [ObservableProperty]
     public partial bool HasRecentMail { get; set; }
@@ -106,12 +162,14 @@ public sealed partial class PeopleViewModel : ObservableObject
             .Append(new ContactBookChoice(null, LocalBookLabel))
             .ToList();
 
-    /// <summary>The book offered first for a new contact: the one chosen last time, if it's still there.</summary>
+    /// <summary>The book offered first for a new contact: the one the list is limited to, else the one chosen last time.</summary>
     public ContactBookChoice DefaultBook
     {
         get
         {
             var books = Books;
+            if (BookFilter?.AccountId is { } shown && books.FirstOrDefault(b => (b.AccountId ?? Contact.LocalBook) == shown) is { } filtered)
+                return filtered;
             var saved = _settings.NewContactBook;
             return books.FirstOrDefault(b => saved is not null && (b.AccountId?.ToString() ?? "") == saved) ?? books[0];
         }
@@ -188,12 +246,12 @@ public sealed partial class PeopleViewModel : ObservableObject
     }
 
     /// <summary>Saves changes to a contact. Returns a problem to show, or null.</summary>
-    public async Task<string?> UpdateAsync(ContactItem item, Contact changed)
+    public async Task<string?> UpdateAsync(Contact original, Contact changed)
     {
         try
         {
-            var account = item.Contact.IsLocal ? null : AccountOf(item.Contact.AccountId);
-            var saved = await _contacts.UpdateAsync(account, item.Contact, changed);
+            var account = original.IsLocal ? null : AccountOf(original.AccountId);
+            var saved = await _contacts.UpdateAsync(account, original, changed);
             await ReloadAsync(saved.Id);
             return null;
         }
@@ -204,31 +262,60 @@ public sealed partial class PeopleViewModel : ObservableObject
         }
     }
 
-    public async Task DeleteAsync(ContactItem item)
+    /// <summary>Saves someone from mail in <paramref name="book"/>.</summary>
+    public async Task SaveUnsavedAsync(ContactItem item, ContactBookChoice book)
+    {
+        var problem = await CreateAsync(book, item.Person.Main);
+        ErrorMessage = problem is null ? null : $"Couldn't save {item.Name}: {problem}";
+    }
+
+    /// <summary>Makes a person a favorite, or not.</summary>
+    public async Task ToggleFavoriteAsync(ContactItem item)
     {
         try
         {
-            var account = item.Contact.IsLocal ? null : AccountOf(item.Contact.AccountId);
-            await _contacts.DeleteAsync(account, item.Contact);
+            await _contacts.Store.SetFavoriteAsync(item.Person.Contacts.Select(c => c.Id), !item.Person.IsFavorite);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            CrashReporter.Report(ex, "Changing a favorite");
+            ErrorMessage = ex.Message;
+        }
+        await ReloadAsync();
+    }
+
+    public async Task DeleteAsync(Contact contact)
+    {
+        try
+        {
+            var account = contact.IsLocal ? null : AccountOf(contact.AccountId);
+            await _contacts.DeleteAsync(account, contact);
             ErrorMessage = null;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             CrashReporter.Report(ex, "Deleting a contact");
-            ErrorMessage = $"Couldn't delete {item.Name}: {ex.Message}";
+            ErrorMessage = $"Couldn't delete {contact.Name}: {ex.Message}";
         }
         await ReloadAsync();
     }
 
-    /// <summary>Selects the contact with this address, or returns false if nobody has it.</summary>
-    public async Task<bool> SelectByAddressAsync(string address)
+    /// <summary>Shows the person with this address, saved or not (someone clicked in a message).</summary>
+    public async Task ShowAddressAsync(EmailAddress address)
     {
         await ReloadAsync();
-        var match = _all.FirstOrDefault(c => c.Contact.Emails.Any(e => string.Equals(e.Value, address, StringComparison.OrdinalIgnoreCase)));
-        if (match is null) return false;
         SearchText = string.Empty;
-        Selected = Contacts.FirstOrDefault(c => c.Id == match.Id);
-        return true;
+        BookFilter = BookFilters[0];
+        Show(_all.FirstOrDefault(c => c.Person.HasAddress(address.Address)) ?? new ContactItem(Person.Unsaved(address), []));
+    }
+
+    /// <summary>Shows a person and highlights their row, if they have one.</summary>
+    public void Show(ContactItem? item)
+    {
+        Selected = item;
+        _rebuilding = true;
+        ListSelection = item is null ? null : Groups.SelectMany(g => g).FirstOrDefault(c => c.IsSameAs(item));
+        _rebuilding = false;
     }
 
     private MailAccount AccountOf(Guid accountId) =>
@@ -263,13 +350,20 @@ public sealed partial class PeopleViewModel : ObservableObject
         try
         {
             _accounts = (await _mail.GetAccountsAsync()).ToList();
-            var keep = select ?? Selected?.Id;
-            var labels = _accounts.ToDictionary(a => a.Id, a => a.EmailAddress);
+            await ReadFrequentAsync();
+            var books = _accounts.ToDictionary(a => a.Id, a => (Label: a.EmailAddress,
+                Brush: AccountBrushes.For(_settings.GetAccountColor(a.Id) ?? AccountColors.Palette[0].Hex)));
+            books[Contact.LocalBook] = (LocalBookLabel, AccountBrushes.For("#69797E"));
             var contacts = await _contacts.Store.GetContactsAsync();
-            _all = contacts
-                .Where(c => c.IsLocal || (_settings.ContactsSyncOnline && labels.ContainsKey(c.AccountId)))
-                .Select(c => new ContactItem(c, c.IsLocal ? LocalBookLabel : labels[c.AccountId]))
+            var shown = contacts.Where(c => c.IsLocal || (_settings.ContactsSyncOnline && books.ContainsKey(c.AccountId))).ToList();
+            var used = shown.Select(c => c.AccountId).ToHashSet();
+            _all = Person.Group(shown)
+                .Select(p => new ContactItem(p, p.Contacts.Select(c => new PersonBook(c, books[c.AccountId].Label, books[c.AccountId].Brush)).ToList(),
+                    showBooks: used.Count > 1))
                 .ToList();
+            ShowBookFilters([new BookFilter(null, AllBooksLabel, null),
+                .. _accounts.Select(a => a.Id).Append(Contact.LocalBook).Where(used.Contains)
+                    .Select(id => new BookFilter(id, books[id].Label, books[id].Brush))]);
 
             Problems.Clear();
             if (_settings.ContactsSyncOnline)
@@ -281,7 +375,7 @@ public sealed partial class PeopleViewModel : ObservableObject
                 }
             }
 
-            ApplyFilter(keep);
+            ApplyFilter(select);
             OnPropertyChanged(nameof(Books));
         }
         catch (Exception ex)
@@ -291,30 +385,91 @@ public sealed partial class PeopleViewModel : ObservableObject
         }
     }
 
-    private void ApplyFilter(long? keep = null)
+    /// <summary>Unsaved people come from up to 20,000 messages, so they are read again only after a while.</summary>
+    private async Task ReadFrequentAsync()
     {
-        keep ??= Selected?.Id;
+        if (!_settings.ContactsFrequent || DateTime.UtcNow - _frequentRead < TimeSpan.FromMinutes(10)) return;
+        _frequent = await _mail.GetFrequentPeopleAsync();
+        _frequentRead = DateTime.UtcNow;
+    }
+
+    /// <summary>Updates the account filter's choices, keeping the one chosen if it's still there.</summary>
+    private void ShowBookFilters(IReadOnlyList<BookFilter> filters)
+    {
+        static (Guid?, string, Windows.UI.Color?) Key(BookFilter f) => (f.AccountId, f.Label, f.Brush?.Color);
+        if (BookFilter is not null && filters.Select(Key).SequenceEqual(BookFilters.Select(Key))) return;
+        var chosen = BookFilter?.AccountId;
+        _rebuilding = true;
+        BookFilters = filters;
+        BookFilter = filters.FirstOrDefault(f => f.AccountId == chosen) ?? filters[0];
+        _rebuilding = false;
+    }
+
+    /// <summary>
+    /// Builds the list again. The person shown stays (as they are now), unless they are gone or
+    /// <paramref name="select"/> is another contact.
+    /// </summary>
+    private void ApplyFilter(long? select = null)
+    {
         var byLast = _settings.ContactsByLastName;
-        var shown = _all
-            .Where(c => c.Contact.Matches(SearchText))
-            .OrderBy(c => c.Contact.SortKey(byLast), StringComparer.CurrentCultureIgnoreCase)
+        var book = BookFilter?.AccountId;
+        var inBook = _all.Where(c => book is null || c.Person.Contacts.Any(x => x.AccountId == book)).ToList();
+        var shown = inBook
+            .Where(c => c.Person.Matches(SearchText))
+            .OrderBy(c => c.Person.Main.SortKey(byLast), StringComparer.CurrentCultureIgnoreCase)
             .ToList();
-        Contacts.Clear();
-        foreach (var c in shown) Contacts.Add(c);
-        Count = Contacts.Count;
-        Selected = keep is { } id ? Contacts.FirstOrDefault(c => c.Id == id) : null;
+
+        var groups = new List<PeopleGroup>();
+        var favorites = shown.Where(c => c.Person.IsFavorite).ToList();
+        if (favorites.Count > 0) groups.Add(new PeopleGroup("Favorites", favorites));
+        if (_settings.ContactsFrequent && book is null)
+        {
+            var saved = _all.SelectMany(c => c.Person.Emails).Select(e => e.Value.Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var often = _frequent.Where(f => !saved.Contains(f.Address))
+                .Select(f => new ContactItem(Person.Unsaved(f), []))
+                .Where(c => c.Person.Matches(SearchText)).Take(FrequentShown).ToList();
+            if (often.Count > 0) groups.Add(new PeopleGroup("Emailed often, not saved", often));
+        }
+        groups.AddRange(shown.Where(c => !c.Person.IsFavorite).GroupBy(c => c.Person.Heading(byLast)).Select(g => new PeopleGroup(g.Key, g)));
+
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        Birthdays = !_settings.ContactBirthdays || !string.IsNullOrWhiteSpace(SearchText)
+            ? []
+            : inBook.Where(c => c.Person.Birthday is not null)
+                .Select(c => (Item: c, Day: PeopleDates.NextBirthday(c.Person.Birthday!.Value, today)))
+                .Where(b => b.Day.DayNumber - today.DayNumber <= BirthdayDays)
+                .OrderBy(b => b.Day)
+                .Select(b => new BirthdayItem(b.Item, b.Day, today))
+                .ToList();
+
+        EmptyText = groups.Count > 0 ? ""
+            : !string.IsNullOrWhiteSpace(SearchText) ? "No one matches your search."
+            : "No one here yet. Contacts from your Outlook and Google accounts show up after they sync, or add someone with New contact.";
+
+        var person = select is { } id
+            ? _all.FirstOrDefault(c => c.Person.Contacts.Any(x => x.Id == id))
+            : Selected is { } now ? _all.FirstOrDefault(c => c.IsSameAs(now)) ?? (now.IsSaved ? null : now) : null;
+        _rebuilding = true; // the list drops its selection when its people are replaced
+        Groups = groups;
+        _rebuilding = false;
+        Show(person);
     }
 
     private async Task LoadRecentMailAsync(ContactItem? item)
     {
         RecentMail.Clear();
         HasRecentMail = false;
-        var limit = _settings.ContactRecentMailCount;
-        if (item is null || limit == 0 || !item.HasEmail) return;
+        LastHeardText = "";
+        if (item is null || !item.HasEmail) return;
         try
         {
-            var mail = await _mail.GetMailWithAsync(item.Contact.Emails.Select(e => e.Value), limit);
+            var addresses = item.Person.Emails.Select(e => e.Value).ToList();
+            var heard = await _mail.GetLastHeardAsync(addresses);
+            var limit = _settings.ContactRecentMailCount;
+            var mail = limit == 0 ? [] : await _mail.GetMailWithAsync(addresses, limit);
             if (!ReferenceEquals(item, Selected)) return;
+            if (heard is { } h)
+                LastHeardText = $"Last heard from {PeopleDates.Ago(DateOnly.FromDateTime(h.LocalDateTime), DateOnly.FromDateTime(DateTime.Today))}";
             RecentMail.Clear(); // the same person may have been loaded twice at once
             foreach (var m in mail) RecentMail.Add(new RecentMailItem(m));
             HasRecentMail = RecentMail.Count > 0;

@@ -35,6 +35,8 @@ public sealed class ContactStore
         );
         CREATE INDEX ix_contacts_account ON contacts(account_id);
         """,
+        // Favorites are only on this PC, so writing a synced contact leaves this column alone.
+        "ALTER TABLE contacts ADD COLUMN favorite INTEGER NOT NULL DEFAULT 0;",
     ];
 
     private readonly string _connectionString;
@@ -146,6 +148,24 @@ public sealed class ContactStore
         return contact with { Id = id };
     }
 
+    /// <summary>Makes contacts favorites, or not. Syncing and editing keep this.</summary>
+    public async Task SetFavoriteAsync(IEnumerable<long> ids, bool favorite, CancellationToken ct = default)
+    {
+        await using var db = await OpenAsync(ct).ConfigureAwait(false);
+        await using var tx = (SqliteTransaction)await db.BeginTransactionAsync(ct).ConfigureAwait(false);
+        foreach (var id in ids)
+        {
+            await using var cmd = db.CreateCommand();
+            cmd.Transaction = tx;
+            cmd.CommandText = "UPDATE contacts SET favorite = $f WHERE id = $id;";
+            cmd.Parameters.AddWithValue("$f", favorite ? 1 : 0);
+            cmd.Parameters.AddWithValue("$id", id);
+            await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+        }
+        await tx.CommitAsync(ct).ConfigureAwait(false);
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
     public async Task DeleteAsync(long id, CancellationToken ct = default)
     {
         await using var db = await OpenAsync(ct).ConfigureAwait(false);
@@ -250,6 +270,7 @@ public sealed class ContactStore
             Emails = L(S("emails")),
             Phones = L(S("phones")),
             Addresses = L(S("addresses")),
+            IsFavorite = Convert.ToInt64(r["favorite"]) != 0,
         };
     }
 
