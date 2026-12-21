@@ -573,6 +573,13 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    /// <summary>Opens Settings at the list of buttons above a message.</summary>
+    public void OpenReadingButtonSettings()
+    {
+        SettingsPage.OpenAtReadingButtons = true;
+        NavView.SelectedItem = NavView.SettingsItem;
+    }
+
     private void NavView_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
     {
         if (args.IsSettingsSelected)

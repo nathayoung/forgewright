@@ -30,6 +30,8 @@ public sealed partial class SettingsPage : Page
             _ => 0,
         };
         ShowAccent();
+        ShowReadingButtons();
+        ReadingButtonRows.CollectionChanged += (_, _) => SaveReadingButtons();
         BackdropCombo.SelectedIndex = (int)_settings.Backdrop;
         ReadingPaneCombo.SelectedIndex = (int)_settings.ReadingPane;
         DensityCombo.SelectedIndex = (int)_settings.ListDensity;
@@ -74,6 +76,7 @@ public sealed partial class SettingsPage : Page
             _ = ShowStartupStateAsync();
             _ = ShowGlanceAsync();
             _ = LoadRulesAsync();
+            ScrollToReadingButtons();
         };
         Unloaded += (_, _) =>
         {

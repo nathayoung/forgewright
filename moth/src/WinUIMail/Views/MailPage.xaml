@@ -713,8 +713,18 @@
                     x:Name="ReadingCommands"
                     HorizontalAlignment="Left"
                     Background="Transparent"
-                    DefaultLabelPosition="Right"
+                    DefaultLabelPosition="Collapsed"
                     IsOpen="False">
+                    <CommandBar.ContextFlyout>
+                        <MenuFlyout>
+                            <MenuFlyoutItem Click="CustomizeButtons_Click" Text="Customize buttons">
+                                <MenuFlyoutItem.Icon>
+                                    <FontIcon Glyph="&#xE70F;" />
+                                </MenuFlyoutItem.Icon>
+                            </MenuFlyoutItem>
+                        </MenuFlyout>
+                    </CommandBar.ContextFlyout>
+                    <!-- MailPage.Buttons.cs puts these in the person's order, by Tag (Core ReadingButtons). -->
                     <!-- Back to the list; only shown when the reading pane is off. -->
                     <AppBarButton
                         x:Name="BackButton"
@@ -727,32 +737,32 @@
                     </AppBarButton>
                     <!-- A draft opens again in the new mail window, to finish and send. -->
                     <AppBarButton
-                        Click="EditDraft_Click"
+                        x:Name="EditDraftButton" Click="EditDraft_Click"
                         Icon="Edit"
                         Label="Edit draft"
                         Visibility="{x:Bind ViewModel.IsDraftOpen, Mode=OneWay}" />
                     <!-- Each opens a new mail window with this message quoted under the text. -->
                     <AppBarButton
-                        Click="Reply_Click"
+                        Click="Reply_Click" Tag="reply"
                         Icon="MailReply"
                         IsEnabled="{x:Bind ViewModel.HasSelection, Mode=OneWay}"
                         Label="Reply"
                         ToolTipService.ToolTip="Reply (Ctrl+R)" />
                     <AppBarButton
-                        Click="ReplyAll_Click"
+                        Click="ReplyAll_Click" Tag="replyAll"
                         Icon="MailReplyAll"
                         IsEnabled="{x:Bind ViewModel.HasSelection, Mode=OneWay}"
                         Label="Reply all"
                         ToolTipService.ToolTip="Reply all (Ctrl+Shift+R)" />
                     <AppBarButton
-                        Click="Forward_Click"
+                        Click="Forward_Click" Tag="forward"
                         Icon="MailForward"
                         IsEnabled="{x:Bind ViewModel.HasSelection, Mode=OneWay}"
                         Label="Forward"
                         ToolTipService.ToolTip="Forward (Ctrl+Shift+F)" />
                     <!-- Quick replies from Settings > Writing; hidden when turned off there. -->
                     <AppBarButton
-                        x:Name="QuickReplyButton"
+                        x:Name="QuickReplyButton" Tag="quickReply"
                         IsEnabled="{x:Bind ViewModel.HasSelection, Mode=OneWay}"
                         Label="Quick reply"
                         ToolTipService.ToolTip="Reply with saved text">
@@ -763,26 +773,25 @@
                             <MenuFlyout x:Name="QuickReplyMenu" Opening="QuickReplyMenu_Opening" />
                         </AppBarButton.Flyout>
                     </AppBarButton>
-                    <AppBarSeparator />
-                    <AppBarButton Command="{x:Bind ViewModel.ArchiveCommand}" Label="Archive">
+                    <AppBarButton Command="{x:Bind ViewModel.ArchiveCommand}" Tag="archive" Label="Archive">
                         <AppBarButton.Icon>
                             <FontIcon Glyph="&#xE7B8;" />
                         </AppBarButton.Icon>
                     </AppBarButton>
                     <AppBarButton
-                        Command="{x:Bind ViewModel.DeleteCommand}"
+                        Command="{x:Bind ViewModel.DeleteCommand}" Tag="delete"
                         Icon="Delete"
                         Label="Delete" />
                     <AppBarButton
-                        Command="{x:Bind ViewModel.ToggleFlagCommand}"
+                        Command="{x:Bind ViewModel.ToggleFlagCommand}" Tag="flag"
                         Icon="Flag"
                         Label="{x:Bind ViewModel.SelectedMessage.FlagLabel, Mode=OneWay, FallbackValue='Flag'}" />
-                    <AppBarButton Command="{x:Bind ViewModel.TogglePinCommand}" Label="{x:Bind ViewModel.SelectedMessage.PinLabel, Mode=OneWay, FallbackValue='Pin'}">
+                    <AppBarButton Command="{x:Bind ViewModel.TogglePinCommand}" Tag="pin" Label="{x:Bind ViewModel.SelectedMessage.PinLabel, Mode=OneWay, FallbackValue='Pin'}">
                         <AppBarButton.Icon>
                             <FontIcon Glyph="&#xE718;" />
                         </AppBarButton.Icon>
                     </AppBarButton>
-                    <AppBarButton IsEnabled="{x:Bind ViewModel.HasSelection, Mode=OneWay}" Label="Snooze">
+                    <AppBarButton IsEnabled="{x:Bind ViewModel.HasSelection, Mode=OneWay}" Label="Snooze" Tag="snooze">
                         <AppBarButton.Icon>
                             <FontIcon Glyph="&#xE823;" />
                         </AppBarButton.Icon>
@@ -797,14 +806,14 @@
                             </MenuFlyout>
                         </AppBarButton.Flyout>
                     </AppBarButton>
-                    <AppBarButton Command="{x:Bind ViewModel.ToggleReadCommand}" Label="{x:Bind ViewModel.SelectedMessage.ReadLabel, Mode=OneWay, FallbackValue='Mark unread'}">
+                    <AppBarButton Command="{x:Bind ViewModel.ToggleReadCommand}" Tag="read" Label="{x:Bind ViewModel.SelectedMessage.ReadLabel, Mode=OneWay, FallbackValue='Mark unread'}">
                         <AppBarButton.Icon>
                             <FontIcon Glyph="{x:Bind ViewModel.SelectedMessage.ReadGlyph, Mode=OneWay, FallbackValue='&#xE715;'}" />
                         </AppBarButton.Icon>
                     </AppBarButton>
                     <!-- Switches this message only; the label and icon are set in MailPage.Theme.cs. -->
                     <AppBarButton
-                        x:Name="PaneThemeButton"
+                        x:Name="PaneThemeButton" Tag="theme"
                         Click="PaneTheme_Click"
                         IsEnabled="{x:Bind ViewModel.HasSelection, Mode=OneWay}">
                         <AppBarButton.Icon>
@@ -813,7 +822,7 @@
                     </AppBarButton>
                     <!-- Windows' own text-to-speech voice reads the message; a second click stops it. -->
                     <AppBarButton
-                        x:Name="ReadAloudButton"
+                        x:Name="ReadAloudButton" Tag="readAloud"
                         Click="ReadAloud_Click"
                         IsEnabled="{x:Bind ViewModel.HasSelection, Mode=OneWay}"
                         Label="Read aloud"
@@ -823,7 +832,7 @@
                         </AppBarButton.Icon>
                     </AppBarButton>
                     <AppBarButton
-                        Click="MoveOpen_Click"
+                        Click="MoveOpen_Click" Tag="move"
                         IsEnabled="{x:Bind ViewModel.HasSelection, Mode=OneWay}"
                         Label="Move to"
                         ToolTipService.ToolTip="Move to another folder (Ctrl+Shift+V)">
@@ -832,7 +841,7 @@
                         </AppBarButton.Icon>
                     </AppBarButton>
                     <AppBarButton
-                        x:Name="JunkButton"
+                        x:Name="JunkButton" Tag="junk"
                         Click="JunkOpen_Click"
                         IsEnabled="{x:Bind ViewModel.HasSelection, Mode=OneWay}"
                         Label="Junk">
@@ -841,7 +850,7 @@
                         </AppBarButton.Icon>
                     </AppBarButton>
                     <AppBarButton
-                        Click="BlockOpen_Click"
+                        Click="BlockOpen_Click" Tag="block"
                         IsEnabled="{x:Bind ViewModel.HasSelection, Mode=OneWay}"
                         Label="Block sender"
                         ToolTipService.ToolTip="Send this sender's mail to Trash from now on">
@@ -850,7 +859,7 @@
                         </AppBarButton.Icon>
                     </AppBarButton>
                     <AppBarButton
-                        Click="PrintOpen_Click"
+                        Click="PrintOpen_Click" Tag="print"
                         IsEnabled="{x:Bind ViewModel.HasSelection, Mode=OneWay}"
                         Label="Print"
                         ToolTipService.ToolTip="Print this message (Ctrl+P)">
@@ -860,7 +869,7 @@
                     </AppBarButton>
                     <!-- The whole message as an .eml file (opens in Outlook, Thunderbird, Windows Mail...). -->
                     <AppBarButton
-                        Click="SaveMessage_Click"
+                        Click="SaveMessage_Click" Tag="save"
                         IsEnabled="{x:Bind ViewModel.HasSelection, Mode=OneWay}"
                         Label="Save as"
                         ToolTipService.ToolTip="Save this message as an .eml file (or drag it from the list to a folder)">
@@ -870,7 +879,7 @@
                     </AppBarButton>
                     <!-- Shows the full original formatting in the default browser (scripts still blocked, and remote pictures unless allowed). -->
                     <AppBarButton
-                        Click="OpenInBrowser_Click"
+                        Click="OpenInBrowser_Click" Tag="browser"
                         Label="Open in browser"
                         ToolTipService.ToolTip="Show this message with its full formatting in your web browser"
                         Visibility="{x:Bind ViewModel.ShowHtml, Mode=OneWay}">

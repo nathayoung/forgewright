@@ -11,6 +11,7 @@ public sealed partial class AppSettings
 {
     private const string BackdropKey = "WindowBackdrop";
     private const string AccentKey = "AccentColor";
+    private const string ReadingButtonsKey = "ReadingButtons";
 
     /// <summary>Windows' own colors; kept, because its change event stops when this is collected.</summary>
     private readonly Windows.UI.ViewManagement.UISettings _windowsColors = new();
@@ -81,6 +82,23 @@ public sealed partial class AppSettings
             Get(Windows.UI.ViewManagement.UIColorType.AccentDark1),
             Get(Windows.UI.ViewManagement.UIColorType.AccentDark2),
             Get(Windows.UI.ViewManagement.UIColorType.AccentDark3));
+    }
+
+    /// <summary>Raised after <see cref="ReadingButtons"/> changes.</summary>
+    public event EventHandler? ReadingButtonsChanged;
+
+    /// <summary>The buttons above an open message, in the person's order.</summary>
+    public IReadOnlyList<ReadingButtonPlace> ReadingButtons
+    {
+        get => Core.Appearance.ReadingButtons.Load(_values[ReadingButtonsKey] as string);
+        set
+        {
+            var text = Core.Appearance.ReadingButtons.Save(value);
+            if (text == _values[ReadingButtonsKey] as string) return;
+            if (text is null) _values.Remove(ReadingButtonsKey);
+            else _values[ReadingButtonsKey] = text;
+            ReadingButtonsChanged?.Invoke(this, EventArgs.Empty);
+        }
     }
 
     /// <summary>Gives a new window the theme and backdrop, and keeps it up to date until it closes.</summary>

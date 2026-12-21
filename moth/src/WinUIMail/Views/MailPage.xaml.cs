@@ -48,6 +48,8 @@ public sealed partial class MailPage : Page
             QuickReplyButton.Visibility = _settings.QuickReplies ? Visibility.Visible : Visibility.Collapsed;
             ActualThemeChanged += Page_ActualThemeChanged;
             _settings.LookChanged += Settings_LookChanged;
+            _settings.ReadingButtonsChanged += Settings_ReadingButtonsChanged;
+            ArrangeReadingButtons();
             _settings.ReadingPaneChanged += Settings_ReadingPaneChanged;
             _settings.ListDensityChanged += Settings_ListDensityChanged;
             _settings.ReadingTextSizeChanged += Settings_ReadingTextSizeChanged;
@@ -66,6 +68,7 @@ public sealed partial class MailPage : Page
             _settings.SwipeChanged -= Settings_SwipeChanged;
             ActualThemeChanged -= Page_ActualThemeChanged;
             _settings.LookChanged -= Settings_LookChanged;
+            _settings.ReadingButtonsChanged -= Settings_ReadingButtonsChanged;
             _settings.ReadingPaneChanged -= Settings_ReadingPaneChanged;
             _settings.ListDensityChanged -= Settings_ListDensityChanged;
             _settings.ReadingTextSizeChanged -= Settings_ReadingTextSizeChanged;
