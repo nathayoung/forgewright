@@ -20,6 +20,17 @@
         </Grid.RowDefinitions>
 
         <Grid.Resources>
+            <!-- A setting under the search box, with the section it is in. -->
+            <DataTemplate x:Key="SettingsMatchTemplate" x:DataType="models:SettingsMatch">
+                <StackPanel Padding="0,6">
+                    <TextBlock Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Style="{StaticResource CaptionTextBlockStyle}"
+                        Text="{x:Bind Section}" />
+                </StackPanel>
+            </DataTemplate>
+
             <!-- The open page's mark in the menu, like the one NavigationView draws for folders and Settings. -->
             <Style x:Key="PageMarkStyle" TargetType="Border">
                 <Setter Property="Background" Value="{ThemeResource NavigationViewItemBackgroundSelected}" />
@@ -199,7 +210,7 @@
                 <ImageIconSource ImageSource="ms-appx:///Assets/StoreLogo.png" />
             </TitleBar.IconSource>
             <TitleBar.Content>
-                <!-- MinWidth shrinks with the window (RootGrid_SizeChanged). -->
+                <!-- Searches mail, or settings while Settings is open (ShowSearchKind). MinWidth shrinks with the window (RootGrid_SizeChanged). -->
                 <AutoSuggestBox
                     x:Name="SearchBox"
                     MinWidth="320"
@@ -208,8 +219,11 @@
                     AutomationProperties.Name="Search mail"
                     PlaceholderText="Search mail"
                     QueryIcon="Find"
+                    ItemTemplate="{StaticResource SettingsMatchTemplate}"
                     QuerySubmitted="SearchBox_QuerySubmitted"
-                    Text="{x:Bind ViewModel.SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                    Text="{x:Bind ViewModel.SearchText, Mode=OneWay}"
+                    TextChanged="SearchBox_TextChanged"
+                    UpdateTextOnSelect="False" />
             </TitleBar.Content>
         </TitleBar>
 

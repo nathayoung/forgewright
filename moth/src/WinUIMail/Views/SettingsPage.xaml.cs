@@ -142,7 +142,7 @@ public sealed partial class SettingsPage : Page
         new("Forward", "Ctrl+Shift+F"),
         new("Send (in the new mail window)", "Ctrl+Enter"),
         new("Save draft (in the new mail window)", "Ctrl+S"),
-        new("Search mail", "Ctrl+F", "Ctrl+E"),
+        new("Search mail, or settings in Settings", "Ctrl+F", "Ctrl+E"),
         new("Mail, Calendar, Packages, People, Tasks", "Ctrl+1", "Ctrl+2", "Ctrl+3", "Ctrl+4", "Ctrl+5"),
         new("Settings", "Ctrl+,"),
         new("Check for new mail", "F5"),
