@@ -52,7 +52,7 @@ public static class WindowsShell
     private static readonly SemaphoreSlim JumpListGate = new(1, 1);
     private static (bool Packages, bool People, bool Tasks)? _jumpListShown;
 
-    /// <summary>Puts New mail, Calendar, Packages, People and Tasks in the taskbar icon's right-click menu.</summary>
+    /// <summary>Puts New mail, Calendar, People, Tasks and Packages in the taskbar icon's right-click menu.</summary>
     public static async Task SetUpJumpListAsync(bool packages, bool people = false, bool tasks = false)
     {
         await JumpListGate.WaitAsync();
@@ -64,9 +64,9 @@ public static class WindowsShell
             list.Items.Clear();
             list.Items.Add(Item(NewMailArgument, "New mail", "Write a new email"));
             list.Items.Add(Item(CalendarArgument, "Calendar", "Open your calendar"));
-            if (packages) list.Items.Add(Item(PackagesArgument, "Packages", "See your deliveries"));
             if (people) list.Items.Add(Item(PeopleArgument, "People", "Open your contacts"));
             if (tasks) list.Items.Add(Item(TasksArgument, "Tasks", "Open your to-do lists"));
+            if (packages) list.Items.Add(Item(PackagesArgument, "Packages", "See your deliveries"));
             await list.SaveAsync();
             _jumpListShown = (packages, people, tasks);
         }
