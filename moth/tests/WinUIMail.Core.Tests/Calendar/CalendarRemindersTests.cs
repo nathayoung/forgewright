@@ -37,6 +37,30 @@ public class CalendarRemindersTests
     }
 
     [Fact]
+    public async Task A_snoozed_reminder_comes_back_once_unless_the_event_is_gone()
+    {
+        var (temp, cal) = await StoreWithAsync(
+            Ev.At("standup", "2026-12-21T09:00", "2026-12-21T09:15", "Standup") with { ReminderMinutes = 10 });
+        await using var _t = temp;
+        var clock = new FakeTimeProvider(DateTimeOffset.Parse("2026-12-21T08:50Z"));
+        var reminders = new CalendarReminders(temp.Store, clock, TimeZoneInfo.Utc);
+        var due = Assert.Single(await reminders.GetDueAsync());
+
+        reminders.Snooze(due.Event.Id, due.StartsAt, clock.GetUtcNow().AddMinutes(5));
+        clock.Advance(TimeSpan.FromMinutes(4));
+        Assert.Empty(await reminders.GetDueAsync());
+        clock.Advance(TimeSpan.FromMinutes(1));
+        Assert.Equal("Standup", Assert.Single(await reminders.GetDueAsync()).Event.Title);
+        clock.Advance(TimeSpan.FromSeconds(30));
+        Assert.Empty(await reminders.GetDueAsync());
+
+        reminders.Snooze(due.Event.Id, due.StartsAt, due.StartsAt);
+        await temp.Store.ReplaceEventsAsync(cal.Id, [], DateTimeOffset.UtcNow);
+        clock.Advance(TimeSpan.FromMinutes(5));
+        Assert.Empty(await reminders.GetDueAsync());
+    }
+
+    [Fact]
     public async Task Old_reminders_from_while_Moth_was_closed_are_skipped_but_recent_ones_show()
     {
         var (temp, _) = await StoreWithAsync(

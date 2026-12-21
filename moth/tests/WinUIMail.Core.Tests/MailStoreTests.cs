@@ -27,6 +27,30 @@ public class MailStoreTests
     }
 
     [Fact]
+    public async Task Unread_inbox_mail_is_counted_without_snoozed_messages_or_other_folders()
+    {
+        await using var t = await TempStore.CreateAsync();
+        var account = TestAccounts.Create();
+        await t.Store.SaveAccountAsync(account);
+        var folders = await t.Store.ReplaceFoldersAsync(account.Id, [
+            new MailFolder { AccountId = account.Id, FullName = "INBOX", DisplayName = "Inbox", Role = FolderRole.Inbox },
+            new MailFolder { AccountId = account.Id, FullName = "Junk", DisplayName = "Junk", Role = FolderRole.Junk }]);
+        var now = DateTimeOffset.UtcNow;
+        MessageSummary New(uint uid, MessageFlags flags = MessageFlags.None) =>
+            new() { Uid = uid, MessageId = $"m{uid}", Subject = $"S{uid}", Date = now.AddMinutes(uid), Flags = flags };
+        await t.Store.UpsertMessagesAsync(folders.Single(f => f.Role == FolderRole.Inbox).Id,
+            [New(1), New(2), New(3), New(4, MessageFlags.Seen), New(5)]);
+        await t.Store.UpsertMessagesAsync(folders.Single(f => f.Role == FolderRole.Junk).Id, [New(9)]);
+        await t.Store.SaveMarkAsync(new Core.Mail.MessageMark { AccountId = account.Id, Key = "m5", SnoozedUntilUtc = now.AddDays(1) });
+
+        var (count, newest) = await t.Store.GetUnreadInboxAsync(now, 2);
+
+        Assert.Equal(3, count);
+        Assert.Equal(["S3", "S2"], newest.Select(m => m.Message.Subject));
+        Assert.All(newest, m => Assert.Equal(account.Id, m.AccountId));
+    }
+
+    [Fact]
     public async Task Initialize_sets_latest_schema_version_and_is_idempotent()
     {
         await using var t = await TempStore.CreateAsync();

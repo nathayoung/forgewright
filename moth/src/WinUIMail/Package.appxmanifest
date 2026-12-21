@@ -76,7 +76,7 @@
                   <CreateInstance ClassId="B7D3E1A2-5C4F-4A8B-9E21-7F6D3C2B1A90" />
                 </Activation>
                 <Definitions>
-                  <Definition Id="Moth_Upcoming" DisplayName="Coming up" Description="Your next events and the packages on the way, from Moth.">
+                  <Definition Id="Moth_Upcoming" DisplayName="Coming up" Description="Your next events, the packages on the way and, if you like, unread mail, from Moth." IsCustomizable="true">
                     <Capabilities>
                       <Capability>
                         <Size Name="medium" />

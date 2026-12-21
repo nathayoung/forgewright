@@ -5,16 +5,17 @@ using Windows.ApplicationModel;
 using Windows.Storage;
 using WinUIMail.Core.Calendar;
 using WinUIMail.Core.Shipping;
+using WinUIMail.Core.Storage;
 using WinUIMail.Core.Widgets;
 using PackageStatus = WinUIMail.Core.Shipping.PackageStatus;
 
 namespace WinUIMail.Widgets;
 
 /// <summary>
-/// The "Coming up" widget: the next few calendar events and the packages still on the way. It reads Moth's own
-/// calendar.db and packages.db, so it shows what Moth last synced and never signs in by itself.
+/// The "Coming up" widget: the next few calendar events, the packages still on the way and unread mail, as picked with
+/// the widget's ... > Customize. It reads Moth's own calendar.db, packages.db and mail.db, so it shows what Moth last synced and never signs in by itself.
 /// </summary>
-public sealed partial class MothWidgetProvider : IWidgetProvider
+public sealed partial class MothWidgetProvider : IWidgetProvider, IWidgetProvider2
 {
     /// <summary>Must match the widget Definition Id in Package.appxmanifest.</summary>
     public const string UpcomingDefinition = "Moth_Upcoming";
@@ -33,6 +34,7 @@ public sealed partial class MothWidgetProvider : IWidgetProvider
     private readonly Timer _timer;
     private CalendarStore? _calendar;
     private PackageStore? _packages;
+    private MailStore? _mail;
 
     private MothWidgetProvider()
     {
@@ -72,7 +74,25 @@ public sealed partial class MothWidgetProvider : IWidgetProvider
 
     public void OnActionInvoked(WidgetActionInvokedArgs actionInvokedArgs)
     {
-        if (actionInvokedArgs.Verb == "open") _ = OpenMothAsync();
+        var verb = actionInvokedArgs.Verb;
+        if (verb == "open")
+        {
+            _ = OpenMothAsync();
+            return;
+        }
+
+        var choices = WidgetChoices.Load(actionInvokedArgs.CustomState);
+        if (verb == "done") choices = choices with { IsChoosing = false };
+        else if (verb.StartsWith("toggle-", StringComparison.Ordinal)) choices = choices.Toggle(verb["toggle-".Length..]);
+        else return;
+        _ = RefreshAsync(actionInvokedArgs.WidgetContext.Id, actionInvokedArgs.WidgetContext.Size, choices);
+    }
+
+    /// <summary>... > Customize: the widget shows its choices until Done.</summary>
+    public void OnCustomizationRequested(WidgetCustomizationRequestedArgs customizationRequestedArgs)
+    {
+        var context = customizationRequestedArgs.WidgetContext;
+        _ = RefreshAsync(context.Id, context.Size, WidgetChoices.Load(customizationRequestedArgs.CustomState) with { IsChoosing = true });
     }
 
     public void OnWidgetContextChanged(WidgetContextChangedArgs contextChangedArgs) =>
@@ -92,26 +112,51 @@ public sealed partial class MothWidgetProvider : IWidgetProvider
     /// <summary>Redraws every visible Moth widget, such as after a sync.</summary>
     public Task RefreshAllAsync()
     {
+        try
+        {
+            // Asked anew: the board tells only one process about its widgets, and Moth itself refreshes them too.
+            foreach (var info in WidgetManager.GetDefault().GetWidgetInfos() ?? [])
+            {
+                lock (_gate)
+                {
+                    if (info.WidgetContext.IsActive) _active[info.WidgetContext.Id] = info.WidgetContext.Size;
+                    else _active.Remove(info.WidgetContext.Id);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Services.CrashReporter.Report(ex, "Reading the widgets on the board");
+        }
+
         string[] ids;
         lock (_gate) ids = [.. _active.Keys];
         return Task.WhenAll(ids.Select(RefreshAsync));
     }
 
-    private async Task RefreshAsync(string widgetId)
+    private Task RefreshAsync(string widgetId)
     {
         WidgetSize size;
         lock (_gate)
         {
-            if (!_active.TryGetValue(widgetId, out size)) return;
+            if (!_active.TryGetValue(widgetId, out size)) return Task.CompletedTask;
         }
+        return RefreshAsync(widgetId, size, null);
+    }
+
+    /// <summary>Redraws one widget; <paramref name="changed"/> is what the person just picked, or null for no change.</summary>
+    private async Task RefreshAsync(string widgetId, WidgetSize size, WidgetChoices? changed)
+    {
         try
         {
-            var data = await BuildDataAsync(size == WidgetSize.Large).ConfigureAwait(false);
+            var choices = changed ?? WidgetChoices.Load(WidgetManager.GetDefault().GetWidgetInfo(widgetId)?.CustomState);
+            var data = choices.IsChoosing ? ChoicesData(choices) : await BuildDataAsync(size == WidgetSize.Large, choices).ConfigureAwait(false);
             var update = new WidgetUpdateRequestOptions(widgetId)
             {
-                Template = Template,
+                Template = choices.IsChoosing ? ChoicesTemplate : Template,
                 Data = data.ToJsonString(),
             };
+            if (changed is not null) update.CustomState = choices.Save();
             WidgetManager.GetDefault().UpdateWidget(update);
         }
         catch (Exception ex)
@@ -120,7 +165,23 @@ public sealed partial class MothWidgetProvider : IWidgetProvider
         }
     }
 
-    private async Task<JsonObject> BuildDataAsync(bool large)
+    private static JsonObject ChoicesData(WidgetChoices choices)
+    {
+        JsonObject Row(string id, string title, string detail, bool on) => new()
+        {
+            ["verb"] = "toggle-" + id, ["title"] = title, ["detail"] = detail, ["mark"] = on ? "✅" : "⬜",
+            ["action"] = on ? $"Hide {title}" : $"Show {title}",
+        };
+        return new JsonObject
+        {
+            ["sections"] = new JsonArray(
+                Row("mail", "Unread mail", "Senders and subjects on your screen", choices.Mail),
+                Row("calendar", "Calendar", "What's on now and next", choices.Calendar),
+                Row("packages", "Packages", "What's on the way", choices.Packages)),
+        };
+    }
+
+    private async Task<JsonObject> BuildDataAsync(bool large, WidgetChoices choices)
     {
         var folder = ApplicationData.Current.LocalFolder.Path;
         if (_calendar is null)
@@ -140,16 +201,42 @@ public sealed partial class MothWidgetProvider : IWidgetProvider
         var settings = new Services.AppSettings();
         var colors = CalendarColors.Assign(await _calendar.GetCalendarsAsync().ConfigureAwait(false),
             settings.GetAccountColor, settings.MatchCalendarColors);
-        var events = await _calendar.GetEventsAsync(now.ToUniversalTime(), now.AddDays(7).ToUniversalTime()).ConfigureAwait(false);
-        var packages = await _packages.GetPackagesAsync().ConfigureAwait(false);
+        IReadOnlyList<CalendarEvent> events = choices.Calendar
+            ? await _calendar.GetEventsAsync(now.ToUniversalTime(), now.AddDays(7).ToUniversalTime()).ConfigureAwait(false)
+            : [];
+        IReadOnlyList<TrackedPackage> packages = choices.Packages ? await _packages.GetPackagesAsync().ConfigureAwait(false) : [];
+        var unreadCount = 0;
+        List<UnreadMessage> unread = [];
+        if (choices.Mail)
+        {
+            if (_mail is null)
+            {
+                var store = new MailStore(Path.Combine(folder, "mail.db"));
+                await store.InitializeAsync().ConfigureAwait(false);
+                _mail = store;
+            }
+            var (count, newest) = await _mail.GetUnreadInboxAsync(now, 20).ConfigureAwait(false);
+            unreadCount = count;
+            unread = [.. newest.Select(m => new UnreadMessage(m.Message, settings.GetAccountColor(m.AccountId) ?? "#0078D4"))];
+        }
         var staleAfter = TimeSpan.FromDays(settings.PackageStaleDays);
-        var card = ComingUp.Build(events, colors, packages.Where(p => p.IsActive(now, staleAfter)), now, TimeZoneInfo.Local, large);
+        var card = ComingUp.Build(events, colors, packages.Where(p => p.IsActive(now, staleAfter)), now, TimeZoneInfo.Local, large,
+            unread: unread, unreadCount: unreadCount);
+        var nothingPicked = choices is { Mail: false, Calendar: false, Packages: false };
 
         var first = card.First;
         return new JsonObject
         {
             ["isEmpty"] = card.IsEmpty,
             ["moth"] = card.IsEmpty ? MothPicture() : "",
+            ["emptyTitle"] = nothingPicked ? "Nothing to show" : choices.Calendar || choices.Packages ? "Nothing coming up" : "No unread mail",
+            ["emptyText"] = nothingPicked ? "Pick what you want here with ... > Customize" : "You're all caught up",
+            ["hasMail"] = card.UnreadCount > 0,
+            ["mailLabel"] = $"{card.UnreadCount} UNREAD",
+            ["mail"] = new JsonArray([.. card.Mail.Select(m => new JsonObject
+            {
+                ["sender"] = m.Sender, ["subject"] = m.Subject, ["bar"] = ComingUpArt.Bar(m.Color, 18),
+            })]),
             ["hasFirst"] = first is not null,
             ["first"] = new JsonObject
             {
@@ -215,6 +302,41 @@ public sealed partial class MothWidgetProvider : IWidgetProvider
         }
     }
 
+    // Shown while customizing. Rows are tapped on and off; each tap is kept at once.
+    private const string ChoicesTemplate = """
+        {
+          "type": "AdaptiveCard",
+          "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+          "version": "1.5",
+          "body": [
+            { "type": "TextBlock", "text": "Show in this widget", "weight": "Bolder" },
+            {
+              "type": "Container",
+              "$data": "${sections}",
+              "spacing": "Small",
+              "selectAction": { "type": "Action.Execute", "title": "${action}", "verb": "${verb}" },
+              "items": [
+                {
+                  "type": "ColumnSet",
+                  "columns": [
+                    { "type": "Column", "width": "auto", "verticalContentAlignment": "Center", "items": [ { "type": "TextBlock", "text": "${mark}" } ] },
+                    {
+                      "type": "Column",
+                      "width": "stretch",
+                      "items": [
+                        { "type": "TextBlock", "text": "${title}" },
+                        { "type": "TextBlock", "text": "${detail}", "size": "Small", "isSubtle": true, "spacing": "None", "maxLines": 1 }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            { "type": "ActionSet", "actions": [ { "type": "Action.Execute", "title": "Done", "verb": "done" } ] }
+          ]
+        }
+        """;
+
     // Adaptive Card template; ${...} values come from BuildDataAsync. Clicking anywhere opens Moth. ComingUp works out
     // how many rows fit from the heights used here: change them together.
     private const string Template = """
@@ -233,8 +355,8 @@ public sealed partial class MothWidgetProvider : IWidgetProvider
                   "spacing": "Large",
                   "items": [
                     { "type": "Image", "url": "${moth}", "width": "56px", "horizontalAlignment": "Center", "altText": "" },
-                    { "type": "TextBlock", "text": "Nothing coming up", "weight": "Bolder", "horizontalAlignment": "Center" },
-                    { "type": "TextBlock", "text": "No events this week and no packages on the way", "isSubtle": true, "size": "Small", "spacing": "None", "wrap": true, "horizontalAlignment": "Center" }
+                    { "type": "TextBlock", "text": "${emptyTitle}", "weight": "Bolder", "horizontalAlignment": "Center" },
+                    { "type": "TextBlock", "text": "${emptyText}", "isSubtle": true, "size": "Small", "spacing": "None", "wrap": true, "horizontalAlignment": "Center" }
                   ]
                 },
                 {
@@ -280,6 +402,24 @@ public sealed partial class MothWidgetProvider : IWidgetProvider
                   ]
                 },
                 { "type": "TextBlock", "$when": "${hasMoreEvents}", "text": "${moreEvents}", "size": "Small", "isSubtle": true, "spacing": "Small" },
+                {
+                  "type": "Container",
+                  "$when": "${hasMail}",
+                  "spacing": "Small",
+                  "items": [
+                    { "type": "TextBlock", "text": "${mailLabel}", "size": "Small", "weight": "Bolder", "isSubtle": true },
+                    {
+                      "type": "ColumnSet",
+                      "$data": "${mail}",
+                      "spacing": "Small",
+                      "columns": [
+                        { "type": "Column", "width": "auto", "verticalContentAlignment": "Center", "items": [ { "type": "Image", "url": "${bar}", "width": "4px", "height": "18px", "altText": "" } ] },
+                        { "type": "Column", "width": "96px", "spacing": "Small", "items": [ { "type": "TextBlock", "text": "${sender}", "maxLines": 1 } ] },
+                        { "type": "Column", "width": "stretch", "spacing": "Small", "items": [ { "type": "TextBlock", "text": "${subject}", "isSubtle": true, "maxLines": 1 } ] }
+                      ]
+                    }
+                  ]
+                },
                 {
                   "type": "Container",
                   "$data": "${packages}",

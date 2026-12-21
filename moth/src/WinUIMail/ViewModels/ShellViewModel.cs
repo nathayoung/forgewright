@@ -333,18 +333,30 @@ public sealed partial class ShellViewModel : ObservableObject
         // New mail in the Inbox: the rules run on it, then what's left gets a notification.
         var news = await _mail.ProcessNewMailAsync(account.Id);
         if (news.RuleProblems.Count > 0) throw new InvalidOperationException(string.Join(" ", news.RuleProblems));
-        if (_settings.NewMailAlerts) MailNotifier.ShowNewMail(news.Arrived, account.EmailAddress);
+        if (_settings.NewMailAlerts) MailNotifier.ShowNewMail(news.Arrived, account.EmailAddress, _settings.MailNotificationButtons);
     }
 
-    /// <summary>A button on a new-mail notification: Mark as read or Archive, without opening Moth.</summary>
+    /// <summary>A button on a new-mail notification (all but Reply), without opening Moth.</summary>
     public async Task ActOnMessageAsync(long messageId, string action)
     {
         try
         {
             var summary = await _mail.Store.GetMessageAsync(messageId);
             if (summary is null) return;
-            if (action == MailNotifier.ReadAction) await _mail.SetReadAsync(messageId, true);
-            else if (action == MailNotifier.ArchiveAction) await MailList.ArchiveOneAsync(messageId, summary.FolderId);
+            switch (action)
+            {
+                case NotificationButtons.Read: await _mail.SetReadAsync(messageId, true); break;
+                case NotificationButtons.Archive: await MailList.ArchiveOneAsync(messageId, summary.FolderId); break;
+                case NotificationButtons.Delete: await _mail.DeleteAsync(messageId); break;
+                case NotificationButtons.Flag: await _mail.SetFlaggedAsync(messageId, true); break;
+                case NotificationButtons.Pin: await _mail.SetPinnedAsync(messageId, true); break;
+                case NotificationButtons.Snooze:
+                    await _mail.SnoozeAsync(messageId, new DateTimeOffset(Core.Mail.SnoozeTimes.Tomorrow(DateTime.Now)));
+                    break;
+                case NotificationButtons.Junk:
+                    if (!await _mail.MoveToJunkAsync(messageId)) ErrorMessage = "This account has no Junk folder.";
+                    break;
+            }
             await RefreshFromCacheAsync();
         }
         catch (Exception ex)

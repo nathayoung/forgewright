@@ -70,7 +70,7 @@ public partial class App
 
                 case ExtendedActivationKind.AppNotification:
                     if (activation.Data is Microsoft.Windows.AppNotifications.AppNotificationActivatedEventArgs n)
-                        await HandleNotificationAsync(n.Arguments);
+                        await HandleNotificationAsync(n.Arguments, n.UserInput.TryGetValue(MailNotifier.ReplyInput, out var reply) ? reply : null);
                     break;
 
                 case ExtendedActivationKind.StartupTask when firstStart:
@@ -88,7 +88,7 @@ public partial class App
     }
 
     /// <summary>A click on a notification or one of its buttons, on the UI thread.</summary>
-    public static async Task HandleNotificationAsync(IDictionary<string, string> arguments)
+    public static async Task HandleNotificationAsync(IDictionary<string, string> arguments, string? typed = null)
     {
         if (MainWindow is not { } window || !await AreStoresReadyAsync()) return;
         if (arguments.TryGetValue(MailNotifier.MessageArgument, out var idText) && long.TryParse(idText, out var messageId))
@@ -96,12 +96,28 @@ public partial class App
             var shell = Services.GetRequiredService<ShellViewModel>();
             if (arguments.TryGetValue(MailNotifier.ActionArgument, out var action))
             {
-                await shell.ActOnMessageAsync(messageId, action);
-                return;
+                if (action != Core.Appearance.NotificationButtons.Reply)
+                {
+                    await shell.ActOnMessageAsync(messageId, action);
+                    return;
+                }
+
+                if (!string.IsNullOrWhiteSpace(typed))
+                {
+                    await NotificationReply.SendAsync(messageId, typed.Trim());
+                    return;
+                }
+                // Send with nothing typed: open the message instead.
             }
 
             ShowMainWindow();
             await window.OpenMessageAsync(messageId);
+            return;
+        }
+
+        if (arguments.TryGetValue(ReminderNotifier.ActionArgument, out var reminderAction))
+        {
+            Services.GetRequiredService<ReminderNotifier>().Act(reminderAction, arguments);
             return;
         }
 

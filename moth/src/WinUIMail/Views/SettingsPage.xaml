@@ -423,11 +423,23 @@
 
                 <!-- ===== Notifications and background ===== -->
                 <TextBlock Style="{StaticResource SectionHeaderStyle}" Text="Notifications and background" />
-                <toolkit:SettingsCard Description="A notification for each new Inbox message, with Mark as read and Archive buttons" Header="Notify me about new mail">
+                <toolkit:SettingsCard Description="A notification for each new Inbox message" Header="Notify me about new mail">
                     <toolkit:SettingsCard.HeaderIcon>
                         <FontIcon Glyph="&#xEA8F;" />
                     </toolkit:SettingsCard.HeaderIcon>
                     <ToggleSwitch x:Name="NewMailAlertsSwitch" Toggled="NewMailAlertsSwitch_Toggled" />
+                </toolkit:SettingsCard>
+                <toolkit:SettingsCard Description="Up to three. Reply adds a box to answer without opening Moth." Header="Buttons on new mail">
+                    <toolkit:SettingsCard.HeaderIcon>
+                        <FontIcon Glyph="&#xE8BD;" />
+                    </toolkit:SettingsCard.HeaderIcon>
+                    <StackPanel x:Name="MailButtonsPanel" Orientation="Horizontal" Spacing="8" />
+                </toolkit:SettingsCard>
+                <toolkit:SettingsCard Description="Up to three. Join shows only when the event has a meeting link." Header="Buttons on event reminders">
+                    <toolkit:SettingsCard.HeaderIcon>
+                        <FontIcon Glyph="&#xE787;" />
+                    </toolkit:SettingsCard.HeaderIcon>
+                    <StackPanel x:Name="ReminderButtonsPanel" Orientation="Horizontal" Spacing="8" />
                 </toolkit:SettingsCard>
                 <toolkit:SettingsCard Description="Keeps a connection open to each Inbox, so new mail shows up and notifies within seconds (on servers that support it; others are asked every minute)" Header="Get new Inbox mail right away">
                     <toolkit:SettingsCard.HeaderIcon>

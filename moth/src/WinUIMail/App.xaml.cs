@@ -80,6 +80,7 @@ public partial class App : Application
             SetUpTrayIcon(settings);
             var shell = Services.GetRequiredService<ShellViewModel>();
             shell.InboxUnreadChanged += (_, unread) => OnInboxUnreadChanged(unread, settings);
+            shell.InboxUnreadChanged += (_, _) => _ = Widgets.MothWidgetProvider.Instance.RefreshAllAsync();
             settings.TaskbarBadgeChanged += (_, _) => OnInboxUnreadChanged(shell.InboxUnread, settings);
             _ = WindowsShell.SetUpJumpListAsync(settings.PackageTracking, settings.ContactsEnabled, settings.TasksEnabled);
             Widgets.WidgetComServer.RegisterInProcess();
