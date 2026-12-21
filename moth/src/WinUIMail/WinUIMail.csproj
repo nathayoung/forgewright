@@ -112,17 +112,14 @@
     </ItemGroup>
   </Target>
 
+  <!--
+    No trimming. Turning trimming on (PublishTrimmed) also switches off parts of .NET at run time
+    in every Release build, not just trimmed ones: JSON reading and writing by reflection (used for
+    contacts, tasks, calendar and settings) then fails with "Reflection-based serialization has
+    been disabled". Moth's installer isn't trimmed anyway, so keep it off.
+  -->
   <PropertyGroup Condition="'$(Configuration)' != 'Debug'">
     <PublishReadyToRun>true</PublishReadyToRun>
-    <PublishTrimmed>true</PublishTrimmed>
+    <PublishTrimmed>false</PublishTrimmed>
   </PropertyGroup>
-
-  <!-- Keep Microsoft sign-in (MSAL) whole in trimmed Release builds; it uses reflection internally. -->
-  <ItemGroup>
-    <TrimmerRootAssembly Include="Microsoft.Identity.Client" />
-    <TrimmerRootAssembly Include="Microsoft.Identity.Client.Broker" />
-    <TrimmerRootAssembly Include="Microsoft.Identity.Client.Extensions.Msal" />
-    <!-- The HTML parser behind native mail rendering; kept whole to be safe. -->
-    <TrimmerRootAssembly Include="AngleSharp" />
-  </ItemGroup>
 </Project>
