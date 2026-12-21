@@ -3,28 +3,42 @@
     x:Class="WinUIMail.Views.PeoplePage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:contacts="using:WinUIMail.Core.Contacts"
     xmlns:models="using:WinUIMail.Models"
     Background="Transparent">
 
     <Page.Resources>
-        <!-- A person in the list: round picture with initials, name, first email or company. -->
+        <CollectionViewSource
+            x:Name="GroupedPeople"
+            IsSourceGrouped="True"
+            Source="{x:Bind ViewModel.Groups, Mode=OneWay}" />
+
+        <!-- An address book a person is in, as a dot in the account's color. -->
+        <DataTemplate x:Key="BookDotTemplate" x:DataType="models:PersonBook">
+            <Ellipse
+                Width="8"
+                Height="8"
+                Fill="{x:Bind Brush}"
+                ToolTipService.ToolTip="{x:Bind Label}" />
+        </DataTemplate>
+
+        <!-- A person in the list: round picture with initials, name, first email or company, address book dots. -->
         <DataTemplate x:Key="ContactTemplate" x:DataType="models:ContactItem">
             <Grid Padding="0,6" ColumnSpacing="12">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <Grid
                     Width="36"
                     Height="36"
-                    Background="{ThemeResource AccentFillColorDefaultBrush}"
+                    Background="{x:Bind PictureBrush}"
                     CornerRadius="18">
                     <TextBlock
                         HorizontalAlignment="Center"
                         VerticalAlignment="Center"
                         FontWeight="SemiBold"
-                        Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}"
+                        Foreground="White"
                         Text="{x:Bind Initials}" />
                 </Grid>
                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
@@ -35,34 +49,96 @@
                         Text="{x:Bind Subtitle}"
                         TextTrimming="CharacterEllipsis" />
                 </StackPanel>
+                <ItemsControl
+                    Grid.Column="2"
+                    VerticalAlignment="Center"
+                    IsTabStop="False"
+                    ItemTemplate="{StaticResource BookDotTemplate}"
+                    ItemsSource="{x:Bind Dots}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Orientation="Horizontal" Spacing="4" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                </ItemsControl>
             </Grid>
         </DataTemplate>
 
-        <!-- An email address: a link that starts a new message to it. -->
-        <DataTemplate x:Key="EmailTemplate" x:DataType="contacts:LabeledValue">
+        <DataTemplate x:Key="BookFilterTemplate" x:DataType="models:BookFilter">
             <StackPanel Orientation="Horizontal" Spacing="8">
-                <HyperlinkButton
-                    Padding="0"
-                    Click="EmailAddress_Click"
-                    Content="{x:Bind Value}"
-                    Tag="{x:Bind Value}"
-                    ToolTipService.ToolTip="Write to this address" />
-                <TextBlock
+                <Ellipse
+                    Width="8"
+                    Height="8"
                     VerticalAlignment="Center"
-                    Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-                    Text="{x:Bind Label}" />
+                    Fill="{x:Bind Brush}"
+                    Visibility="{x:Bind HasBrush}" />
+                <TextBlock Text="{x:Bind Label}" TextTrimming="CharacterEllipsis" />
             </StackPanel>
         </DataTemplate>
 
-        <!-- A phone number or postal address with its label; the text can be selected and copied. -->
-        <DataTemplate x:Key="ValueTemplate" x:DataType="contacts:LabeledValue">
-            <StackPanel>
-                <TextBlock IsTextSelectionEnabled="True" Text="{x:Bind Value}" TextWrapping="Wrap" />
-                <TextBlock
-                    Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-                    Style="{StaticResource CaptionTextBlockStyle}"
-                    Text="{x:Bind Label}" />
-            </StackPanel>
+        <DataTemplate x:Key="BirthdayTemplate" x:DataType="models:BirthdayItem">
+            <Button
+                Padding="8,6"
+                HorizontalAlignment="Stretch"
+                HorizontalContentAlignment="Stretch"
+                Click="Birthday_Click"
+                Style="{StaticResource SubtleButtonStyle}"
+                Tag="{x:Bind Person}">
+                <Grid ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock
+                        Grid.Column="1"
+                        VerticalAlignment="Center"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Style="{StaticResource CaptionTextBlockStyle}"
+                        Text="{x:Bind When}" />
+                </Grid>
+            </Button>
+        </DataTemplate>
+
+        <!-- A row of the contact card: what it is, the value (can be selected), copy, and email, call or map. -->
+        <DataTemplate x:Key="DetailTemplate" x:DataType="models:PersonDetail">
+            <Grid Padding="0,6" ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="96" />
+                </Grid.ColumnDefinitions>
+                <FontIcon
+                    VerticalAlignment="Center"
+                    FontSize="16"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Glyph="{x:Bind Glyph}" />
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <TextBlock IsTextSelectionEnabled="True" Text="{x:Bind Value}" TextWrapping="Wrap" />
+                    <TextBlock
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Style="{StaticResource CaptionTextBlockStyle}"
+                        Text="{x:Bind Label}" />
+                </StackPanel>
+                <Button
+                    Grid.Column="2"
+                    AutomationProperties.Name="{x:Bind CopyName}"
+                    Click="Copy_Click"
+                    Style="{StaticResource SubtleButtonStyle}"
+                    Tag="{x:Bind}"
+                    ToolTipService.ToolTip="Copy">
+                    <FontIcon FontSize="14" Glyph="&#xE8C8;" />
+                </Button>
+                <Button
+                    Grid.Column="3"
+                    HorizontalAlignment="Stretch"
+                    AutomationProperties.Name="{x:Bind ActionName}"
+                    Click="Detail_Click"
+                    Content="{x:Bind Action}"
+                    Tag="{x:Bind}"
+                    Visibility="{x:Bind HasAction}" />
+            </Grid>
         </DataTemplate>
 
         <DataTemplate x:Key="RecentMailTemplate" x:DataType="models:RecentMailItem">
@@ -87,7 +163,16 @@
         </DataTemplate>
 
         <Style x:Key="DetailHeaderStyle" BasedOn="{StaticResource BodyStrongTextBlockStyle}" TargetType="TextBlock">
-            <Setter Property="Margin" Value="0,16,0,4" />
+            <Setter Property="Margin" Value="0,0,0,8" />
+        </Style>
+
+        <Style x:Key="PersonCardStyle" TargetType="Border">
+            <Setter Property="Margin" Value="0,12,0,0" />
+            <Setter Property="Padding" Value="16,12" />
+            <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
+            <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="{StaticResource ControlCornerRadius}" />
         </Style>
     </Page.Resources>
 
@@ -157,6 +242,14 @@
                 Text="{x:Bind ViewModel.SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
 
             <StackPanel Grid.Row="2" Spacing="8">
+                <ComboBox
+                    x:Name="BookFilterBox"
+                    HorizontalAlignment="Stretch"
+                    AutomationProperties.Name="Show contacts from"
+                    ItemTemplate="{StaticResource BookFilterTemplate}"
+                    ItemsSource="{x:Bind ViewModel.BookFilters, Mode=OneWay}"
+                    SelectedItem="{x:Bind ViewModel.BookFilter, Mode=TwoWay}"
+                    Visibility="{x:Bind ViewModel.HasBookFilters, Mode=OneWay}" />
                 <InfoBar
                     Closed="ErrorBar_Closed"
                     IsClosable="True"
@@ -191,14 +284,48 @@
             <Grid Grid.Row="3">
                 <ListView
                     x:Name="ContactList"
+                    IsSynchronizedWithCurrentItem="False"
                     ItemTemplate="{StaticResource ContactTemplate}"
-                    ItemsSource="{x:Bind ViewModel.Contacts}"
-                    SelectedItem="{x:Bind ViewModel.Selected, Mode=TwoWay}"
-                    SelectionChanged="ContactList_SelectionChanged" />
+                    ItemsSource="{x:Bind GroupedPeople.View, Mode=OneWay}"
+                    SelectedItem="{x:Bind ViewModel.ListSelection, Mode=TwoWay}">
+                    <ListView.Header>
+                        <Border
+                            Margin="0,0,8,8"
+                            Padding="8"
+                            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                            BorderThickness="1"
+                            CornerRadius="{StaticResource ControlCornerRadius}"
+                            Visibility="{x:Bind ViewModel.HasBirthdays, Mode=OneWay}">
+                            <StackPanel>
+                                <StackPanel
+                                    Margin="8,4,8,4"
+                                    Orientation="Horizontal"
+                                    Spacing="8">
+                                    <FontIcon FontSize="14" Glyph="&#xE787;" />
+                                    <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="Birthdays" />
+                                </StackPanel>
+                                <ItemsControl
+                                    IsTabStop="False"
+                                    ItemTemplate="{StaticResource BirthdayTemplate}"
+                                    ItemsSource="{x:Bind ViewModel.Birthdays, Mode=OneWay}" />
+                            </StackPanel>
+                        </Border>
+                    </ListView.Header>
+                    <ListView.GroupStyle>
+                        <GroupStyle>
+                            <GroupStyle.HeaderTemplate>
+                                <DataTemplate x:DataType="models:PeopleGroup">
+                                    <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind Title}" />
+                                </DataTemplate>
+                            </GroupStyle.HeaderTemplate>
+                        </GroupStyle>
+                    </ListView.GroupStyle>
+                </ListView>
                 <TextBlock
                     Margin="8,16"
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                    Text="No one here yet. Contacts from your Outlook and Google accounts show up after they sync, or add someone with New contact."
+                    Text="{x:Bind ViewModel.EmptyText, Mode=OneWay}"
                     TextWrapping="Wrap"
                     Visibility="{x:Bind ViewModel.IsEmpty, Mode=OneWay}" />
             </Grid>
@@ -214,7 +341,10 @@
                 Visibility="{x:Bind ViewModel.HasNoSelection, Mode=OneWay}" />
 
             <ScrollViewer Visibility="{x:Bind ViewModel.HasSelection, Mode=OneWay}">
-                <StackPanel MaxWidth="720" Padding="32,24" HorizontalAlignment="Stretch">
+                <StackPanel
+                    MaxWidth="784"
+                    Padding="32,24"
+                    HorizontalAlignment="Stretch">
                     <Button
                         x:Name="BackButton"
                         Margin="0,0,0,12"
@@ -235,14 +365,14 @@
                         <Grid
                             Width="72"
                             Height="72"
-                            Background="{ThemeResource AccentFillColorDefaultBrush}"
+                            Background="{x:Bind ViewModel.Selected.PictureBrush, Mode=OneWay}"
                             CornerRadius="36">
                             <TextBlock
                                 HorizontalAlignment="Center"
                                 VerticalAlignment="Center"
                                 FontSize="26"
                                 FontWeight="SemiBold"
-                                Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}"
+                                Foreground="White"
                                 Text="{x:Bind ViewModel.Selected.Initials, Mode=OneWay}" />
                         </Grid>
                         <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
@@ -257,14 +387,28 @@
                                 Visibility="{x:Bind ViewModel.Selected.HasJobLine, Mode=OneWay}" />
                             <TextBlock
                                 Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-                                Style="{StaticResource CaptionTextBlockStyle}">
-                                <Run Text="In" />
-                                <Run Text="{x:Bind ViewModel.Selected.BookLabel, Mode=OneWay}" />
-                            </TextBlock>
+                                Style="{StaticResource CaptionTextBlockStyle}"
+                                Text="{x:Bind ViewModel.Selected.BookText, Mode=OneWay}"
+                                TextWrapping="Wrap" />
+                            <TextBlock
+                                Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                Style="{StaticResource CaptionTextBlockStyle}"
+                                Text="{x:Bind ViewModel.LastHeardText, Mode=OneWay}"
+                                Visibility="{x:Bind ViewModel.HasLastHeard, Mode=OneWay}" />
                         </StackPanel>
                     </Grid>
 
-                    <StackPanel Margin="0,16,0,0" Orientation="Horizontal" Spacing="8">
+                    <!-- What you can do with them. The rarer things are icons only, so this fits a narrow window. -->
+                    <StackPanel Margin="0,16,0,4" Orientation="Horizontal" Spacing="8">
+                        <SplitButton
+                            x:Name="SaveButton"
+                            Click="Save_Click"
+                            Content="Save contact"
+                            Visibility="{x:Bind ViewModel.Selected.IsUnsaved, Mode=OneWay}">
+                            <SplitButton.Flyout>
+                                <MenuFlyout x:Name="SaveMenu" Opening="SaveMenu_Opening" />
+                            </SplitButton.Flyout>
+                        </SplitButton>
                         <Button
                             Click="Email_Click"
                             IsEnabled="{x:Bind ViewModel.Selected.HasEmail, Mode=OneWay}"
@@ -274,53 +418,66 @@
                                 <TextBlock Text="Email" />
                             </StackPanel>
                         </Button>
-                        <Button Click="Edit_Click">
-                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                <FontIcon FontSize="14" Glyph="&#xE70F;" />
-                                <TextBlock Text="Edit" />
-                            </StackPanel>
+                        <Button
+                            x:Name="AllMailButton"
+                            Click="AllMail_Click"
+                            Content="See all mail"
+                            IsEnabled="{x:Bind ViewModel.Selected.HasEmail, Mode=OneWay}" />
+                        <Button
+                            x:Name="FavoriteButton"
+                            AutomationProperties.Name="{x:Bind ViewModel.Selected.FavoriteTip, Mode=OneWay}"
+                            Click="Favorite_Click"
+                            ToolTipService.ToolTip="{x:Bind ViewModel.Selected.FavoriteTip, Mode=OneWay}"
+                            Visibility="{x:Bind ViewModel.Selected.IsSaved, Mode=OneWay}">
+                            <FontIcon FontSize="16" Glyph="{x:Bind ViewModel.Selected.FavoriteGlyph, Mode=OneWay}" />
                         </Button>
-                        <Button Click="Delete_Click">
-                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                <FontIcon FontSize="14" Glyph="&#xE74D;" />
-                                <TextBlock Text="Delete" />
-                            </StackPanel>
+                        <Button
+                            x:Name="EditButton"
+                            AutomationProperties.Name="Edit"
+                            Click="Edit_Click"
+                            ToolTipService.ToolTip="Edit"
+                            Visibility="{x:Bind ViewModel.Selected.IsSaved, Mode=OneWay}">
+                            <FontIcon FontSize="16" Glyph="&#xE70F;" />
+                        </Button>
+                        <Button
+                            x:Name="DeleteButton"
+                            AutomationProperties.Name="Delete"
+                            Click="Delete_Click"
+                            ToolTipService.ToolTip="Delete"
+                            Visibility="{x:Bind ViewModel.Selected.IsSaved, Mode=OneWay}">
+                            <FontIcon FontSize="16" Glyph="&#xE74D;" />
                         </Button>
                     </StackPanel>
 
-                    <StackPanel Visibility="{x:Bind ViewModel.Selected.HasEmail, Mode=OneWay}">
-                        <TextBlock Style="{StaticResource DetailHeaderStyle}" Text="Email" />
-                        <ItemsControl ItemTemplate="{StaticResource EmailTemplate}" ItemsSource="{x:Bind ViewModel.Selected.Emails, Mode=OneWay}" />
-                    </StackPanel>
-                    <StackPanel Visibility="{x:Bind ViewModel.Selected.HasPhones, Mode=OneWay}">
-                        <TextBlock Style="{StaticResource DetailHeaderStyle}" Text="Phone" />
-                        <ItemsControl ItemTemplate="{StaticResource ValueTemplate}" ItemsSource="{x:Bind ViewModel.Selected.Phones, Mode=OneWay}" />
-                    </StackPanel>
-                    <StackPanel Visibility="{x:Bind ViewModel.Selected.HasAddresses, Mode=OneWay}">
-                        <TextBlock Style="{StaticResource DetailHeaderStyle}" Text="Address" />
-                        <ItemsControl ItemTemplate="{StaticResource ValueTemplate}" ItemsSource="{x:Bind ViewModel.Selected.Addresses, Mode=OneWay}" />
-                    </StackPanel>
-                    <StackPanel Visibility="{x:Bind ViewModel.Selected.HasBirthday, Mode=OneWay}">
-                        <TextBlock Style="{StaticResource DetailHeaderStyle}" Text="Birthday" />
-                        <TextBlock Text="{x:Bind ViewModel.Selected.BirthdayText, Mode=OneWay}" />
-                    </StackPanel>
-                    <StackPanel Visibility="{x:Bind ViewModel.Selected.HasNotes, Mode=OneWay}">
-                        <TextBlock Style="{StaticResource DetailHeaderStyle}" Text="Notes" />
-                        <TextBlock
-                            IsTextSelectionEnabled="True"
-                            Text="{x:Bind ViewModel.Selected.Notes, Mode=OneWay}"
-                            TextWrapping="Wrap" />
-                    </StackPanel>
+                    <Border Style="{StaticResource PersonCardStyle}" Visibility="{x:Bind ViewModel.Selected.HasDetails, Mode=OneWay}">
+                        <ItemsControl
+                            IsTabStop="False"
+                            ItemTemplate="{StaticResource DetailTemplate}"
+                            ItemsSource="{x:Bind ViewModel.Selected.Details, Mode=OneWay}" />
+                    </Border>
 
-                    <StackPanel Visibility="{x:Bind ViewModel.HasRecentMail, Mode=OneWay}">
-                        <TextBlock Style="{StaticResource DetailHeaderStyle}" Text="Recent mail" />
-                        <ListView
-                            IsItemClickEnabled="True"
-                            ItemClick="RecentMail_ItemClick"
-                            ItemTemplate="{StaticResource RecentMailTemplate}"
-                            ItemsSource="{x:Bind ViewModel.RecentMail}"
-                            SelectionMode="None" />
-                    </StackPanel>
+                    <Border Style="{StaticResource PersonCardStyle}" Visibility="{x:Bind ViewModel.Selected.HasNotes, Mode=OneWay}">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource DetailHeaderStyle}" Text="Notes" />
+                            <TextBlock
+                                IsTextSelectionEnabled="True"
+                                Text="{x:Bind ViewModel.Selected.Notes, Mode=OneWay}"
+                                TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource PersonCardStyle}" Visibility="{x:Bind ViewModel.HasRecentMail, Mode=OneWay}">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource DetailHeaderStyle}" Text="Recent mail" />
+                            <ListView
+                                Margin="-12,0"
+                                IsItemClickEnabled="True"
+                                ItemClick="RecentMail_ItemClick"
+                                ItemTemplate="{StaticResource RecentMailTemplate}"
+                                ItemsSource="{x:Bind ViewModel.RecentMail}"
+                                SelectionMode="None" />
+                        </StackPanel>
+                    </Border>
                 </StackPanel>
             </ScrollViewer>
         </Grid>

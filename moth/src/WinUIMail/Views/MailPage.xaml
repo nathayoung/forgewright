@@ -928,14 +928,31 @@
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
-                        <PersonPicture
-                            Width="40"
-                            Height="40"
+                        <Button
+                            x:Name="SenderButton"
+                            Padding="0"
                             VerticalAlignment="Top"
-                            DisplayName="{x:Bind ViewModel.ReadingMessage.FromName, Mode=OneWay, FallbackValue=''}" />
+                            AutomationProperties.Name="See this person"
+                            Click="Sender_Click"
+                            CornerRadius="20"
+                            IsHitTestVisible="{x:Bind Shell.People.IsEnabled, Mode=OneWay}"
+                            IsTabStop="{x:Bind Shell.People.IsEnabled, Mode=OneWay}"
+                            Style="{StaticResource SubtleButtonStyle}"
+                            ToolTipService.ToolTip="See this person">
+                            <PersonPicture
+                                Width="40"
+                                Height="40"
+                                DisplayName="{x:Bind ViewModel.ReadingMessage.FromName, Mode=OneWay, FallbackValue=''}" />
+                        </Button>
                         <StackPanel Grid.Column="1" VerticalAlignment="Center">
                             <TextBlock IsTextSelectionEnabled="True" TextTrimming="CharacterEllipsis">
-                                <Run FontWeight="SemiBold" Text="{x:Bind ViewModel.ReadingMessage.FromName, Mode=OneWay, FallbackValue=''}" />
+                                <Hyperlink
+                                    Click="SenderName_Click"
+                                    Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                    IsTabStop="False"
+                                    UnderlineStyle="None">
+                                    <Run FontWeight="SemiBold" Text="{x:Bind ViewModel.ReadingMessage.FromName, Mode=OneWay, FallbackValue=''}" />
+                                </Hyperlink>
                                 <Run Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{x:Bind ViewModel.ReadingMessage.FromAddress, Mode=OneWay, FallbackValue=''}" />
                             </TextBlock>
                             <TextBlock

@@ -282,6 +282,9 @@ public class MailStoreTests
         Assert.Equal(["new", "old"], (await t.Store.GetMailWithAsync(["JANE@example.com"])).Select(m => m.Subject));
         Assert.Equal(["old"], (await t.Store.GetMailWithAsync(["alice@example.com"])).Select(m => m.Subject));
         Assert.Empty(await t.Store.GetMailWithAsync(["not-an-address"]));
+        Assert.Equal(now.ToUnixTimeMilliseconds(), (await t.Store.GetLastHeardAsync(["x@y.z", "BOB@example.com"]))!.Value.ToUnixTimeMilliseconds());
+        Assert.Null(await t.Store.GetLastHeardAsync(["jane@example.com"]));
+        Assert.Null(await t.Store.GetLastHeardAsync([]));
     }
 
     [Fact]

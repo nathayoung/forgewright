@@ -429,4 +429,14 @@ public sealed partial class MailPage
         await SnoozeAsync(message, when);
     }
 
+    private void Sender_Click(object sender, RoutedEventArgs e) => ShowSender();
+
+    private void SenderName_Click(Microsoft.UI.Xaml.Documents.Hyperlink sender, Microsoft.UI.Xaml.Documents.HyperlinkClickEventArgs args) => ShowSender();
+
+    /// <summary>Opens the sender on the People page, saved or not. Does nothing when that page is turned off.</summary>
+    private async void ShowSender()
+    {
+        if (Shell.People.IsEnabled && ViewModel.ReadingMessage?.Summary.From is { } from && App.MainWindow is { } window)
+            await window.ShowPersonAsync(from);
+    }
 }

@@ -36,7 +36,29 @@ public sealed record Contact
     public IReadOnlyList<LabeledValue> Phones { get; init; } = [];
     public IReadOnlyList<LabeledValue> Addresses { get; init; } = [];
 
+    /// <summary>A favorite on the People page. Kept on this PC; it isn't sent to the account.</summary>
+    public bool IsFavorite { get; init; }
+
     public bool IsLocal => AccountId == LocalBook;
+
+    /// <summary>True if <see cref="Name"/> is a name, not an email address or phone number standing in for one.</summary>
+    public bool HasOwnName => (!string.IsNullOrWhiteSpace(DisplayName) && !DisplayName.Contains('@')) ||
+        !string.IsNullOrWhiteSpace(GivenName) || !string.IsNullOrWhiteSpace(Surname) || !string.IsNullOrWhiteSpace(Company);
+
+    /// <summary>A contact, not saved yet, for someone seen in mail. "Carter, Ben" and "Ben Carter" are split in first and last name.</summary>
+    public static Contact FromAddress(EmailAddress address)
+    {
+        var name = address.Name?.Trim().Trim('"', '\'').Trim();
+        var contact = new Contact { Emails = [new LabeledValue(address.Address.Trim())] };
+        if (string.IsNullOrEmpty(name) || name.Contains('@')) return contact;
+        var comma = name.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        if (comma.Length == 2 && !comma[0].Contains(' ') && !comma[1].Contains(' '))
+            return contact with { GivenName = comma[1], Surname = comma[0], DisplayName = $"{comma[1]} {comma[0]}" };
+        var words = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return words.Length == 2
+            ? contact with { GivenName = words[0], Surname = words[1], DisplayName = $"{words[0]} {words[1]}" }
+            : contact with { DisplayName = name };
+    }
 
     /// <summary>What to show: the display name, else first and last name, else the company, else the first address.</summary>
     public string Name

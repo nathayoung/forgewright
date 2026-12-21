@@ -510,9 +510,14 @@ public sealed partial class MainWindow : Window
             }
         }
 
+        await SearchMailAsync(args.QueryText);
+    }
+
+    /// <summary>Goes to mail and searches it (from the search box, or "See all mail" on the People page).</summary>
+    public async Task SearchMailAsync(string query)
+    {
         if (!ViewModel.HasAccounts) return;
-        var query = args.QueryText;
-        ViewModel.SearchText = query; // typed in Settings, it isn't there yet
+        ViewModel.SearchText = query; // it isn't there yet when it doesn't come from the box on the mail page
         if (ContentFrame.CurrentSourcePageType != typeof(MailPage))
         {
             NavView.SelectedItem = ViewModel.SelectedFolder;
@@ -625,6 +630,13 @@ public sealed partial class MainWindow : Window
         {
             ShowError(Services.CrashReporter.Report(ex, "Opening tasks"));
         }
+    }
+
+    /// <summary>Opens the People page on whoever has this address, saved or not (from a message).</summary>
+    public async Task ShowPersonAsync(Core.Model.EmailAddress address)
+    {
+        ShowPeople();
+        await ViewModel.People.ShowAddressAsync(address);
     }
 
     /// <summary>Brings Moth to the front on the People page.</summary>

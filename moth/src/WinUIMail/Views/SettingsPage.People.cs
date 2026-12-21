@@ -13,6 +13,8 @@ public sealed partial class SettingsPage
         ContactsSwitch.IsOn = _settings.ContactsEnabled;
         ContactsOnlineSwitch.IsOn = _settings.ContactsSyncOnline;
         ContactsSuggestSwitch.IsOn = _settings.ContactsInSuggestions;
+        ContactsFrequentSwitch.IsOn = _settings.ContactsFrequent;
+        ContactBirthdaysSwitch.IsOn = _settings.ContactBirthdays;
         ContactSortCombo.SelectedIndex = _settings.ContactsByLastName ? 1 : 0;
         Bind(ContactSyncCombo, AppSettings.ContactSyncChoices,
             m => m == 0 ? "Only when I press Sync" : m % 60 == 0 ? (m == 60 ? "Every hour" : $"Every {m / 60} hours") : $"Every {m} minutes",
@@ -26,6 +28,7 @@ public sealed partial class SettingsPage
     {
         var on = _settings.ContactsEnabled;
         ContactsOnlineCard.IsEnabled = ContactsSuggestCard.IsEnabled = ContactSortCard.IsEnabled = ContactRecentCard.IsEnabled = on;
+        ContactsFrequentCard.IsEnabled = ContactBirthdaysCard.IsEnabled = on;
         ContactSyncCard.IsEnabled = on && _settings.ContactsSyncOnline;
     }
 
@@ -46,6 +49,12 @@ public sealed partial class SettingsPage
 
     private void ContactsSuggestSwitch_Toggled(object sender, RoutedEventArgs e) =>
         _settings.ContactsInSuggestions = ContactsSuggestSwitch.IsOn;
+
+    private void ContactsFrequentSwitch_Toggled(object sender, RoutedEventArgs e) =>
+        _settings.ContactsFrequent = ContactsFrequentSwitch.IsOn;
+
+    private void ContactBirthdaysSwitch_Toggled(object sender, RoutedEventArgs e) =>
+        _settings.ContactBirthdays = ContactBirthdaysSwitch.IsOn;
 
     private void ContactSortCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {

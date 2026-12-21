@@ -671,6 +671,18 @@
                                 </ComboBox>
                             </toolkit:SettingsCard>
                             <toolkit:SettingsCard
+                                x:Name="ContactsFrequentCard"
+                                Description="People you write to who aren't in your contacts, near the top of the list. Found in the mail on this PC."
+                                Header="Show unsaved people I email often">
+                                <ToggleSwitch x:Name="ContactsFrequentSwitch" Toggled="ContactsFrequentSwitch_Toggled" />
+                            </toolkit:SettingsCard>
+                            <toolkit:SettingsCard
+                                x:Name="ContactBirthdaysCard"
+                                Description="Birthdays in the next two weeks, above the list"
+                                Header="Show upcoming birthdays">
+                                <ToggleSwitch x:Name="ContactBirthdaysSwitch" Toggled="ContactBirthdaysSwitch_Toggled" />
+                            </toolkit:SettingsCard>
+                            <toolkit:SettingsCard
                                 x:Name="ContactRecentCard"
                                 Description="Mail from or to the person, listed on their page"
                                 Header="Recent mail shown for each person">
