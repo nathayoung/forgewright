@@ -50,7 +50,12 @@
     <PackageReference Include="Microsoft.Identity.Client.Broker" Version="4.94.0" />
     <PackageReference Include="Microsoft.Identity.Client.Extensions.Msal" Version="4.94.0" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.3231" />
-    <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.2" />
+    <!-- Only the parts of the Windows App SDK that Moth uses. The full Microsoft.WindowsAppSDK package also puts
+         its AI, machine learning and search parts (over 40 MB) in the installer. Keep these versions the same. -->
+    <PackageReference Include="Microsoft.WindowsAppSDK.Foundation" Version="2.7.2" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.Runtime" Version="2.7.2" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.Widgets" Version="2.7.2" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" Version="2.7.2" />
   </ItemGroup>
 
   <!--
