@@ -55,6 +55,7 @@ public sealed partial class SettingsPage : Page
         SwipeSwitch.IsOn = _settings.SwipeEnabled;
         LiveInboxSwitch.IsOn = _settings.LiveInbox;
         MatchCalendarColorsSwitch.IsOn = _settings.MatchCalendarColors;
+        AgentsSwitch.IsOn = _settings.AgentsEnabled;
         FillNumberChoices();
         ShowPeopleSettings();
         ShowTaskSettings();
@@ -75,12 +76,14 @@ public sealed partial class SettingsPage : Page
             _ = ShowStartupStateAsync();
             _ = ShowGlanceAsync();
             _ = LoadRulesAsync();
+            WatchAgents(true);
             ScrollToReadingButtons();
         };
         Unloaded += (_, _) =>
         {
             Shell.Accounts.CollectionChanged -= Accounts_CollectionChanged;
             _settings.AccountColorChanged -= Settings_AccountColorChanged;
+            WatchAgents(false);
         };
     }
 

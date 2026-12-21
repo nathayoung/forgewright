@@ -707,6 +707,45 @@
                     </toolkit:SettingsExpander.ItemTemplate>
                 </toolkit:SettingsExpander>
 
+                <!-- ===== Agents ===== -->
+                <TextBlock Style="{StaticResource SectionHeaderStyle}" Text="Agents" />
+                <toolkit:SettingsCard Description="Connect an AI agent you already use, such as Claude, so it can read the mail, events and tasks you choose. Moth has no AI of its own. Mail an agent reads is sent to the company that runs it." Header="Let AI agents use Moth">
+                    <toolkit:SettingsCard.HeaderIcon>
+                        <FontIcon Glyph="&#xE99A;" />
+                    </toolkit:SettingsCard.HeaderIcon>
+                    <ToggleSwitch x:Name="AgentsSwitch" Toggled="AgentsSwitch_Toggled" />
+                </toolkit:SettingsCard>
+                <toolkit:SettingsExpander
+                    x:Name="AgentsExpander"
+                    Description="Each agent only sees the accounts you pick for it"
+                    Header="Connected agents"
+                    IsExpanded="True"
+                    Visibility="Collapsed">
+                    <toolkit:SettingsExpander.HeaderIcon>
+                        <FontIcon Glyph="&#xE71B;" />
+                    </toolkit:SettingsExpander.HeaderIcon>
+                    <Button Click="ConnectAgent_Click" Content="Connect an agent" />
+                    <toolkit:SettingsExpander.Items>
+                        <toolkit:SettingsCard HorizontalContentAlignment="Stretch" ContentAlignment="Vertical">
+                            <StackPanel x:Name="AgentsPanel" Spacing="12" />
+                        </toolkit:SettingsCard>
+                    </toolkit:SettingsExpander.Items>
+                </toolkit:SettingsExpander>
+                <toolkit:SettingsExpander
+                    x:Name="AgentActivityExpander"
+                    Description="The latest things agents did. Kept on this PC for 30 days, without any mail text."
+                    Header="Activity"
+                    Visibility="Collapsed">
+                    <toolkit:SettingsExpander.HeaderIcon>
+                        <FontIcon Glyph="&#xE81C;" />
+                    </toolkit:SettingsExpander.HeaderIcon>
+                    <toolkit:SettingsExpander.Items>
+                        <toolkit:SettingsCard HorizontalContentAlignment="Stretch" ContentAlignment="Vertical">
+                            <StackPanel x:Name="AgentActivityPanel" Spacing="6" />
+                        </toolkit:SettingsCard>
+                    </toolkit:SettingsExpander.Items>
+                </toolkit:SettingsExpander>
+
                 <!-- ===== About ===== -->
                 <TextBlock Style="{StaticResource SectionHeaderStyle}" Text="About" />
                 <toolkit:SettingsCard Description="Mail, calendar and packages for Windows" Header="Moth">

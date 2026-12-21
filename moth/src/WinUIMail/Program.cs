@@ -11,7 +11,8 @@ namespace WinUIMail;
 /// <list type="bullet">
 /// <item>only one Moth runs: starting it again (Start menu, a taskbar jump list item, Share) brings the running one to
 /// the front and hands it what was asked for;</item>
-/// <item>the Windows widget board can start Moth just to draw its widget, without a window.</item>
+/// <item>the Windows widget board can start Moth just to draw its widget, without a window;</item>
+/// <item>an AI agent the person connected can start it just to pass messages to the running Moth.</item>
 /// </list>
 /// </summary>
 public static partial class Program
@@ -22,6 +23,10 @@ public static partial class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        // Started by an agent's app (moth-agent.exe): only passes its messages to the running Moth, no window.
+        if (args is [Agents.AgentConnector.Argument, ..])
+            return Agents.AgentConnector.RunAsync(args.ElementAtOrDefault(1)).GetAwaiter().GetResult();
+
         WinRT.ComWrappersSupport.InitializeComWrappers();
 
         // Started by the widget board: serve the widget only, no window. (A running Moth serves it itself.)
