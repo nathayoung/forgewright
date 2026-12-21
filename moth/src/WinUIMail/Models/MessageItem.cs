@@ -76,6 +76,34 @@ public sealed partial class MessageItem : ObservableObject
         ? string.Join(", ", Members.Select(m => FirstName(SenderOf(m))).Distinct(StringComparer.CurrentCultureIgnoreCase).Take(3))
         : SenderOf(Summary);
 
+    // How every row looks (Settings > Appearance). MailPage sets these, then makes the rows again.
+
+    /// <summary>Lines of text under the subject; 0 for none.</summary>
+    public static int PreviewLines { get; set; } = 1;
+
+    public static Services.SenderPictures Pictures { get; set; }
+
+    public int PreviewMaxLines => Math.Max(1, PreviewLines);
+
+    public bool ShowPreview => PreviewLines > 0;
+
+    public bool ShowColorPicture => Pictures == Services.SenderPictures.Colored;
+
+    public bool ShowPlainPicture => Pictures == Services.SenderPictures.Plain;
+
+    private static readonly Dictionary<string, SolidColorBrush> PictureBrushes = [];
+
+    /// <summary>The color of the sender's picture, the same as on the People page.</summary>
+    public SolidColorBrush PictureBrush
+    {
+        get
+        {
+            var hex = Core.Contacts.PersonColors.For(SenderOf(Summary));
+            if (!PictureBrushes.TryGetValue(hex, out var brush)) PictureBrushes[hex] = brush = AccountBrushes.For(hex);
+            return brush;
+        }
+    }
+
     /// <summary>"Ann" from "Ann Lee"; an address stays whole.</summary>
     private static string FirstName(string sender) =>
         sender.Contains('@') || sender.StartsWith('(') ? sender : sender.Split(' ', StringSplitOptions.RemoveEmptyEntries)[0].TrimEnd(',');

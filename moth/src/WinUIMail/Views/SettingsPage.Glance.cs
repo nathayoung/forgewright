@@ -34,7 +34,7 @@ public sealed partial class SettingsPage
             ("New Inbox mail", _settings.LiveInbox ? "Arrives right away (live connection)" : "Found when all folders are checked"),
             ("All folders checked", Every(_settings.SyncIntervalMinutes, "Only when you press Sync")),
             ("Calendars checked", Every(_settings.CalendarSyncMinutes, "Only when you press Refresh")),
-            ("Notifications", _settings.NewMailAlerts ? "New Inbox mail" : "Off"),
+            ("Notifications", !_settings.NewMailAlerts ? "Off" : _settings.QuietHoursOn ? "New Inbox mail, with quiet hours" : "New Inbox mail"),
             ("Closing the window", _settings.RunInBackground ? "Moth keeps running by the clock" : "Quits Moth"),
             ("Start with Windows", startup == StartupState.On ? "On" : "Off"),
             ("Formatted email", _settings.MessageRenderer == MessageRenderer.WebView

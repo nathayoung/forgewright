@@ -24,6 +24,9 @@ public sealed partial class FolderItem(MailFolder folder, string accountEmail, s
 
     public FolderRole Role => Folder.Role;
 
+    /// <summary>The whole name, for one too long for the pane, and the account it is in.</summary>
+    public string Tip => AccountEmail.Length == 0 ? Name : $"{Name}\n{AccountEmail}";
+
     public string Name => IsVirtual ? Folder.DisplayName : Folder.Role == FolderRole.Inbox ? "Inbox" : Folder.DisplayName;
 
     /// <summary>Id of the "All inboxes" item; real folders have positive ids.</summary>

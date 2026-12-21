@@ -135,11 +135,24 @@
                         RadiusX="2"
                         RadiusY="2" />
 
+                    <!-- One of the two, or neither (Settings > Appearance > Sender pictures). -->
                     <PersonPicture
+                        x:Name="ColorPicture"
                         Grid.Column="1"
                         Width="36"
                         Height="36"
                         VerticalAlignment="Top"
+                        x:Load="{x:Bind ShowColorPicture}"
+                        Background="{x:Bind PictureBrush, Mode=OneWay}"
+                        DisplayName="{x:Bind FromName, Mode=OneWay}"
+                        Foreground="White" />
+                    <PersonPicture
+                        x:Name="PlainPicture"
+                        Grid.Column="1"
+                        Width="36"
+                        Height="36"
+                        VerticalAlignment="Top"
+                        x:Load="{x:Bind ShowPlainPicture}"
                         DisplayName="{x:Bind FromName, Mode=OneWay}" />
 
                     <StackPanel Grid.Column="2" Spacing="2">
@@ -158,10 +171,12 @@
                             Visibility="{x:Bind IsRead, Mode=OneWay}" />
                         <TextBlock
                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                            MaxLines="1"
+                            MaxLines="{x:Bind PreviewMaxLines}"
                             Style="{StaticResource CaptionTextBlockStyle}"
                             Text="{x:Bind Preview, Mode=OneWay}"
-                            TextTrimming="CharacterEllipsis" />
+                            TextTrimming="CharacterEllipsis"
+                            TextWrapping="Wrap"
+                            Visibility="{x:Bind ShowPreview}" />
                     </StackPanel>
 
                     <StackPanel
@@ -691,6 +706,7 @@
                 ItemsSource="{x:Bind ViewModel.Messages}"
                 ItemTemplate="{StaticResource ComfortableTemplate}"
                 CanDragItems="True"
+                Loaded="MessageList_Loaded"
                 DragItemsStarting="MessageList_DragItemsStarting"
                 DragItemsCompleted="MessageList_DragItemsCompleted"
                 SelectedItem="{x:Bind ViewModel.SelectedMessage, Mode=TwoWay}"
@@ -939,10 +955,21 @@
                             IsTabStop="{x:Bind Shell.People.IsEnabled, Mode=OneWay}"
                             Style="{StaticResource SubtleButtonStyle}"
                             ToolTipService.ToolTip="See this person">
-                            <PersonPicture
-                                Width="40"
-                                Height="40"
-                                DisplayName="{x:Bind ViewModel.ReadingMessage.FromName, Mode=OneWay, FallbackValue=''}" />
+                            <Grid>
+                                <!-- One of the two shows (ApplyListLook). -->
+                                <PersonPicture
+                                    x:Name="HeaderColorPicture"
+                                    Width="40"
+                                    Height="40"
+                                    Background="{x:Bind ViewModel.ReadingMessage.PictureBrush, Mode=OneWay}"
+                                    DisplayName="{x:Bind ViewModel.ReadingMessage.FromName, Mode=OneWay, FallbackValue=''}"
+                                    Foreground="White" />
+                                <PersonPicture
+                                    x:Name="HeaderPlainPicture"
+                                    Width="40"
+                                    Height="40"
+                                    DisplayName="{x:Bind ViewModel.ReadingMessage.FromName, Mode=OneWay, FallbackValue=''}" />
+                            </Grid>
                         </Button>
                         <StackPanel Grid.Column="1" VerticalAlignment="Center">
                             <TextBlock IsTextSelectionEnabled="True" TextTrimming="CharacterEllipsis">
@@ -1060,5 +1087,49 @@
 
         <!-- The divider between list and message; drag to resize (placed last so it sits on top). -->
         <local:PaneSplitter x:Name="PaneDivider" />
+
+        <!-- After delete, archive, junk, move and snooze, for a few seconds (Settings > Reading). Ctrl+Z does the same. -->
+        <Border
+            Grid.RowSpan="3"
+            Grid.ColumnSpan="3"
+            MaxWidth="520"
+            Margin="16"
+            Padding="16,8,8,8"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Bottom"
+            Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}"
+            BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}"
+            BorderThickness="1"
+            CornerRadius="{ThemeResource OverlayCornerRadius}"
+            Visibility="{x:Bind ViewModel.IsUndoOffered, Mode=OneWay}">
+            <Grid ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock
+                    VerticalAlignment="Center"
+                    AutomationProperties.LiveSetting="Polite"
+                    Text="{x:Bind ViewModel.UndoText, Mode=OneWay}"
+                    TextTrimming="CharacterEllipsis" />
+                <Button
+                    x:Name="UndoMoveButton"
+                    Grid.Column="1"
+                    Command="{x:Bind ViewModel.UndoCommand}"
+                    Content="Undo"
+                    ToolTipService.ToolTip="Undo (Ctrl+Z)" />
+                <Button
+                    Grid.Column="2"
+                    Width="32"
+                    Height="32"
+                    Padding="0"
+                    AutomationProperties.Name="Close"
+                    Command="{x:Bind ViewModel.HideUndoCommand}"
+                    Style="{StaticResource SubtleButtonStyle}">
+                    <FontIcon FontSize="12" Glyph="&#xE711;" />
+                </Button>
+            </Grid>
+        </Border>
     </Grid>
 </Page>

@@ -59,6 +59,7 @@ public sealed partial class SettingsPage : Page
         AgentsSwitch.IsOn = _settings.AgentsEnabled;
         FillNumberChoices();
         ShowPeopleSettings();
+        ShowEverydaySettings();
         ShowTaskSettings();
         ShowTemplateSettings();
         ShowTransferSettings();
@@ -154,6 +155,7 @@ public sealed partial class SettingsPage : Page
         new("Select every message in the list", "Ctrl+A"),
         new("Move to a folder", "Ctrl+Shift+V"),
         new("Junk / not junk", "Ctrl+Shift+J"),
+        new("Undo delete, archive, junk, move or snooze", "Ctrl+Z"),
         new("Print", "Ctrl+P"),
         new("Back to the list (one pane at a time)", "Esc"),
         new("Bigger / smaller / normal message text", "Ctrl+Plus", "Ctrl+Minus", "Ctrl+0"),
@@ -261,6 +263,7 @@ public sealed partial class SettingsPage : Page
         if (DensityCombo.SelectedIndex >= 0)
         {
             _settings.ListDensity = (MessageListDensity)DensityCombo.SelectedIndex;
+            EnableListCards();
         }
     }
 

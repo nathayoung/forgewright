@@ -237,6 +237,12 @@ public sealed partial class ComposeWindow : Window
             !await ConfirmAsync("Send without a subject?", "This message has no subject.", "Send", "Don't send"))
             return;
 
+        // Only what is typed here: a reply's subject and quoted text are the other person's words.
+        if (ViewModel.Attachments.Count == 0 && App.Services.GetRequiredService<Services.AppSettings>().AttachmentReminder &&
+            AttachmentReminder.FindMention(ViewModel.Start.Kind == ComposeKind.New ? ViewModel.Subject : null, Typed().ToPlainText()) is { } word &&
+            !await ConfirmAsync("Send without an attachment?", $"You wrote \u201C{word}\u201D, but no file is attached.", "Send anyway", "Go back"))
+            return;
+
         if (await ViewModel.SendAsync(Typed(), sendAt))
         {
             _closingConfirmed = true;

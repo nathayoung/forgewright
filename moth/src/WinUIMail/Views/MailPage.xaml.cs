@@ -44,6 +44,7 @@ public sealed partial class MailPage : Page
             ViewModel.ConversationChanged += ViewModel_ExtrasChanged;
             _settings.ConversationViewChanged += Settings_ConversationViewChanged;
             _settings.SwipeChanged += Settings_SwipeChanged;
+            _settings.ListLookChanged += Settings_ListLookChanged;
             ConversationItem.IsChecked = _settings.ConversationView;
             QuickReplyButton.Visibility = _settings.QuickReplies ? Visibility.Visible : Visibility.Collapsed;
             ActualThemeChanged += Page_ActualThemeChanged;
@@ -66,6 +67,7 @@ public sealed partial class MailPage : Page
             ViewModel.ConversationChanged -= ViewModel_ExtrasChanged;
             _settings.ConversationViewChanged -= Settings_ConversationViewChanged;
             _settings.SwipeChanged -= Settings_SwipeChanged;
+            _settings.ListLookChanged -= Settings_ListLookChanged;
             ActualThemeChanged -= Page_ActualThemeChanged;
             _settings.LookChanged -= Settings_LookChanged;
             _settings.ReadingButtonsChanged -= Settings_ReadingButtonsChanged;
@@ -268,6 +270,7 @@ public sealed partial class MailPage : Page
     /// <summary>Comfortable or compact rows in the message list.</summary>
     private void ApplyDensity()
     {
+        ApplyListLook();
         var compact = _settings.ListDensity == MessageListDensity.Compact;
         MessageList.ItemTemplate = (DataTemplate)Resources[compact ? "CompactTemplate" : "ComfortableTemplate"];
         ComfortableItem.IsChecked = !compact;
@@ -457,6 +460,7 @@ public sealed partial class MailPage : Page
             return Task.CompletedTask;
         });
         Add(VirtualKey.J, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, typing: false, () => ViewModel.ForEachAsync(ViewModel.SelectedMessage, ViewModel.JunkAsync));
+        Add(VirtualKey.Z, VirtualKeyModifiers.Control, typing: false, ViewModel.UndoAsync);
         Add(VirtualKey.F5, VirtualKeyModifiers.None, typing: true, () =>
         {
             if (Shell.SyncAllCommand.CanExecute(null)) Shell.SyncAllCommand.Execute(null);
