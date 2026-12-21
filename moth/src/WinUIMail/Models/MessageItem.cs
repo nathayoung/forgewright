@@ -167,12 +167,15 @@ public sealed partial class MessageItem : ObservableObject
     /// <summary>Takes newer state from the cache without replacing the row (keeps selection and scroll).</summary>
     public void Update(MessageSummary summary, IReadOnlyList<MessageSummary>? members = null)
     {
-        var changedShape = Summary.Id != summary.Id || (members?.Count ?? 1) != Members.Count;
+        var sameMessage = Summary.Id == summary.Id;
+        var changedShape = !sameMessage || (members?.Count ?? 1) != Members.Count;
         Summary = summary;
         Members = members is { Count: > 0 } ? members : [summary];
         IsRead = Members.All(m => m.IsRead);
         IsFlagged = Members.Any(m => m.IsFlagged);
-        if (!string.IsNullOrEmpty(summary.Preview)) Preview = Previews.Clean(summary.Preview);
+        // A refresh can come without the preview: keep the one shown, but only if it is still the same
+        // message. When a conversation's newest message changes, the old message's text must not stay.
+        if (!string.IsNullOrEmpty(summary.Preview) || !sameMessage) Preview = Previews.Clean(summary.Preview);
         if (changedShape)
         {
             // A new reply arrived (or one left): the row now shows it.
