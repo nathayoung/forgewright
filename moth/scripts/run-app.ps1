@@ -55,7 +55,6 @@ $ErrorActionPreference = 'Stop'
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $project = Join-Path $repoRoot 'src\WinUIMail\WinUIMail.csproj'
-$sourceManifest = Join-Path $repoRoot 'src\WinUIMail\Package.appxmanifest'
 $exeName = 'WinUIMail'
 
 function Write-Step([string]$text) { Write-Host "==> $text" -ForegroundColor Cyan }
@@ -75,13 +74,13 @@ if (-not $devMode -or $devMode.AllowDevelopmentWithoutDevLicense -ne 1) {
         "then run this again.")
 }
 
-# --- Package identity (name and app ID) from the source manifest --------------------
-[xml]$manifestXml = Get-Content -Raw -Path $sourceManifest
-$packageName = $manifestXml.Package.Identity.Name
-$appId = @($manifestXml.Package.Applications.Application)[0].Id
-
 # --- Stop a running copy (its files would be locked during the build) ---------------
-$running = Get-Process -Name $exeName -ErrorAction SilentlyContinue
+# Only copies started from this repo's build output: the installed Moth (same .exe name) keeps running.
+function Get-DevProcess {
+    Get-Process -Name $exeName -ErrorAction SilentlyContinue |
+        Where-Object { $_.Path -and $_.Path.StartsWith("$repoRoot\", [StringComparison]::OrdinalIgnoreCase) }
+}
+$running = Get-DevProcess
 if ($running) {
     Write-Step 'Closing the running app'
     $running | Stop-Process -Force
@@ -113,6 +112,11 @@ $layoutDir = Split-Path -Parent $manifest
 # The app needs the Windows App SDK runtime (a shared "framework" package). Visual Studio
 # installs it on first deploy; here it comes from the NuGet package the build downloaded.
 [xml]$builtManifest = Get-Content -Raw -Path $manifest
+
+# Package identity (name and app ID) from the built manifest: Debug builds are "Moth Dev"
+# (package WinUIMail.Dev), Release builds are "Moth" (package WinUIMail). See WinUIMail.csproj.
+$packageName = $builtManifest.Package.Identity.Name
+$appId = @($builtManifest.Package.Applications.Application)[0].Id
 $archName = @{ 'x64' = 'X64'; 'ARM64' = 'Arm64' }[$Platform]
 foreach ($dep in @($builtManifest.Package.Dependencies.PackageDependency)) {
     if (-not $dep -or $dep.Name -notlike 'Microsoft.WindowsAppRuntime.*') { continue }
@@ -215,7 +219,7 @@ $deadline = (Get-Date).AddSeconds(30)
 $process = $null
 while (-not $process -and (Get-Date) -lt $deadline) {
     Start-Sleep -Milliseconds 250
-    $process = Get-Process -Name $exeName -ErrorAction SilentlyContinue | Select-Object -First 1
+    $process = Get-DevProcess | Select-Object -First 1
 }
 if (-not $process) { Stop-WithError "The app didn't start within 30 seconds." }
 

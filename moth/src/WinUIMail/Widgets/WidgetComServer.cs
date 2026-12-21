@@ -14,7 +14,13 @@ public static partial class WidgetComServer
     public const string Argument = "-RegisterProcessAsComServer";
 
     /// <summary>Must match the widget CreateInstance ClassId and the com:Class in Package.appxmanifest.</summary>
+#if MOTH_DEV
+    // "Moth Dev" (Debug builds) has its own class ID so its widget never answers for the installed Moth.
+    // WinUIMail.csproj puts this one into the Dev build's manifest.
+    private static readonly Guid ProviderClassId = new("3C9A5E71-2B4D-4F86-A1D3-8E6F0B7C2D45");
+#else
     private static readonly Guid ProviderClassId = new("B7D3E1A2-5C4F-4A8B-9E21-7F6D3C2B1A90");
+#endif
 
     private const uint CLSCTX_LOCAL_SERVER = 0x4;
     private const uint REGCLS_MULTIPLEUSE = 1;

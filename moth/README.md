@@ -45,7 +45,13 @@ The app shows the cache straight away, then checks the servers at startup, every
 
 Developer Mode must be on (Settings > System > For developers) to deploy the MSIX locally.
 
+## Install Moth as a normal app
+
+No Store needed: make a signing certificate once, then build and install with one script. Steps: [docs/install.md](docs/install.md). Release tags (`v1.2.3.4`) also get ready-made installers on GitHub's Releases page.
+
 ## Build and run
+
+Builds started from Visual Studio or VS Code install as **Moth Dev**, a separate app with its own data, so working on the code never touches the installed Moth.
 
 ### Visual Studio
 
