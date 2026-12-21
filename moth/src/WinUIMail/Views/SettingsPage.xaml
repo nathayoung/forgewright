@@ -185,6 +185,25 @@
                         <x:String>Larger</x:String>
                     </ComboBox>
                 </toolkit:SettingsCard>
+                <toolkit:SettingsCard Description="Moth's own drawing is light on memory. The Edge engine shows the sender's full layout, colors and fonts, but starts extra Edge processes. Either way, scripts stay off and remote pictures stay blocked." Header="Show formatted email with">
+                    <toolkit:SettingsCard.HeaderIcon>
+                        <FontIcon Glyph="&#xE771;" />
+                    </toolkit:SettingsCard.HeaderIcon>
+                    <!-- Same order as Core MessageRenderer; the index is the value. -->
+                    <ComboBox x:Name="RendererCombo" SelectionChanged="RendererCombo_SelectionChanged">
+                        <x:String>Moth (native, lighter)</x:String>
+                        <x:String>Edge engine (WebView2, full layout)</x:String>
+                    </ComboBox>
+                </toolkit:SettingsCard>
+                <toolkit:SettingsCard
+                    x:Name="WebViewMaxCard"
+                    Description="Bigger formatted messages are drawn by Moth instead. The Edge engine can't take more than about 2 MB this way."
+                    Header="Largest message for the Edge engine">
+                    <toolkit:SettingsCard.HeaderIcon>
+                        <FontIcon Glyph="&#xE9F9;" />
+                    </toolkit:SettingsCard.HeaderIcon>
+                    <ComboBox x:Name="WebViewMaxCombo" />
+                </toolkit:SettingsCard>
                 <toolkit:SettingsCard Description="Mark read (Ctrl+Q) and Mark unread (Ctrl+U) always work too" Header="Mark messages as read">
                     <toolkit:SettingsCard.HeaderIcon>
                         <FontIcon Glyph="&#xE8C3;" />

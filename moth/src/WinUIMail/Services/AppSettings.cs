@@ -21,6 +21,7 @@ public sealed partial class AppSettings
     private const string MarkReadKey = "MarkReadOnOpen"; // old on/off switch, read once to carry it over
     private const string MarkReadModeKey = "MarkReadMode";
     private const string ReadingTextSizeKey = "ReadingTextSize";
+    private const string MessageRendererKey = "MessageRenderer";
     private const string ListDensityKey = "MessageListDensity";
     private const string ListWidthKey = "MessageListWidth";
     private const string ListFractionKey = "MessageListFraction";
@@ -289,6 +290,34 @@ public sealed partial class AppSettings
             _values[ReadingTextSizeKey] = (int)value;
             ReadingTextSizeChanged?.Invoke(this, EventArgs.Empty);
         }
+    }
+
+    /// <summary>Raised after <see cref="MessageRenderer"/> changes.</summary>
+    public event EventHandler? MessageRendererChanged;
+
+    /// <summary>How HTML email is drawn: Moth's own native drawing (the default) or the Edge engine (WebView2).</summary>
+    public MessageRenderer MessageRenderer
+    {
+        get => _values[MessageRendererKey] is int i && Enum.IsDefined((MessageRenderer)i) ? (MessageRenderer)i : MessageRenderer.Native;
+        set
+        {
+            if (value == MessageRenderer) return;
+            _values[MessageRendererKey] = (int)value;
+            MessageRendererChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    /// <summary>The choices for <see cref="WebViewMaxKb"/>, in Settings order. WebView2 takes at most about 2 MB this way.</summary>
+    public static IReadOnlyList<int> WebViewMaxKbChoices { get; } = [500, 1000, 1500, 1900];
+
+    /// <summary>
+    /// Largest formatted message (in KB, 1 KB = 1,000 characters) the Edge engine shows; bigger ones are drawn by Moth.
+    /// 1,500 unless changed.
+    /// </summary>
+    public int WebViewMaxKb
+    {
+        get => Choice("WebViewMaxKb", WebViewMaxKbChoices, 1500);
+        set { if (SetChoice("WebViewMaxKb", WebViewMaxKbChoices, 1500, value)) MessageRendererChanged?.Invoke(this, EventArgs.Empty); }
     }
 
     /// <summary>When an opened message becomes read. Defaults to "when opened", or "never" if the old switch was off.</summary>

@@ -44,8 +44,12 @@ public sealed partial class SettingsPage
         Bind(EventLengthCombo, AppSettings.EventLengthChoices, Length, _settings.EventLengthMinutes, v => _settings.EventLengthMinutes = v);
         Bind(EventStartCombo, AppSettings.EventStartChoices, Hour, _settings.EventStartHour, v => _settings.EventStartHour = v);
         Bind(PackageLookBackCombo, AppSettings.PackageLookBackChoices, d => $"{d} days", _settings.PackageLookBackDays, v => _settings.PackageLookBackDays = v);
+        Bind(WebViewMaxCombo, AppSettings.WebViewMaxKbChoices, WebViewSize, _settings.WebViewMaxKb, v => _settings.WebViewMaxKb = v);
         Bind(PackageStaleCombo, AppSettings.PackageStaleChoices, d => $"{d} days", _settings.PackageStaleDays, v => _settings.PackageStaleDays = v);
     }
+
+    /// <summary>"500 KB", "1 MB", "1.5 MB"...</summary>
+    internal static string WebViewSize(int kb) => kb < 1000 ? $"{kb} KB" : $"{kb / 1000.0:0.#} MB";
 
     private void Bind(ComboBox box, IReadOnlyList<int> choices, Func<int, string> label, int current, Action<int> save)
     {

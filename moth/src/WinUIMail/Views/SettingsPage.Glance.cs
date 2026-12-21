@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using WinUIMail.Core;
+using WinUIMail.Core.Appearance;
 using WinUIMail.Services;
 
 namespace WinUIMail.Views;
@@ -36,6 +37,9 @@ public sealed partial class SettingsPage
             ("Notifications", _settings.NewMailAlerts ? "New Inbox mail" : "Off"),
             ("Closing the window", _settings.RunInBackground ? "Moth keeps running by the clock" : "Quits Moth"),
             ("Start with Windows", startup == StartupState.On ? "On" : "Off"),
+            ("Formatted email", _settings.MessageRenderer == MessageRenderer.WebView
+                ? $"Edge engine (WebView2), messages up to {WebViewSize(_settings.WebViewMaxKb)}"
+                : "Drawn by Moth (native)"),
             ("Downloaded per folder", $"Newest {_settings.MailDownloadCount:N0} messages"),
             ("Rules on", rules == 0 ? "None" : rules.ToString()),
             ("Package tracking", _settings.PackageTracking ? $"On, mail from the last {_settings.PackageLookBackDays} days" : "Off"),

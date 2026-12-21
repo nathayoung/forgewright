@@ -50,6 +50,7 @@ public sealed partial class MailPage : Page
             _settings.ReadingPaneChanged += Settings_ReadingPaneChanged;
             _settings.ListDensityChanged += Settings_ListDensityChanged;
             _settings.ReadingTextSizeChanged += Settings_ReadingTextSizeChanged;
+            _settings.MessageRendererChanged += Settings_MessageRendererChanged;
             _readAloud.SpeakingChanged += ReadAloud_SpeakingChanged;
             ApplyLayout();
             ApplyDensity();
@@ -65,6 +66,8 @@ public sealed partial class MailPage : Page
             _settings.ReadingPaneChanged -= Settings_ReadingPaneChanged;
             _settings.ListDensityChanged -= Settings_ListDensityChanged;
             _settings.ReadingTextSizeChanged -= Settings_ReadingTextSizeChanged;
+            _settings.MessageRendererChanged -= Settings_MessageRendererChanged;
+            CloseWebView(); // frees the Edge processes while Settings or the calendar is open
             _readAloud.SpeakingChanged -= ReadAloud_SpeakingChanged;
             _readAloud.Stop();
         };
@@ -508,10 +511,18 @@ public sealed partial class MailPage : Page
 
         try
         {
+            // Converted even when the Edge engine draws the message: Read aloud uses it.
             var document = await Task.Run(() => MailHtmlConverter.Convert(html));
             if (version != _renderVersion) return;
-
             _shownDocument = document.IsEmpty ? null : document;
+
+            if (UseWebView && await ShowInWebViewAsync(html, version))
+            {
+                return;
+            }
+            if (version != _renderVersion) return;
+
+            ShowNativeBody();
             HtmlBodyHost.Content = document.IsEmpty
                 ? MailBodyRenderer.PlainText(ViewModel.BodyText is { Length: > 0 } text ? text : "(This message has no text.)")
                 : new MailBodyRenderer(OpenExternallyAsync, _settings.ReadingTextSize.Scale()).Render(document);
@@ -520,6 +531,7 @@ public sealed partial class MailPage : Page
         catch (Exception ex)
         {
             if (version != _renderVersion) return;
+            ShowNativeBody();
             HtmlBodyHost.Content = MailBodyRenderer.PlainText(ViewModel.BodyText ?? string.Empty);
             ViewModel.ErrorMessage = $"Couldn't show this message's formatting: {ex.Message}";
         }

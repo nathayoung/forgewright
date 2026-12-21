@@ -32,6 +32,8 @@ public sealed partial class SettingsPage : Page
         ReadingPaneCombo.SelectedIndex = (int)_settings.ReadingPane;
         DensityCombo.SelectedIndex = (int)_settings.ListDensity;
         MarkReadCombo.SelectedIndex = (int)_settings.MarkRead;
+        RendererCombo.SelectedIndex = (int)_settings.MessageRenderer;
+        WebViewMaxCard.IsEnabled = _settings.MessageRenderer == MessageRenderer.WebView;
         SignatureOnRepliesSwitch.IsOn = _settings.SignatureOnReplies;
         UndoSendCombo.SelectedIndex = AppSettings.UndoSendChoices.ToList().IndexOf(_settings.UndoSendSeconds);
         TextSizeCombo.SelectedIndex = (int)_settings.ReadingTextSize;
@@ -174,6 +176,16 @@ public sealed partial class SettingsPage : Page
     {
         if (TextSizeCombo.SelectedIndex >= 0)
             _settings.ReadingTextSize = (ReadingTextSize)TextSizeCombo.SelectedIndex;
+    }
+
+    private void RendererCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (RendererCombo.SelectedIndex >= 0)
+        {
+            _settings.MessageRenderer = (MessageRenderer)RendererCombo.SelectedIndex;
+            WebViewMaxCard.IsEnabled = _settings.MessageRenderer == MessageRenderer.WebView;
+            if (IsLoaded) _ = ShowGlanceAsync();
+        }
     }
 
     private void MarkReadCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
