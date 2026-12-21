@@ -38,7 +38,7 @@ public sealed partial class MothWidgetProvider : IWidgetProvider
         // Widgets that were already on the board before this process started.
         try
         {
-            foreach (var info in WidgetManager.GetDefault().GetWidgetInfos())
+            foreach (var info in WidgetManager.GetDefault().GetWidgetInfos() ?? []) // null when there are none
             {
                 lock (_gate) _known.Add(info.WidgetContext.Id);
                 if (info.WidgetContext.IsActive) Activate(info.WidgetContext);
