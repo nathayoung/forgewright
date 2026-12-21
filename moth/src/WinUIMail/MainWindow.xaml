@@ -20,6 +20,21 @@
         </Grid.RowDefinitions>
 
         <Grid.Resources>
+            <!-- The open page's mark in the menu, like the one NavigationView draws for folders and Settings. -->
+            <Style x:Key="PageMarkStyle" TargetType="Border">
+                <Setter Property="Background" Value="{ThemeResource NavigationViewItemBackgroundSelected}" />
+                <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}" />
+                <Setter Property="Visibility" Value="Collapsed" />
+            </Style>
+            <Style x:Key="PageMarkBarStyle" TargetType="Rectangle">
+                <Setter Property="Width" Value="3" />
+                <Setter Property="Height" Value="16" />
+                <Setter Property="RadiusX" Value="2" />
+                <Setter Property="RadiusY" Value="2" />
+                <Setter Property="HorizontalAlignment" Value="Left" />
+                <Setter Property="Fill" Value="{ThemeResource NavigationViewSelectionIndicatorForeground}" />
+            </Style>
+
             <!-- The folder pane holds account headings (when there are several accounts) and folders. -->
             <views:NavItemTemplateSelector x:Key="NavItemTemplateSelector">
                 <views:NavItemTemplateSelector.AccountTemplate>
@@ -199,37 +214,53 @@
         </TitleBar>
 
         <StackPanel Grid.Row="1">
-            <!-- Sync problems (wrong password, server unreachable). -->
+            <!-- Every bar is collapsed while closed: a closed InfoBar still keeps its margin. -->
+
+            <!-- Sync problems (wrong password, server unreachable), with Sign in when that is what it takes. -->
             <InfoBar
+                x:Name="SyncErrorBar"
                 Closed="SyncErrorBar_Closed"
                 Margin="12,0,12,8"
                 IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}"
                 Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
                 Severity="Warning"
-                Title="Couldn't check mail" />
+                Visibility="{x:Bind SyncErrorBar.IsOpen, Mode=OneWay}"
+                Title="Couldn't check mail">
+                <InfoBar.ActionButton>
+                    <Button
+                        HorizontalAlignment="Right"
+                        Click="SignInAgain_Click"
+                        Content="Sign in"
+                        Visibility="{x:Bind ViewModel.NeedsSignIn, Mode=OneWay}" />
+                </InfoBar.ActionButton>
+            </InfoBar>
 
             <!-- Just sent: Undo stops it while it waits its undo-send seconds (Settings > Writing). -->
             <InfoBar
+                x:Name="UndoBar"
                 Margin="12,0,12,8"
                 IsClosable="False"
                 IsOpen="{x:Bind Outbox.HasUndo, Mode=OneWay}"
+                Visibility="{x:Bind UndoBar.IsOpen, Mode=OneWay}"
                 Message="{x:Bind Outbox.UndoText, Mode=OneWay}"
                 Severity="Informational">
                 <InfoBar.ActionButton>
-                    <Button Click="UndoSend_Click" Content="Undo" />
+                    <Button HorizontalAlignment="Right" Click="UndoSend_Click" Content="Undo" />
                 </InfoBar.ActionButton>
             </InfoBar>
 
             <!-- Mail waiting for a Send later time or for a connection. -->
             <InfoBar
+                x:Name="OutboxBar"
                 Margin="12,0,12,8"
                 IsClosable="False"
                 IsOpen="{x:Bind Outbox.HasWaiting, Mode=OneWay}"
+                Visibility="{x:Bind OutboxBar.IsOpen, Mode=OneWay}"
                 Message="{x:Bind Outbox.WaitingText, Mode=OneWay}"
                 Severity="Informational"
                 Title="Outbox">
                 <InfoBar.ActionButton>
-                    <Button Content="Show">
+                    <Button HorizontalAlignment="Right" Content="Show">
                         <Button.Flyout>
                             <Flyout Placement="Bottom">
                                 <ListView
@@ -271,7 +302,8 @@
             <InfoBar
                 x:Name="SendNoteBar"
                 Margin="12,0,12,8"
-                Severity="Warning" />
+                Severity="Warning"
+                Visibility="{x:Bind SendNoteBar.IsOpen, Mode=OneWay}" />
         </StackPanel>
 
         <!--
@@ -313,67 +345,90 @@
                 footer items too, and the folder template's x:Bind code crashes on anything that isn't a folder.
             -->
             <NavigationView.PaneFooter>
-                <StackPanel Margin="0,0,0,4">
-                <Button
-                    Margin="4,4,12,0"
-                    HorizontalAlignment="Stretch"
-                    HorizontalContentAlignment="Left"
-                    Click="Calendar_Click"
-                    Style="{StaticResource SubtleButtonStyle}">
-                    <StackPanel Orientation="Horizontal" Spacing="12">
-                        <FontIcon FontSize="16" Glyph="&#xE787;" />
-                        <TextBlock Text="Calendar" />
-                    </StackPanel>
-                </Button>
-                <!-- People: hidden when the People page is off in Settings. -->
-                <Button
-                    Margin="4,4,12,0"
-                    HorizontalAlignment="Stretch"
-                    HorizontalContentAlignment="Left"
-                    Click="People_Click"
-                    Style="{StaticResource SubtleButtonStyle}"
-                    Visibility="{x:Bind ViewModel.People.IsEnabled, Mode=OneWay}">
-                    <StackPanel Orientation="Horizontal" Spacing="12">
-                        <FontIcon FontSize="16" Glyph="&#xE77B;" />
-                        <TextBlock Text="People" />
-                    </StackPanel>
-                </Button>
-                <!-- Tasks: hidden when the Tasks page is off in Settings. -->
-                <Button
-                    Margin="4,4,12,0"
-                    HorizontalAlignment="Stretch"
-                    HorizontalContentAlignment="Left"
-                    Click="Tasks_Click"
-                    Style="{StaticResource SubtleButtonStyle}"
-                    Visibility="{x:Bind ViewModel.Tasks.IsEnabled, Mode=OneWay}">
-                    <StackPanel Orientation="Horizontal" Spacing="12">
-                        <FontIcon FontSize="16" Glyph="&#xE73A;" />
-                        <TextBlock Text="Tasks" />
-                    </StackPanel>
-                </Button>
-                <!-- Packages: hidden when package tracking is off in Settings. The badge counts packages on the way. -->
-                <Button
-                    Margin="4,4,12,0"
-                    HorizontalAlignment="Stretch"
-                    HorizontalContentAlignment="Stretch"
-                    Click="Packages_Click"
-                    Style="{StaticResource SubtleButtonStyle}"
-                    Visibility="{x:Bind ViewModel.Packages.IsEnabled, Mode=OneWay}">
-                    <Grid ColumnSpacing="12">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <FontIcon FontSize="16" Glyph="&#xE7B8;" />
-                        <TextBlock Grid.Column="1" Text="Packages" />
-                        <InfoBadge
-                            Grid.Column="2"
-                            Style="{ThemeResource AttentionValueInfoBadgeStyle}"
-                            Value="{x:Bind ViewModel.Packages.ActiveCount, Mode=OneWay}"
-                            Visibility="{x:Bind ViewModel.Packages.HasActiveCount, Mode=OneWay}" />
+                <!-- The mark behind each button shows which page is open (ShowOpenPage in the code). -->
+                <StackPanel Margin="4,4,4,4" Spacing="4">
+                    <Grid>
+                        <Border x:Name="CalendarMark" Style="{StaticResource PageMarkStyle}">
+                            <Rectangle Style="{StaticResource PageMarkBarStyle}" />
+                        </Border>
+                        <Button
+                            x:Name="CalendarButton"
+                            HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Left"
+                            AutomationProperties.Name="Calendar"
+                            Click="Calendar_Click"
+                            Style="{StaticResource SubtleButtonStyle}">
+                            <StackPanel Orientation="Horizontal" Spacing="16">
+                                <FontIcon FontSize="16" Glyph="&#xE787;" />
+                                <TextBlock Text="Calendar" />
+                            </StackPanel>
+                        </Button>
                     </Grid>
-                </Button>
+                    <!-- People: hidden when the People page is off in Settings. -->
+                    <Grid Visibility="{x:Bind ViewModel.People.IsEnabled, Mode=OneWay}">
+                        <Border x:Name="PeopleMark" Style="{StaticResource PageMarkStyle}">
+                            <Rectangle Style="{StaticResource PageMarkBarStyle}" />
+                        </Border>
+                        <Button
+                            x:Name="PeopleButton"
+                            HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Left"
+                            AutomationProperties.Name="People"
+                            Click="People_Click"
+                            Style="{StaticResource SubtleButtonStyle}">
+                            <StackPanel Orientation="Horizontal" Spacing="16">
+                                <FontIcon FontSize="16" Glyph="&#xE77B;" />
+                                <TextBlock Text="People" />
+                            </StackPanel>
+                        </Button>
+                    </Grid>
+                    <!-- Tasks: hidden when the Tasks page is off in Settings. -->
+                    <Grid Visibility="{x:Bind ViewModel.Tasks.IsEnabled, Mode=OneWay}">
+                        <Border x:Name="TasksMark" Style="{StaticResource PageMarkStyle}">
+                            <Rectangle Style="{StaticResource PageMarkBarStyle}" />
+                        </Border>
+                        <Button
+                            x:Name="TasksButton"
+                            HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Left"
+                            AutomationProperties.Name="Tasks"
+                            Click="Tasks_Click"
+                            Style="{StaticResource SubtleButtonStyle}">
+                            <StackPanel Orientation="Horizontal" Spacing="16">
+                                <FontIcon FontSize="16" Glyph="&#xE73A;" />
+                                <TextBlock Text="Tasks" />
+                            </StackPanel>
+                        </Button>
+                    </Grid>
+                    <!-- Packages: hidden when package tracking is off in Settings. The badge counts packages on the way. -->
+                    <Grid Visibility="{x:Bind ViewModel.Packages.IsEnabled, Mode=OneWay}">
+                        <Border x:Name="PackagesMark" Style="{StaticResource PageMarkStyle}">
+                            <Rectangle Style="{StaticResource PageMarkBarStyle}" />
+                        </Border>
+                        <Button
+                            x:Name="PackagesButton"
+                            HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Stretch"
+                            AutomationProperties.Name="Packages"
+                            Click="Packages_Click"
+                            Style="{StaticResource SubtleButtonStyle}">
+                            <Grid ColumnSpacing="16">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <FontIcon FontSize="16" Glyph="&#xE7B8;" />
+                                <TextBlock Grid.Column="1" Text="Packages" />
+                                <InfoBadge
+                                    Grid.Column="2"
+                                    Margin="0,0,2,0"
+                                    Style="{ThemeResource AttentionValueInfoBadgeStyle}"
+                                    Value="{x:Bind ViewModel.Packages.ActiveCount, Mode=OneWay}"
+                                    Visibility="{x:Bind ViewModel.Packages.HasActiveCount, Mode=OneWay}" />
+                            </Grid>
+                        </Button>
+                    </Grid>
                 </StackPanel>
             </NavigationView.PaneFooter>
 

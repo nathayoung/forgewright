@@ -4,12 +4,12 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:vm="using:WinUIMail.ViewModels"
-    Title="Add an email account"
+    Title="{x:Bind ViewModel.Title}"
     CloseButtonText="Cancel"
     DefaultButton="Primary"
     IsPrimaryButtonEnabled="{x:Bind ViewModel.IsNotBusy, Mode=OneWay}"
     PrimaryButtonClick="OnSignInClick"
-    PrimaryButtonText="Add with password"
+    PrimaryButtonText="{x:Bind ViewModel.PasswordButtonText}"
     Style="{StaticResource DefaultContentDialogStyle}">
 
     <ScrollViewer MaxHeight="560" VerticalScrollBarVisibility="Auto">
@@ -19,7 +19,8 @@
                 HorizontalAlignment="Stretch"
                 HorizontalContentAlignment="Left"
                 Click="OnMicrosoftClick"
-                IsEnabled="{x:Bind ViewModel.MicrosoftButtonEnabled, Mode=OneWay}">
+                IsEnabled="{x:Bind ViewModel.MicrosoftButtonEnabled, Mode=OneWay}"
+                Visibility="{x:Bind ViewModel.ShowMicrosoft}">
                 <StackPanel Padding="4,6" Spacing="2">
                     <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="Sign in with Microsoft" />
                     <TextBlock
@@ -32,7 +33,8 @@
                 HorizontalAlignment="Stretch"
                 HorizontalContentAlignment="Left"
                 Click="OnGoogleClick"
-                IsEnabled="{x:Bind ViewModel.GoogleButtonEnabled, Mode=OneWay}">
+                IsEnabled="{x:Bind ViewModel.GoogleButtonEnabled, Mode=OneWay}"
+                Visibility="{x:Bind ViewModel.ShowGoogle}">
                 <StackPanel Padding="4,6" Spacing="2">
                     <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="Sign in with Google" />
                     <TextBlock
@@ -51,24 +53,29 @@
             <TextBlock
                 Margin="0,12,0,0"
                 Style="{StaticResource BodyStrongTextBlockStyle}"
-                Text="Or add with a password" />
+                Text="Or add with a password"
+                Visibility="{x:Bind ViewModel.IsAdding}" />
             <TextBlock
                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                 Text="Works with any provider that offers IMAP, such as iCloud, Yahoo and Fastmail. Your password is kept in Windows Credential Manager."
-                TextWrapping="Wrap" />
+                TextWrapping="Wrap"
+                Visibility="{x:Bind ViewModel.IsAdding}" />
 
             <TextBox
                 Header="Your name"
                 PlaceholderText="Shown to people you email"
-                Text="{x:Bind ViewModel.DisplayName, Mode=TwoWay}" />
+                Text="{x:Bind ViewModel.DisplayName, Mode=TwoWay}"
+                Visibility="{x:Bind ViewModel.IsAdding}" />
             <TextBox
                 Header="Email address"
                 InputScope="EmailSmtpAddress"
                 PlaceholderText="you@example.com"
-                Text="{x:Bind ViewModel.Email, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                Text="{x:Bind ViewModel.Email, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                Visibility="{x:Bind ViewModel.IsAdding}" />
             <PasswordBox
                 Header="Password or app password"
-                Password="{x:Bind ViewModel.Password, Mode=TwoWay}" />
+                Password="{x:Bind ViewModel.Password, Mode=TwoWay}"
+                Visibility="{x:Bind ViewModel.ShowPassword}" />
 
             <InfoBar
                 IsClosable="False"
@@ -80,7 +87,8 @@
                 HorizontalAlignment="Stretch"
                 HorizontalContentAlignment="Stretch"
                 Header="Server settings"
-                IsExpanded="{x:Bind ViewModel.ShowServerSettings, Mode=TwoWay}">
+                IsExpanded="{x:Bind ViewModel.ShowServerSettings, Mode=TwoWay}"
+                Visibility="{x:Bind ViewModel.ShowPassword}">
                 <StackPanel Spacing="12">
                     <TextBox Header="User name" Text="{x:Bind ViewModel.UserName, Mode=TwoWay}" />
 

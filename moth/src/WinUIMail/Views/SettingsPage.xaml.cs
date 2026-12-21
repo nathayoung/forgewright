@@ -23,6 +23,7 @@ public sealed partial class SettingsPage : Page
         Shell = App.Services.GetRequiredService<ShellViewModel>();
         _settings = App.Services.GetRequiredService<AppSettings>();
         InitializeComponent();
+        SetUpSections();
 
         ThemeCombo.SelectedIndex = _settings.Theme switch
         {

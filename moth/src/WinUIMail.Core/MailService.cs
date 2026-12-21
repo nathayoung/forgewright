@@ -513,7 +513,7 @@ public sealed partial class MailService
     {
         var stored = await _credentials.GetPasswordAsync(account.Id, ct).ConfigureAwait(false);
         if (account.Auth == AuthMethod.Password)
-            return MailCredential.Password(stored ?? throw new InvalidOperationException($"No saved password for {account.EmailAddress}."));
+            return MailCredential.Password(stored ?? throw new SignInRequiredException("Moth needs you to sign in to this account again."));
 
         var token = await RequireProvider(account.Auth).GetAccessTokenAsync(account, stored, ct).ConfigureAwait(false);
         if (token.NewSecretToStore is { } replacement && replacement != stored)

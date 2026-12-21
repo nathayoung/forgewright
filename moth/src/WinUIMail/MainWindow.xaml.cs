@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media.Animation;
+using Microsoft.UI.Xaml.Navigation;
 using Windows.ApplicationModel.DataTransfer;
 using WinUIMail.Core.Accounts;
 using WinUIMail.Core.Model;
@@ -19,6 +20,7 @@ public sealed partial class MainWindow : Window
         _settings = App.Services.GetRequiredService<Services.AppSettings>();
         Outbox = App.Services.GetRequiredService<OutboxViewModel>();
         InitializeComponent();
+        ContentFrame.Navigated += ShowOpenPage;
 
         // The window shows before the local databases are ready; its pages can't be opened until then.
         NavView.IsHitTestVisible = false;
@@ -390,10 +392,33 @@ public sealed partial class MainWindow : Window
 
     private bool _showingError;
 
-    /// <summary>Opens the add-account dialog; on success shows the new account's Inbox.</summary>
-    public async Task ShowAddAccountDialogAsync()
+    /// <summary>Marks the open page in the menu. Folders and Settings are marked by NavigationView itself.</summary>
+    private void ShowOpenPage(object sender, NavigationEventArgs e)
     {
-        var dialog = new AddAccountDialog { XamlRoot = Content.XamlRoot };
+        Mark(CalendarMark, CalendarButton, IsOnCalendar);
+        Mark(PeopleMark, PeopleButton, IsOnPeople);
+        Mark(TasksMark, TasksButton, IsOnTasks);
+        Mark(PackagesMark, PackagesButton, IsOnPackages);
+
+        static void Mark(Border mark, Button button, bool open)
+        {
+            mark.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetItemStatus(button, open ? "Open" : "");
+        }
+    }
+
+    private async void SignInAgain_Click(object sender, RoutedEventArgs e)
+    {
+        if (ViewModel.SignInAccount is { } account) await ShowAddAccountDialogAsync(account);
+    }
+
+    /// <summary>
+    /// Opens the add-account dialog, or with <paramref name="again"/> the same dialog to sign in to that account
+    /// again; on success shows the account's Inbox.
+    /// </summary>
+    public async Task ShowAddAccountDialogAsync(Core.Accounts.MailAccount? again = null)
+    {
+        var dialog = new AddAccountDialog(again) { XamlRoot = Content.XamlRoot };
         await dialog.ShowAsync();
         if (dialog.ViewModel.AddedAccount is { } account)
         {
@@ -529,8 +554,10 @@ public sealed partial class MainWindow : Window
     private void Tasks_Click(object sender, RoutedEventArgs e) => ShowTasks();
 
     /// <summary>Brings Moth to the front on Settings (from a "Change templates…" menu item, for one).</summary>
-    public void ShowSettings()
+    public void ShowSettings(string section)
     {
+        if (ContentFrame.Content is SettingsPage page) page.ShowSection(section);
+        else SettingsPage.OpenAt = section;
         NavView.SelectedItem = NavView.SettingsItem;
         Activate();
     }
@@ -576,6 +603,7 @@ public sealed partial class MainWindow : Window
     /// <summary>Opens Settings at the list of buttons above a message.</summary>
     public void OpenReadingButtonSettings()
     {
+        SettingsPage.OpenAt = SettingsPage.ReadingName;
         SettingsPage.OpenAtReadingButtons = true;
         NavView.SelectedItem = NavView.SettingsItem;
     }

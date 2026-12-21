@@ -10,6 +10,11 @@ namespace WinUIMail.Core.Accounts;
 /// <summary>Turns exceptions from IMAP/SMTP calls into short messages a user can act on.</summary>
 public static class MailErrorMessages
 {
+    /// <summary>Whether signing in to the account again is the way to fix this.</summary>
+    public static bool NeedsSignIn(Exception error) =>
+        (error is AggregateException { InnerExceptions.Count: 1 } agg ? agg.InnerExceptions[0] : error)
+            is SignInRequiredException or AuthenticationException;
+
     public static string Describe(Exception error, MailAccount? account = null)
     {
         var inner = error is AggregateException { InnerExceptions.Count: 1 } agg ? agg.InnerExceptions[0] : error;
