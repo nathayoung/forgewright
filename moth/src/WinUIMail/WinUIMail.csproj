@@ -50,7 +50,12 @@
     <PackageReference Include="Microsoft.Identity.Client.Broker" Version="4.94.0" />
     <PackageReference Include="Microsoft.Identity.Client.Extensions.Msal" Version="4.94.0" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.3231" />
-    <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.2" />
+    <!-- Only the parts of the Windows App SDK that Moth uses. The full Microsoft.WindowsAppSDK package also puts
+         its AI, machine learning and search parts (over 40 MB) in the installer. Keep these versions the same. -->
+    <PackageReference Include="Microsoft.WindowsAppSDK.Foundation" Version="2.7.2" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.Runtime" Version="2.7.2" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.Widgets" Version="2.7.2" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" Version="2.7.2" />
   </ItemGroup>
 
   <!--
@@ -111,6 +116,27 @@
     <ItemGroup>
       <AppxManifest Remove="@(AppxManifest)" />
       <AppxManifest Include="$(_MothDevManifest)" />
+    </ItemGroup>
+  </Target>
+
+  <!--
+    Records which branch and commit this build came from; Settings > About shows it. Left out when git or the
+    branch name isn't available (GitHub builds check out a commit, not a branch).
+  -->
+  <Target Name="RecordBuildSource" BeforeTargets="GetAssemblyAttributes">
+    <Exec Command="git rev-parse --abbrev-ref HEAD" WorkingDirectory="$(MSBuildProjectDirectory)" ConsoleToMSBuild="true"
+          StandardOutputImportance="low" StandardErrorImportance="low" IgnoreExitCode="true" IgnoreStandardErrorWarningFormat="true">
+      <Output TaskParameter="ConsoleOutput" PropertyName="_MothBranch" />
+      <Output TaskParameter="ExitCode" PropertyName="_MothBranchExit" />
+    </Exec>
+    <Exec Command="git describe --always --dirty --exclude=*" WorkingDirectory="$(MSBuildProjectDirectory)" ConsoleToMSBuild="true"
+          StandardOutputImportance="low" StandardErrorImportance="low" IgnoreExitCode="true" IgnoreStandardErrorWarningFormat="true">
+      <Output TaskParameter="ConsoleOutput" PropertyName="_MothCommit" />
+      <Output TaskParameter="ExitCode" PropertyName="_MothCommitExit" />
+    </Exec>
+    <ItemGroup Condition="'$(_MothBranchExit)' == '0' and '$(_MothCommitExit)' == '0' and '$(_MothBranch)' != 'HEAD'">
+      <AssemblyMetadata Include="MothBranch" Value="$(_MothBranch)" />
+      <AssemblyMetadata Include="MothCommit" Value="$(_MothCommit)" />
     </ItemGroup>
   </Target>
 
