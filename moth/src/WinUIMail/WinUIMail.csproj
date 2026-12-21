@@ -79,6 +79,39 @@
     <Message Importance="normal" Text="MSIX package version: $(MsixPackageVersion)" />
   </Target>
 
+  <!--
+    "Moth Dev": Debug builds (Visual Studio's Run button, scripts/run-app.ps1) install as a separate app
+    named "Moth Dev", so debugging never replaces or breaks the Moth installed from a Release package
+    (see docs/install.md). Moth Dev has its own data folder, so it starts without accounts.
+    Release builds use Package.appxmanifest as it is. Force either way with -p:MothDevBuild=true/false.
+  -->
+  <PropertyGroup>
+    <MothDevBuild Condition="'$(MothDevBuild)' == '' and '$(Configuration)' == 'Debug'">true</MothDevBuild>
+    <DefineConstants Condition="'$(MothDevBuild)' == 'true'">$(DefineConstants);MOTH_DEV</DefineConstants>
+  </PropertyGroup>
+
+  <!-- Writes obj\...\Package.Dev.appxmanifest (another name, display name and COM class IDs) and builds the package from it. -->
+  <Target Name="UseMothDevManifest"
+          BeforeTargets="_ValidatePresenceOfAppxManifestItems"
+          Condition="'$(MothDevBuild)' == 'true' and '$(WindowsPackageType)' == 'MSIX'">
+    <PropertyGroup>
+      <_MothDevManifest>$(MSBuildProjectDirectory)\$(IntermediateOutputPath)Package.Dev.appxmanifest</_MothDevManifest>
+      <_MothManifestNamespaces>&lt;Namespace Prefix='m' Uri='http://schemas.microsoft.com/appx/manifest/foundation/windows10' /&gt;</_MothManifestNamespaces>
+    </PropertyGroup>
+    <Copy SourceFiles="$(MSBuildProjectDirectory)\Package.appxmanifest" DestinationFiles="$(_MothDevManifest)" />
+    <XmlPoke XmlInputPath="$(_MothDevManifest)" Query="/m:Package/m:Identity/@Name" Value="WinUIMail.Dev" Namespaces="$(_MothManifestNamespaces)" />
+    <XmlPoke XmlInputPath="$(_MothDevManifest)" Query="/m:Package/m:Properties/m:DisplayName" Value="Moth Dev" Namespaces="$(_MothManifestNamespaces)" />
+    <XmlPoke XmlInputPath="$(_MothDevManifest)" Query="//@DisplayName[. = 'Moth']" Value="Moth Dev" />
+    <!-- Notification activator: must not clash with the installed Moth's. -->
+    <XmlPoke XmlInputPath="$(_MothDevManifest)" Query="//@*[. = '6F1B2E4A-8C3D-4E7F-9A15-2B6C7D8E9F01']" Value="9D4E2B6A-7F1C-4A35-B8E2-5C3D1F0A6B79" />
+    <!-- Widget provider: must match WidgetComServer's MOTH_DEV class ID. -->
+    <XmlPoke XmlInputPath="$(_MothDevManifest)" Query="//@*[. = 'B7D3E1A2-5C4F-4A8B-9E21-7F6D3C2B1A90']" Value="3C9A5E71-2B4D-4F86-A1D3-8E6F0B7C2D45" />
+    <ItemGroup>
+      <AppxManifest Remove="@(AppxManifest)" />
+      <AppxManifest Include="$(_MothDevManifest)" />
+    </ItemGroup>
+  </Target>
+
   <PropertyGroup Condition="'$(Configuration)' != 'Debug'">
     <PublishReadyToRun>true</PublishReadyToRun>
     <PublishTrimmed>true</PublishTrimmed>
