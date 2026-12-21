@@ -348,6 +348,7 @@
                 <Button
                     Margin="4,0,12,8"
                     HorizontalAlignment="Stretch"
+                    AutomationProperties.Name="New mail"
                     Click="NewMail_Click"
                     IsEnabled="{x:Bind ViewModel.HasAccounts, Mode=OneWay}"
                     Style="{StaticResource AccentButtonStyle}"

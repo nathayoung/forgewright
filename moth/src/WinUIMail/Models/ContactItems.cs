@@ -134,6 +134,9 @@ public sealed class BirthdayItem(ContactItem person, DateOnly day, DateOnly toda
     public ContactItem Person { get; } = person;
     public string Name => Person.Name;
 
+    /// <summary>What a screen reader says for the row: the name, then when.</summary>
+    public string Spoken => $"{Name}, {When}";
+
     public string When
     {
         get

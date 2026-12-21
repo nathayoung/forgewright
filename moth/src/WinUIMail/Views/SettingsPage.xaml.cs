@@ -3,6 +3,7 @@ using System.Collections.Specialized;
 using System.Reflection;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
@@ -197,6 +198,7 @@ public sealed partial class SettingsPage : Page
     {
         AccentDot.Fill = AccountBrushes.For(_settings.AccentColors.Base);
         AccentName.Text = _settings.Accent is { } hex ? AccountColors.FromHex(hex).Name : "Same as Windows";
+        AutomationProperties.SetName(AccentButton, $"Accent color: {AccentName.Text}");
     }
 
     private void AccentButton_Click(object sender, RoutedEventArgs e) =>

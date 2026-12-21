@@ -1,4 +1,5 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using WinUIMail.Models;
 
@@ -23,7 +24,10 @@ public static class FolderPicker
                 var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(depth * 16, 0, 0, 0) };
                 row.Children.Add(new FontIcon { Glyph = f.Glyph, FontSize = 14 });
                 row.Children.Add(new TextBlock { Text = f.Name });
-                list.Items.Add(new ListViewItem { Content = row, Tag = f });
+                var item = new ListViewItem { Content = row, Tag = f };
+                // The row is an icon and a name, which screen readers can't name on their own.
+                AutomationProperties.SetName(item, f.Name);
+                list.Items.Add(item);
             }
             if (list.Items.Count > 0) list.SelectedIndex = 0;
         }
