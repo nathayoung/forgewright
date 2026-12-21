@@ -280,17 +280,18 @@ public sealed partial class MainWindow : Window
         Add(Windows.System.VirtualKey.E, () => SearchBox.Focus(FocusState.Keyboard));
         Add(Windows.System.VirtualKey.Number1, ShowMail);
         Add(Windows.System.VirtualKey.Number2, () => ShowCalendar(null));
+        // The numbers follow the order in the pane. They stay the same when a page is turned off.
         Add(Windows.System.VirtualKey.Number3, () =>
-        {
-            if (ViewModel.Packages.IsEnabled) ShowPackages();
-        });
-        Add(Windows.System.VirtualKey.Number4, () =>
         {
             if (ViewModel.People.IsEnabled) ShowPeople();
         });
-        Add(Windows.System.VirtualKey.Number5, () =>
+        Add(Windows.System.VirtualKey.Number4, () =>
         {
             if (ViewModel.Tasks.IsEnabled) ShowTasks();
+        });
+        Add(Windows.System.VirtualKey.Number5, () =>
+        {
+            if (ViewModel.Packages.IsEnabled) ShowPackages();
         });
         Add((Windows.System.VirtualKey)188 /* comma */, () => NavView.SelectedItem = NavView.SettingsItem);
         Add(Windows.System.VirtualKey.N, NewMail);

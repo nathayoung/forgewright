@@ -165,11 +165,11 @@ this in one go (about 5 minutes); you don't need to change `oauth-clients.json`.
    https://www.googleapis.com/auth/tasks
    ```
 
-Then in Moth, open **People** (bottom of the left pane, or Ctrl+4). Each account shows a
+Then in Moth, open **People** (bottom of the left pane, or Ctrl+3). Each account shows a
 **Connect contacts** button the first time; click it and allow access on the page that opens.
 Moth asks once per account. Accounts added with a password (plain IMAP) have no online address
 book; use the **On this PC** address book for those people.
 
-For tasks, open **Tasks** (Ctrl+5) and click **Connect tasks** the same way. Contacts and tasks are
+For tasks, open **Tasks** (Ctrl+4) and click **Connect tasks** the same way. Contacts and tasks are
 checked every 30 minutes while Moth is open (change it, or turn syncing off, in
 **Settings > People** and **Settings > Tasks**).

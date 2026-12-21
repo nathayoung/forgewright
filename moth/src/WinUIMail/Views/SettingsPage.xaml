@@ -602,7 +602,7 @@
                 <!-- ===== Packages ===== -->
                 <StackPanel x:Name="PackagesSection" Spacing="4" Visibility="Collapsed">
                     <toolkit:SettingsExpander
-                        Description="Shows the Packages page (Ctrl+3). Shipping emails are read on this PC only; nothing is sent to the carriers."
+                        Description="Shows the Packages page (Ctrl+5). Shipping emails are read on this PC only; nothing is sent to the carriers."
                         Header="Package tracking"
                         IsExpanded="True">
                         <toolkit:SettingsExpander.HeaderIcon>
@@ -641,7 +641,7 @@
                 <!-- ===== People ===== -->
                 <StackPanel x:Name="PeopleSection" Spacing="4" Visibility="Collapsed">
                     <toolkit:SettingsExpander
-                        Description="Shows the People page (Ctrl+4) with your Outlook and Google contacts and an address book on this PC"
+                        Description="Shows the People page (Ctrl+3) with your Outlook and Google contacts and an address book on this PC"
                         Header="People"
                         IsExpanded="True">
                         <toolkit:SettingsExpander.HeaderIcon>
@@ -695,7 +695,7 @@
                 <!-- ===== Tasks ===== -->
                 <StackPanel x:Name="TasksSection" Spacing="4" Visibility="Collapsed">
                     <toolkit:SettingsExpander
-                        Description="Shows the Tasks page (Ctrl+5) with Microsoft To Do and Google Tasks lists, a list on this PC, and flagged email"
+                        Description="Shows the Tasks page (Ctrl+4) with Microsoft To Do and Google Tasks lists, a list on this PC, and flagged email"
                         Header="Tasks"
                         IsExpanded="True">
                         <toolkit:SettingsExpander.HeaderIcon>
