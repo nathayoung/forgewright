@@ -16,6 +16,9 @@ public sealed class ReminderNotifier(CalendarReminders reminders, AppSettings se
     private static readonly TimeSpan CheckInterval = TimeSpan.FromSeconds(30);
     private bool _started;
 
+    /// <summary>Kept here because a timer nothing refers to is collected and stops.</summary>
+    private DispatcherQueueTimer? _timer;
+
     /// <summary>Notification arguments of a reminder's buttons.</summary>
     public const string ActionArgument = "reminderAction";
     private const string EventArgument = "event";
@@ -44,10 +47,10 @@ public sealed class ReminderNotifier(CalendarReminders reminders, AppSettings se
     {
         if (_started) return;
         _started = true;
-        var timer = dispatcher.CreateTimer();
-        timer.Interval = CheckInterval;
-        timer.Tick += async (_, _) => await CheckAsync();
-        timer.Start();
+        _timer = dispatcher.CreateTimer();
+        _timer.Interval = CheckInterval;
+        _timer.Tick += async (_, _) => await CheckAsync();
+        _timer.Start();
         _ = CheckAsync();
     }
 
