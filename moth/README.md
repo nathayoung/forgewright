@@ -6,7 +6,7 @@ Named after the moth Gandalf sends as his messenger. A native Windows 11 mail ap
 
 ## What's here
 
-- **Mica** window backdrop (or stronger Mica, see-through Acrylic, or solid: Settings > Appearance) with a custom **TitleBar** (app icon, search box, pane toggle).
+- **Mica** window backdrop (or stronger Mica, see-through Acrylic, or solid) and accent color of your choice (Settings > Appearance), with a custom **TitleBar** (app icon, search box, pane toggle).
 - **NavigationView** shell whose pane is the folder list (with unread badges) plus Settings.
 - **Three-pane mail layout**: folders, message list, reading pane.
 - **MVVM** with [CommunityToolkit.Mvvm](https://learn.microsoft.com/dotnet/communitytoolkit/mvvm/) (source-generated observable properties and commands) and `Microsoft.Extensions.DependencyInjection`.

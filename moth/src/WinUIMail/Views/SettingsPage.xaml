@@ -150,6 +150,17 @@
                         <x:String>Dark</x:String>
                     </ComboBox>
                 </toolkit:SettingsCard>
+                <toolkit:SettingsCard Description="For buttons, links and what is selected. Moth uses lighter or darker shades of it where needed to stay readable." Header="Accent color">
+                    <toolkit:SettingsCard.HeaderIcon>
+                        <FontIcon Glyph="&#xE771;" />
+                    </toolkit:SettingsCard.HeaderIcon>
+                    <Button x:Name="AccentButton" Click="AccentButton_Click">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Ellipse x:Name="AccentDot" Width="16" Height="16" />
+                            <TextBlock x:Name="AccentName" />
+                        </StackPanel>
+                    </Button>
+                </toolkit:SettingsCard>
                 <toolkit:SettingsCard Description="Mica takes a tint from your desktop picture. Acrylic is see-through while the window is in use. Both need Transparency effects on in Windows Settings." Header="Window background">
                     <toolkit:SettingsCard.HeaderIcon>
                         <FontIcon Glyph="&#xE737;" />

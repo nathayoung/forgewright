@@ -6,15 +6,20 @@ using WinUIMail.Core.Appearance;
 
 namespace WinUIMail.Services;
 
-// How Moth's windows look: light or dark, and what they are drawn on. Applied to every open window at once.
+// How Moth's windows look: light or dark, the accent color, and what they are drawn on. Applied to every open window at once.
 public sealed partial class AppSettings
 {
     private const string BackdropKey = "WindowBackdrop";
+    private const string AccentKey = "AccentColor";
+
+    /// <summary>Windows' own colors; kept, because its change event stops when this is collected.</summary>
+    private readonly Windows.UI.ViewManagement.UISettings _windowsColors = new();
+    private bool _followsWindowsColors;
 
     /// <summary>The open windows that follow these settings.</summary>
     private readonly List<Window> _windows = [];
 
-    /// <summary>Moth's own values for some of Windows' theme resources; null while none are changed.</summary>
+    /// <summary>Moth's own values for some of Windows' theme resources; null until the first <see cref="ApplyLook"/>.</summary>
     private ResourceDictionary? _lookResources;
 
     /// <summary>Raised after theme resources changed, for parts that took their colors from them in code.</summary>
@@ -44,6 +49,40 @@ public sealed partial class AppSettings
         }
     }
 
+    /// <summary>The accent color as "#RRGGBB", or null to use the one picked in Windows.</summary>
+    public string? Accent
+    {
+        get => _values[AccentKey] is string s && AccountColors.TryNormalize(s, out var hex) ? hex : null;
+        set
+        {
+            if (value == Accent) return;
+            if (value is null) _values.Remove(AccentKey);
+            else _values[AccentKey] = value;
+            ApplyLook();
+        }
+    }
+
+    /// <summary>The accent color with its shades: Moth's own, or Windows' (made readable where they aren't).</summary>
+    public AccentShades AccentColors => Accent is { } hex ? AccentShades.From(hex) : WindowsAccent().Readable();
+
+    private AccentShades WindowsAccent()
+    {
+        string Get(Windows.UI.ViewManagement.UIColorType type)
+        {
+            var c = _windowsColors.GetColorValue(type);
+            return $"#{c.R:X2}{c.G:X2}{c.B:X2}";
+        }
+
+        return new AccentShades(
+            Get(Windows.UI.ViewManagement.UIColorType.Accent),
+            Get(Windows.UI.ViewManagement.UIColorType.AccentLight1),
+            Get(Windows.UI.ViewManagement.UIColorType.AccentLight2),
+            Get(Windows.UI.ViewManagement.UIColorType.AccentLight3),
+            Get(Windows.UI.ViewManagement.UIColorType.AccentDark1),
+            Get(Windows.UI.ViewManagement.UIColorType.AccentDark2),
+            Get(Windows.UI.ViewManagement.UIColorType.AccentDark3));
+    }
+
     /// <summary>Gives a new window the theme and backdrop, and keeps it up to date until it closes.</summary>
     public void Follow(Window window)
     {
@@ -61,12 +100,25 @@ public sealed partial class AppSettings
     /// </summary>
     public void ApplyLook()
     {
+        if (!_followsWindowsColors)
+        {
+            _followsWindowsColors = true;
+            var dispatcher = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
+            var shown = AccentColors;
+            _windowsColors.ColorValuesChanged += (_, _) => dispatcher.TryEnqueue(() =>
+            {
+                // Also raised for light and dark, which windows follow by themselves.
+                if (AccentColors == shown) return;
+                shown = AccentColors;
+                ApplyLook();
+            });
+        }
+
         var merged = Application.Current.Resources.MergedDictionaries;
         var before = _lookResources;
         _lookResources = BuildLookResources();
-        if (before is null && _lookResources is null) return;
         if (before is not null) merged.Remove(before);
-        if (_lookResources is not null) merged.Add(_lookResources);
+        merged.Add(_lookResources);
 
         foreach (var window in _windows)
         {
@@ -83,7 +135,7 @@ public sealed partial class AppSettings
         element.RequestedTheme = requested;
     }
 
-    private ResourceDictionary? BuildLookResources()
+    private ResourceDictionary BuildLookResources()
     {
         var light = new ResourceDictionary();
         var dark = new ResourceDictionary();
@@ -95,9 +147,23 @@ public sealed partial class AppSettings
             dark["LayerFillColorDefaultBrush"] = new SolidColorBrush(Windows.UI.Color.FromArgb(0x26, 0x3A, 0x3A, 0x3A));
         }
 
-        if (light.Count == 0) return null;
         // "Dark", not "Default": Default would also be used for the contrast themes.
-        return new ResourceDictionary { ThemeDictionaries = { ["Light"] = light, ["Dark"] = dark } };
+        var resources = new ResourceDictionary { ThemeDictionaries = { ["Light"] = light, ["Dark"] = dark } };
+        var accent = AccentColors;
+        resources["SystemAccentColor"] = ToColor(accent.Base);
+        resources["SystemAccentColorLight1"] = ToColor(accent.Light1);
+        resources["SystemAccentColorLight2"] = ToColor(accent.Light2);
+        resources["SystemAccentColorLight3"] = ToColor(accent.Light3);
+        resources["SystemAccentColorDark1"] = ToColor(accent.Dark1);
+        resources["SystemAccentColorDark2"] = ToColor(accent.Dark2);
+        resources["SystemAccentColorDark3"] = ToColor(accent.Dark3);
+        return resources;
+    }
+
+    private static Windows.UI.Color ToColor(string hex)
+    {
+        var c = AccountColors.FromHex(hex);
+        return Windows.UI.Color.FromArgb(255, c.R, c.G, c.B);
     }
 
     private void ApplyThemeTo(Window window)
