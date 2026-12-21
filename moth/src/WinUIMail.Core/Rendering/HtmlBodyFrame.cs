@@ -1,8 +1,8 @@
 namespace WinUIMail.Core.Rendering;
 
 /// <summary>
-/// Prepares an HTML mail body for "Open in browser" (Moth itself draws mail natively, see
-/// <see cref="MailHtmlConverter"/>). A Content-Security-Policy is put in
+/// Prepares an HTML mail body for "Open in browser", printing, and the optional WebView2 reading pane
+/// (Moth normally draws mail natively, see <see cref="MailHtmlConverter"/>). A Content-Security-Policy is put in
 /// front of the message so nothing outside the message itself can load: no scripts, no remote
 /// images (which senders use to track opens), no remote fonts or frames. Inline styles and
 /// embedded (data:) images still show.
@@ -24,6 +24,17 @@ public static class HtmlBodyFrame
     /// tighten it, never loosen it, because browsers enforce every policy on the page.
     /// </summary>
     public static string Wrap(string html) => Head + StripDoctype(html);
+
+    /// <summary>
+    /// Like <see cref="Wrap(string)"/>, scaled for the reading text size (1.0 = normal). Used by the WebView2
+    /// reading pane; the scale is a CSS zoom, so text the sender sized in pixels grows too.
+    /// </summary>
+    public static string Wrap(string html, double scale)
+    {
+        if (Math.Abs(scale - 1.0) < 0.001) return Wrap(html);
+        var zoom = Math.Clamp(scale, 0.5, 3.0).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+        return Head + "<style>html{zoom:" + zoom + "}</style>" + StripDoctype(html);
+    }
 
     // The only script a print page may run (allowed by its hash, so scripts in the message itself stay blocked).
     private const string PrintScript = "window.addEventListener('load',function(){window.print();});";

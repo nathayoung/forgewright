@@ -21,6 +21,7 @@ public sealed partial class AppSettings
     private const string MarkReadKey = "MarkReadOnOpen"; // old on/off switch, read once to carry it over
     private const string MarkReadModeKey = "MarkReadMode";
     private const string ReadingTextSizeKey = "ReadingTextSize";
+    private const string MessageRendererKey = "MessageRenderer";
     private const string ListDensityKey = "MessageListDensity";
     private const string ListWidthKey = "MessageListWidth";
     private const string ListFractionKey = "MessageListFraction";
@@ -288,6 +289,21 @@ public sealed partial class AppSettings
             if (value == ReadingTextSize) return;
             _values[ReadingTextSizeKey] = (int)value;
             ReadingTextSizeChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    /// <summary>Raised after <see cref="MessageRenderer"/> changes.</summary>
+    public event EventHandler? MessageRendererChanged;
+
+    /// <summary>How HTML email is drawn: Moth's own native drawing (the default) or the Edge engine (WebView2).</summary>
+    public MessageRenderer MessageRenderer
+    {
+        get => _values[MessageRendererKey] is int i && Enum.IsDefined((MessageRenderer)i) ? (MessageRenderer)i : MessageRenderer.Native;
+        set
+        {
+            if (value == MessageRenderer) return;
+            _values[MessageRendererKey] = (int)value;
+            MessageRendererChanged?.Invoke(this, EventArgs.Empty);
         }
     }
 

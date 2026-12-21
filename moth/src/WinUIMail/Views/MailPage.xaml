@@ -949,8 +949,10 @@
                 </StackPanel>
 
                 <!--
-                    Body. HTML mail is turned into native text, links, lists, tables and pictures
-                    (MailBodyRenderer), so no web browser engine runs inside Moth. Plain-text mail shows as text.
+                    Body. HTML mail is normally turned into native text, links, lists, tables and pictures
+                    (MailBodyRenderer), so no web browser engine runs inside Moth. Settings > Reading can switch to
+                    the Edge engine (WebView2) instead; MailPage.WebView.cs then puts a locked-down WebView2 in
+                    WebHost. Plain-text mail always shows as text.
                 -->
                 <Grid Grid.Row="3">
                     <ScrollViewer
@@ -965,19 +967,25 @@
                             Text="{x:Bind ViewModel.BodyText, Mode=OneWay, FallbackValue=''}"
                             TextWrapping="Wrap" />
                     </ScrollViewer>
-                    <ScrollViewer
-                        x:Name="HtmlScroller"
-                        Padding="24,0,24,24"
-                        HorizontalScrollMode="Disabled"
-                        Visibility="{x:Bind ViewModel.ShowHtml, Mode=OneWay}">
-                        <!-- A ContentControl (not a Border) so its FontSize, the reading text size, reaches the text inside. -->
-                        <ContentControl
-                            x:Name="HtmlBodyHost"
-                            MaxWidth="900"
-                            HorizontalAlignment="Left"
-                            HorizontalContentAlignment="Stretch"
-                            IsTabStop="False" />
-                    </ScrollViewer>
+                    <Grid Visibility="{x:Bind ViewModel.ShowHtml, Mode=OneWay}">
+                        <ScrollViewer
+                            x:Name="HtmlScroller"
+                            Padding="24,0,24,24"
+                            HorizontalScrollMode="Disabled">
+                            <!-- A ContentControl (not a Border) so its FontSize, the reading text size, reaches the text inside. -->
+                            <ContentControl
+                                x:Name="HtmlBodyHost"
+                                MaxWidth="900"
+                                HorizontalAlignment="Left"
+                                HorizontalContentAlignment="Stretch"
+                                IsTabStop="False" />
+                        </ScrollViewer>
+                        <!-- Holds the WebView2 when the Edge engine is chosen; empty (no web view at all) otherwise. -->
+                        <Grid
+                            x:Name="WebHost"
+                            Margin="20,0,20,20"
+                            Visibility="Collapsed" />
+                    </Grid>
                     <ProgressRing
                         HorizontalAlignment="Center"
                         VerticalAlignment="Center"
