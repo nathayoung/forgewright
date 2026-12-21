@@ -32,7 +32,7 @@ Where things are kept:
 - **Microsoft sign-in tokens**: Windows' own account broker, plus an encrypted cache file (`msal-cache.bin`) in the app's data folder.
 - **Mail cache**: a SQLite file, `mail.db`, in the app's private data folder (`%LOCALAPPDATA%\Packages\WinUIMail_...\LocalState`). Removing an account deletes its cached mail; nothing changes on the server.
 
-The app shows the cache straight away, then checks the servers at startup, every 5 minutes, and when you press **Sync**. Message bodies download the first time you open them. HTML mail is shown with scripts and remote pictures blocked, and links open in your browser. **Show pictures** above a message allows them for that message only, and Moth remembers it. The sender can then tell that you opened it, but Moth skips invisible tracking pictures and sends no cookies.
+The app shows the cache straight away, then checks the servers at startup, every 5 minutes, and when you press **Sync**. Message bodies download the first time you open them. HTML mail is shown with scripts and remote pictures blocked, and links open in your browser. **Show pictures** above a message allows them for that message only, and Moth remembers it. The sender can then tell that you opened it, but Moth skips invisible tracking pictures and sends no cookies. **Show in light** / **Show in dark** switches the reading pane for that message only, whatever the rest of Moth uses, and is remembered too.
 
 ## Requirements
 

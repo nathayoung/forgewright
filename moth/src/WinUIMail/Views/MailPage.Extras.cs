@@ -56,12 +56,12 @@ public sealed partial class MailPage
             {
                 Text = message.Preview.Length > 0 ? message.Preview : message.Subject,
                 TextTrimming = TextTrimming.CharacterEllipsis,
-                Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+                Foreground = PaneBrush("TextFillColorSecondaryBrush"),
             };
             var date = new TextBlock
             {
                 Text = message.ReceivedDisplay,
-                Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+                Foreground = PaneBrush("TextFillColorSecondaryBrush"),
                 Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
                 VerticalAlignment = VerticalAlignment.Center,
             };
@@ -79,7 +79,7 @@ public sealed partial class MailPage
                 Style = (Style)Application.Current.Resources["SubtleButtonStyle"],
                 Tag = message,
             };
-            if (isShown) button.Background = (Brush)Application.Current.Resources["SubtleFillColorSecondaryBrush"];
+            if (isShown) button.Background = PaneBrush("SubtleFillColorSecondaryBrush");
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, message.ToString());
             button.Click += (s, _) =>
             {
@@ -92,7 +92,7 @@ public sealed partial class MailPage
         {
             Text = $"{ViewModel.ConversationMessages.Count} messages in this conversation",
             Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
-            Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+            Foreground = PaneBrush("TextFillColorSecondaryBrush"),
         };
         return new StackPanel
         {
@@ -123,7 +123,7 @@ public sealed partial class MailPage
             panel.Children.Add(new TextBlock
             {
                 Text = $"Organizer: {invite.OrganizerName ?? organizer}",
-                Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+                Foreground = PaneBrush("TextFillColorSecondaryBrush"),
                 Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
             });
         }
@@ -145,7 +145,7 @@ public sealed partial class MailPage
             panel.Children.Add(new TextBlock
             {
                 Text = ViewModel.InviteStatus,
-                Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+                Foreground = PaneBrush("TextFillColorSecondaryBrush"),
             });
         }
 
@@ -202,7 +202,7 @@ public sealed partial class MailPage
         {
             Text = "This message is from a mailing list.",
             VerticalAlignment = VerticalAlignment.Center,
-            Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+            Foreground = PaneBrush("TextFillColorSecondaryBrush"),
             TextWrapping = TextWrapping.Wrap,
         });
         var button = new Button { Content = "Unsubscribe" };
@@ -280,7 +280,7 @@ public sealed partial class MailPage
             {
                 Text = FormatSize(a.Size),
                 Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
-                Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+                Foreground = PaneBrush("TextFillColorSecondaryBrush"),
             });
             Grid.SetColumn(text, 1);
             content.Children.Add(text);
@@ -357,14 +357,14 @@ public sealed partial class MailPage
         if (await ViewModel.GetAttachmentAsync(index) is { } data) await File.WriteAllBytesAsync(file.Path, data.Content);
     }
 
-    private static Border Card(UIElement child) => new()
+    private Border Card(UIElement child) => new()
     {
         Child = child,
         Padding = new Thickness(16, 12, 16, 12),
         CornerRadius = new CornerRadius(8),
         BorderThickness = new Thickness(1),
-        Background = (Brush)Application.Current.Resources["CardBackgroundFillColorDefaultBrush"],
-        BorderBrush = (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"],
+        Background = PaneBrush("CardBackgroundFillColorDefaultBrush"),
+        BorderBrush = PaneBrush("CardStrokeColorDefaultBrush"),
     };
 
     // ------------------------------------------------------------ pin, snooze, swipe

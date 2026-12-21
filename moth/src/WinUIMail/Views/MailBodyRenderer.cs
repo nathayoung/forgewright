@@ -13,9 +13,9 @@ namespace WinUIMail.Views;
 /// <summary>
 /// Draws a <see cref="MailDocument"/> (an email converted from HTML in the core library) with
 /// plain WinUI controls: RichTextBlock for text, links and pictures, Grid for tables. Text uses
-/// the app's theme colors, so mail follows light and dark mode.
+/// the theme colors of <c>theme</c>, light or dark.
 /// </summary>
-internal sealed class MailBodyRenderer(Func<string, Task> openLink, double textScale = 1.0, RemoteImageLoader? pictures = null)
+internal sealed class MailBodyRenderer(Func<string, Task> openLink, ElementTheme theme, double textScale = 1.0, RemoteImageLoader? pictures = null)
 {
     private const double IndentStep = 24;
     private const double QuoteStep = 14;
@@ -97,7 +97,7 @@ internal sealed class MailBodyRenderer(Func<string, Task> openLink, double textS
     };
 
     /// <summary>Quoted text (an earlier message in a reply) gets a bar on its left and dimmer text.</summary>
-    private static FrameworkElement Quoted(RichTextBlock text, int depth)
+    private FrameworkElement Quoted(RichTextBlock text, int depth)
     {
         if (depth == 0) return text;
         text.Foreground = ThemeBrush("TextFillColorSecondaryBrush");
@@ -339,5 +339,5 @@ internal sealed class MailBodyRenderer(Func<string, Task> openLink, double textS
         };
     }
 
-    private static Brush ThemeBrush(string key) => (Brush)Application.Current.Resources[key];
+    private Brush ThemeBrush(string key) => Services.ThemeBrushes.Get(key, theme);
 }

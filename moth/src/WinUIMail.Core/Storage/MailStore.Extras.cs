@@ -25,26 +25,27 @@ public sealed partial class MailStore
         return list;
     }
 
-    /// <summary>Saves a mark; one with nothing left on it (not pinned, not snoozed, never woken, pictures not allowed) is removed.</summary>
+    /// <summary>Saves a mark; one with nothing left on it (not pinned, not snoozed, never woken, pictures not allowed, no theme of its own) is removed.</summary>
     public async Task SaveMarkAsync(MessageMark mark, CancellationToken ct = default)
     {
         await using var db = await OpenAsync(ct).ConfigureAwait(false);
         await using var cmd = db.CreateCommand();
-        if (!mark.Pinned && mark.SnoozedUntilUtc is null && mark.WokeUtc is null && !mark.ShowImages)
+        if (!mark.Pinned && mark.SnoozedUntilUtc is null && mark.WokeUtc is null && !mark.ShowImages && mark.Theme == MessageTheme.App)
         {
             cmd.CommandText = "DELETE FROM message_marks WHERE account_id = $a AND mark_key = $k;";
         }
         else
         {
             cmd.CommandText = """
-                INSERT INTO message_marks (account_id, mark_key, pinned, snoozed_until_utc, woke_utc, show_images)
-                VALUES ($a, $k, $p, $s, $w, $i)
+                INSERT INTO message_marks (account_id, mark_key, pinned, snoozed_until_utc, woke_utc, show_images, theme)
+                VALUES ($a, $k, $p, $s, $w, $i, $t)
                 ON CONFLICT(account_id, mark_key) DO UPDATE SET
                     pinned = excluded.pinned, snoozed_until_utc = excluded.snoozed_until_utc, woke_utc = excluded.woke_utc,
-                    show_images = excluded.show_images;
+                    show_images = excluded.show_images, theme = excluded.theme;
                 """;
             cmd.Parameters.AddWithValue("$p", mark.Pinned ? 1 : 0);
             cmd.Parameters.AddWithValue("$i", mark.ShowImages ? 1 : 0);
+            cmd.Parameters.AddWithValue("$t", (int)mark.Theme);
             cmd.Parameters.AddWithValue("$s", (object?)mark.SnoozedUntilUtc?.ToUnixTimeMilliseconds() ?? DBNull.Value);
             cmd.Parameters.AddWithValue("$w", (object?)mark.WokeUtc?.ToUnixTimeMilliseconds() ?? DBNull.Value);
         }
@@ -64,6 +65,7 @@ public sealed partial class MailStore
             Key = r.GetString(r.GetOrdinal("mark_key")),
             Pinned = r.GetInt32(r.GetOrdinal("pinned")) != 0,
             ShowImages = r.GetInt32(r.GetOrdinal("show_images")) != 0,
+            Theme = (MessageTheme)r.GetInt32(r.GetOrdinal("theme")),
             SnoozedUntilUtc = r.IsDBNull(s) ? null : DateTimeOffset.FromUnixTimeMilliseconds(r.GetInt64(s)),
             WokeUtc = r.IsDBNull(w) ? null : DateTimeOffset.FromUnixTimeMilliseconds(r.GetInt64(w)),
         };

@@ -74,6 +74,9 @@ public sealed partial class MailPage
             HtmlScroller.Visibility = Visibility.Collapsed;
             WebHost.Visibility = Visibility.Visible;
 
+            await SetWebViewThemeAsync(webView, PaneTheme == ElementTheme.Dark);
+            if (version != _renderVersion || !ReferenceEquals(webView, _webView)) return true;
+
             // Hidden until this page has drawn (see Core_NavigationCompleted), so the last message doesn't flash.
             webView.Opacity = 0;
             _allowNextNavigation = true;
@@ -99,8 +102,8 @@ public sealed partial class MailPage
 
     private async Task SetUpWebViewAsync(WebView2 webView)
     {
-        // Mail is shown on white (color-scheme light), so the view's own background is white too.
-        Environment.SetEnvironmentVariable("WEBVIEW2_DEFAULT_BACKGROUND_COLOR", "FFFFFFFF");
+        // Mail is written for a white page; in dark mode the engine darkens that too (SetWebViewThemeAsync).
+        webView.DefaultBackgroundColor = Microsoft.UI.Colors.White;
         await webView.EnsureCoreWebView2Async();
         var core = webView.CoreWebView2;
 
@@ -142,6 +145,27 @@ public sealed partial class MailPage
                 System.Diagnostics.Debug.WriteLine($"WinUIMail: couldn't show a picture: {ex.Message}");
             }
         };
+    }
+
+    /// <summary>
+    /// Light shows the sender's own colors. Dark has the engine darken the page: backgrounds and text are switched
+    /// together, so they stay readable, and pictures keep their colors.
+    /// </summary>
+    private static async Task SetWebViewThemeAsync(WebView2 webView, bool dark)
+    {
+        var core = webView.CoreWebView2;
+        try
+        {
+            await core.CallDevToolsProtocolMethodAsync("Emulation.setAutoDarkModeOverride", dark ? "{\"enabled\":true}" : "{\"enabled\":false}");
+        }
+        catch (Exception ex)
+        {
+            // An engine without it: the message shows in its own light colors, which can always be read.
+            System.Diagnostics.Debug.WriteLine($"WinUIMail: couldn't darken the message: {ex.Message}");
+            dark = false;
+        }
+
+        core.Profile.PreferredColorScheme = dark ? CoreWebView2PreferredColorScheme.Dark : CoreWebView2PreferredColorScheme.Light;
     }
 
     /// <summary>Which picture a request to Moth's made-up site is for; null for any other request.</summary>

@@ -24,11 +24,23 @@ public sealed record MessageMark
     /// <summary>The person allowed this message's pictures to load from the sender's server.</summary>
     public bool ShowImages { get; init; }
 
+    /// <summary>Light or dark for this message alone.</summary>
+    public MessageTheme Theme { get; init; }
+
     public bool IsSnoozed(DateTimeOffset now) => SnoozedUntilUtc is { } until && until > now;
 
     /// <summary>The key for a message: its Message-ID, or folder and UID when it has none.</summary>
     public static string KeyFor(MessageSummary message) =>
         message.MessageId is { Length: > 0 } id ? id : $"#{message.FolderId}:{message.Uid}";
+}
+
+/// <summary>The colors the reading pane shows a message in. Stored by number: don't renumber.</summary>
+public enum MessageTheme
+{
+    /// <summary>The same as the rest of Moth. The default.</summary>
+    App = 0,
+    Light = 1,
+    Dark = 2,
 }
 
 /// <summary>The usual snooze choices, worked out from the current time.</summary>

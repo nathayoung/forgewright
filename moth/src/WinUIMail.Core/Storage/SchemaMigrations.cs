@@ -134,6 +134,11 @@ internal static class SchemaMigrations
         """
         ALTER TABLE message_marks ADD COLUMN show_images INTEGER NOT NULL DEFAULT 0;
         """,
+
+        // 6: messages switched to light or dark by themselves (MessageTheme)
+        """
+        ALTER TABLE message_marks ADD COLUMN theme INTEGER NOT NULL DEFAULT 0;
+        """,
     ];
 
     public static int LatestVersion => Scripts.Length;

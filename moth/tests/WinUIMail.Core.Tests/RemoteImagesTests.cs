@@ -147,7 +147,7 @@ public class RemoteImagesTests
     }
 
     [Fact]
-    public async Task Allowing_pictures_is_remembered_next_to_other_marks_and_can_be_undone()
+    public async Task Pictures_and_theme_are_remembered_next_to_other_marks_and_can_be_undone()
     {
         await using var t = await TempStore.CreateAsync();
         var account = TestAccounts.Create();
@@ -158,6 +158,8 @@ public class RemoteImagesTests
         Assert.Equal(mark, Assert.Single(await t.Store.GetMarksAsync()));
         await t.Store.SaveMarkAsync(mark with { Pinned = true, ShowImages = false });
         Assert.False(Assert.Single(await t.Store.GetMarksAsync()).ShowImages);
+        await t.Store.SaveMarkAsync(mark with { ShowImages = false, Theme = MessageTheme.Light });
+        Assert.Equal(MessageTheme.Light, Assert.Single(await t.Store.GetMarksAsync()).Theme);
         await t.Store.SaveMarkAsync(mark with { ShowImages = false });
         Assert.Empty(await t.Store.GetMarksAsync());
     }

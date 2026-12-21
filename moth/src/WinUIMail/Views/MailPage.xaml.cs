@@ -46,7 +46,7 @@ public sealed partial class MailPage : Page
             _settings.SwipeChanged += Settings_SwipeChanged;
             ConversationItem.IsChecked = _settings.ConversationView;
             QuickReplyButton.Visibility = _settings.QuickReplies ? Visibility.Visible : Visibility.Collapsed;
-            BuildExtras();
+            ActualThemeChanged += Page_ActualThemeChanged;
             _settings.ReadingPaneChanged += Settings_ReadingPaneChanged;
             _settings.ListDensityChanged += Settings_ListDensityChanged;
             _settings.ReadingTextSizeChanged += Settings_ReadingTextSizeChanged;
@@ -54,7 +54,7 @@ public sealed partial class MailPage : Page
             _readAloud.SpeakingChanged += ReadAloud_SpeakingChanged;
             ApplyLayout();
             ApplyDensity();
-            _ = ShowHtmlAsync(ViewModel.BodyHtml);
+            ApplyPaneTheme(); // draws the message too
         };
         Unloaded += (_, _) =>
         {
@@ -63,6 +63,7 @@ public sealed partial class MailPage : Page
             ViewModel.ConversationChanged -= ViewModel_ExtrasChanged;
             _settings.ConversationViewChanged -= Settings_ConversationViewChanged;
             _settings.SwipeChanged -= Settings_SwipeChanged;
+            ActualThemeChanged -= Page_ActualThemeChanged;
             _settings.ReadingPaneChanged -= Settings_ReadingPaneChanged;
             _settings.ListDensityChanged -= Settings_ListDensityChanged;
             _settings.ReadingTextSizeChanged -= Settings_ReadingTextSizeChanged;
@@ -93,6 +94,10 @@ public sealed partial class MailPage : Page
         else if (e.PropertyName == nameof(MailListViewModel.ReadingMessage))
         {
             _readAloud.Stop(); // a new message was opened
+        }
+        else if (e.PropertyName == nameof(MailListViewModel.MessageTheme))
+        {
+            ApplyPaneTheme();
         }
         else if (e.PropertyName is nameof(MailListViewModel.BodyHtml) or nameof(MailListViewModel.ImagesAllowed))
         {
@@ -530,7 +535,7 @@ public sealed partial class MailPage : Page
             ShowNativeBody();
             HtmlBodyHost.Content = document.IsEmpty
                 ? MailBodyRenderer.PlainText(ViewModel.BodyText is { Length: > 0 } text ? text : "(This message has no text.)")
-                : new MailBodyRenderer(OpenExternallyAsync, _settings.ReadingTextSize.Scale(), pictures).Render(document);
+                : new MailBodyRenderer(OpenExternallyAsync, PaneTheme, _settings.ReadingTextSize.Scale(), pictures).Render(document);
             HtmlScroller.ChangeView(null, 0, null, disableAnimation: true);
         }
         catch (Exception ex)

@@ -201,7 +201,7 @@ public sealed partial class ComposeWindow : Window
             var document = original.Html is { } html ? MailHtmlConverter.Convert(html) : MailDocument.Empty;
             content = document.IsEmpty
                 ? MailBodyRenderer.PlainText(original.Text ?? string.Empty)
-                : new MailBodyRenderer(OpenLinkAsync, settings.ReadingTextSize.Scale()).Render(document);
+                : new MailBodyRenderer(OpenLinkAsync, settings.Theme == ElementTheme.Default ? ((FrameworkElement)Content).ActualTheme : settings.Theme, settings.ReadingTextSize.Scale()).Render(document);
         }
         catch (Exception)
         {

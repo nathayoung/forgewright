@@ -802,6 +802,15 @@
                             <FontIcon Glyph="{x:Bind ViewModel.SelectedMessage.ReadGlyph, Mode=OneWay, FallbackValue='&#xE715;'}" />
                         </AppBarButton.Icon>
                     </AppBarButton>
+                    <!-- Switches this message only; the label and icon are set in MailPage.Theme.cs. -->
+                    <AppBarButton
+                        x:Name="PaneThemeButton"
+                        Click="PaneTheme_Click"
+                        IsEnabled="{x:Bind ViewModel.HasSelection, Mode=OneWay}">
+                        <AppBarButton.Icon>
+                            <FontIcon x:Name="PaneThemeIcon" />
+                        </AppBarButton.Icon>
+                    </AppBarButton>
                     <!-- Windows' own text-to-speech voice reads the message; a second click stops it. -->
                     <AppBarButton
                         x:Name="ReadAloudButton"
