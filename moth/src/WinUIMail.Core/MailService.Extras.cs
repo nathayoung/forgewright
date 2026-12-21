@@ -150,6 +150,28 @@ public sealed partial class MailService
         await _store.SaveMarkAsync(mark with { Pinned = pinned }, ct).ConfigureAwait(false);
     }
 
+    /// <summary>Whether the person allowed this message's pictures to load from the sender's server.</summary>
+    public async Task<bool> GetImagesAllowedAsync(long messageId, CancellationToken ct = default) =>
+        (await MarkOfAsync(messageId, ct).ConfigureAwait(false)).ShowImages;
+
+    /// <summary>Allows or blocks one message's pictures. Remembered on this PC, also when the message moves.</summary>
+    public async Task SetImagesAllowedAsync(long messageId, bool allowed, CancellationToken ct = default)
+    {
+        var mark = await MarkOfAsync(messageId, ct).ConfigureAwait(false);
+        await _store.SaveMarkAsync(mark with { ShowImages = allowed }, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>Whether a message shows in light or dark by itself, or like the rest of Moth.</summary>
+    public async Task<MessageTheme> GetMessageThemeAsync(long messageId, CancellationToken ct = default) =>
+        (await MarkOfAsync(messageId, ct).ConfigureAwait(false)).Theme;
+
+    /// <summary>Shows one message in light or dark, whatever the rest of Moth uses. Remembered on this PC.</summary>
+    public async Task SetMessageThemeAsync(long messageId, MessageTheme theme, CancellationToken ct = default)
+    {
+        var mark = await MarkOfAsync(messageId, ct).ConfigureAwait(false);
+        await _store.SaveMarkAsync(mark with { Theme = theme }, ct).ConfigureAwait(false);
+    }
+
     /// <summary>Hides a message until <paramref name="until"/>; then it comes back at the top, unread.</summary>
     public async Task SnoozeAsync(long messageId, DateTimeOffset until, CancellationToken ct = default)
     {

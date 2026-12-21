@@ -41,8 +41,8 @@ public sealed partial class MainWindow : Window
         };
         AppWindow.Closing += AppWindow_Closing;
 
-        // The theme picked in Settings (light, dark, or follow Windows).
-        _settings.ApplyTheme(this);
+        // The theme and window background picked in Settings.
+        _settings.Follow(this);
 
         ViewModel.NavItemsRebuilt += (_, _) => SyncNavigationWithViewModel();
         ViewModel.PropertyChanged += (_, e) =>
@@ -571,6 +571,13 @@ public sealed partial class MainWindow : Window
         {
             ShowError(Services.CrashReporter.Report(ex, "Opening people"));
         }
+    }
+
+    /// <summary>Opens Settings at the list of buttons above a message.</summary>
+    public void OpenReadingButtonSettings()
+    {
+        SettingsPage.OpenAtReadingButtons = true;
+        NavView.SelectedItem = NavView.SettingsItem;
     }
 
     private void NavView_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)

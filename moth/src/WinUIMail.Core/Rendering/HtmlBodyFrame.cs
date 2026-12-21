@@ -12,9 +12,17 @@ public static class HtmlBodyFrame
     public const string ContentSecurityPolicy =
         "default-src 'none'; img-src data: cid:; style-src 'unsafe-inline'; font-src data:";
 
-    private const string Head =
+    private const string Head = HeadStart + ContentSecurityPolicy + HeadEnd;
+
+    // Pictures the person allowed point at Moth's made-up site (RemoteImages), never at the sender's.
+    private const string PicturesHead = HeadStart +
+        "default-src 'none'; img-src data: cid: " + RemoteImages.PlaceholderOrigin + "; style-src 'unsafe-inline'; font-src data:" + HeadEnd;
+
+    private const string HeadStart =
         "<!DOCTYPE html><meta charset=\"utf-8\">" +
-        "<meta http-equiv=\"Content-Security-Policy\" content=\"" + ContentSecurityPolicy + "\">" +
+        "<meta http-equiv=\"Content-Security-Policy\" content=\"";
+
+    private const string HeadEnd = "\">" +
         "<meta name=\"color-scheme\" content=\"light\">" +
         "<style>html{font-family:'Segoe UI Variable Text','Segoe UI',sans-serif;font-size:14px}" +
         "body{margin:0;padding:0 4px;overflow-wrap:anywhere}img{max-width:100%;height:auto}</style>";
@@ -28,12 +36,14 @@ public static class HtmlBodyFrame
     /// <summary>
     /// Like <see cref="Wrap(string)"/>, scaled for the reading text size (1.0 = normal). Used by the WebView2
     /// reading pane; the scale is a CSS zoom, so text the sender sized in pixels grows too.
+    /// <paramref name="pictures"/> lets the pictures through that <see cref="RemoteImages"/> pointed at Moth.
     /// </summary>
-    public static string Wrap(string html, double scale)
+    public static string Wrap(string html, double scale, bool pictures = false)
     {
-        if (Math.Abs(scale - 1.0) < 0.001) return Wrap(html);
+        var head = pictures ? PicturesHead : Head;
+        if (Math.Abs(scale - 1.0) < 0.001) return head + StripDoctype(html);
         var zoom = Math.Clamp(scale, 0.5, 3.0).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
-        return Head + "<style>html{zoom:" + zoom + "}</style>" + StripDoctype(html);
+        return head + "<style>html{zoom:" + zoom + "}</style>" + StripDoctype(html);
     }
 
     // The only script a print page may run (allowed by its hash, so scripts in the message itself stay blocked).

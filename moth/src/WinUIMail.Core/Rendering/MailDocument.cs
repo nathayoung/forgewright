@@ -91,7 +91,7 @@ public sealed record MailLink(string Target, IReadOnlyList<MailInline> Content) 
 
 /// <summary>
 /// An image. Embedded images carry their bytes. Remote images (loaded from the sender's server,
-/// which tells the sender you opened the mail) are never downloaded: only their description shows.
+/// which tells the sender you opened the mail) show only their description, unless the person allowed them.
 /// </summary>
 public sealed record MailImage(byte[]? Data, string? RemoteUrl, string? AltText, int? Width, int? Height) : MailInline
 {

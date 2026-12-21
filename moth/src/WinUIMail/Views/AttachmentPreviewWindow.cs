@@ -43,7 +43,6 @@ public sealed class AttachmentPreviewWindow : Window
     {
         _data = data;
         Title = $"{data.FileName} - Moth";
-        SystemBackdrop = new MicaBackdrop();
         AppWindow.Resize(new Windows.Graphics.SizeInt32(900, 1000));
 
         var open = new Button { Content = "Open in its app" };
@@ -69,7 +68,7 @@ public sealed class AttachmentPreviewWindow : Window
         root.Children.Add(bar);
         root.Children.Add(_body);
         Content = root;
-        App.Services.GetService(typeof(Services.AppSettings)).As<Services.AppSettings>()?.ApplyTheme(this);
+        App.Services.GetService(typeof(Services.AppSettings)).As<Services.AppSettings>()?.Follow(this);
     }
 
     private readonly Grid _body;

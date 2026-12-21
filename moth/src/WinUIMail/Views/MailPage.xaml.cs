@@ -46,7 +46,10 @@ public sealed partial class MailPage : Page
             _settings.SwipeChanged += Settings_SwipeChanged;
             ConversationItem.IsChecked = _settings.ConversationView;
             QuickReplyButton.Visibility = _settings.QuickReplies ? Visibility.Visible : Visibility.Collapsed;
-            BuildExtras();
+            ActualThemeChanged += Page_ActualThemeChanged;
+            _settings.LookChanged += Settings_LookChanged;
+            _settings.ReadingButtonsChanged += Settings_ReadingButtonsChanged;
+            ArrangeReadingButtons();
             _settings.ReadingPaneChanged += Settings_ReadingPaneChanged;
             _settings.ListDensityChanged += Settings_ListDensityChanged;
             _settings.ReadingTextSizeChanged += Settings_ReadingTextSizeChanged;
@@ -54,7 +57,7 @@ public sealed partial class MailPage : Page
             _readAloud.SpeakingChanged += ReadAloud_SpeakingChanged;
             ApplyLayout();
             ApplyDensity();
-            _ = ShowHtmlAsync(ViewModel.BodyHtml);
+            ApplyPaneTheme(); // draws the message too
         };
         Unloaded += (_, _) =>
         {
@@ -63,10 +66,14 @@ public sealed partial class MailPage : Page
             ViewModel.ConversationChanged -= ViewModel_ExtrasChanged;
             _settings.ConversationViewChanged -= Settings_ConversationViewChanged;
             _settings.SwipeChanged -= Settings_SwipeChanged;
+            ActualThemeChanged -= Page_ActualThemeChanged;
+            _settings.LookChanged -= Settings_LookChanged;
+            _settings.ReadingButtonsChanged -= Settings_ReadingButtonsChanged;
             _settings.ReadingPaneChanged -= Settings_ReadingPaneChanged;
             _settings.ListDensityChanged -= Settings_ListDensityChanged;
             _settings.ReadingTextSizeChanged -= Settings_ReadingTextSizeChanged;
             _settings.MessageRendererChanged -= Settings_MessageRendererChanged;
+            PicturesFor(null); // stops downloads
             CloseWebView(); // frees the Edge processes while Settings or the calendar is open
             _readAloud.SpeakingChanged -= ReadAloud_SpeakingChanged;
             _readAloud.Stop();
@@ -93,7 +100,11 @@ public sealed partial class MailPage : Page
         {
             _readAloud.Stop(); // a new message was opened
         }
-        else if (e.PropertyName == nameof(MailListViewModel.BodyHtml))
+        else if (e.PropertyName == nameof(MailListViewModel.MessageTheme))
+        {
+            ApplyPaneTheme();
+        }
+        else if (e.PropertyName is nameof(MailListViewModel.BodyHtml) or nameof(MailListViewModel.ImagesAllowed))
         {
             _ = ShowHtmlAsync(ViewModel.BodyHtml);
         }
@@ -507,16 +518,20 @@ public sealed partial class MailPage : Page
         var version = ++_renderVersion;
         HtmlBodyHost.Content = null;
         _shownDocument = null;
+        PicturesBar.IsOpen = false;
+        var pictures = PicturesFor(html);
         if (html is null) return;
 
         try
         {
             // Converted even when the Edge engine draws the message: Read aloud uses it.
-            var document = await Task.Run(() => MailHtmlConverter.Convert(html));
+            var (document, hasPictures) = await Task.Run(() =>
+                (MailHtmlConverter.Convert(html, showRemoteImages: pictures is not null), RemoteImages.Find(html).Count > 0));
             if (version != _renderVersion) return;
+            ShowPicturesBar(hasPictures, allowed: pictures is not null);
             _shownDocument = document.IsEmpty ? null : document;
 
-            if (UseWebView && await ShowInWebViewAsync(html, version))
+            if (UseWebView && await ShowInWebViewAsync(html, version, pictures))
             {
                 return;
             }
@@ -525,7 +540,7 @@ public sealed partial class MailPage : Page
             ShowNativeBody();
             HtmlBodyHost.Content = document.IsEmpty
                 ? MailBodyRenderer.PlainText(ViewModel.BodyText is { Length: > 0 } text ? text : "(This message has no text.)")
-                : new MailBodyRenderer(OpenExternallyAsync, _settings.ReadingTextSize.Scale()).Render(document);
+                : new MailBodyRenderer(OpenExternallyAsync, PaneTheme, _settings.ReadingTextSize.Scale(), pictures).Render(document);
             HtmlScroller.ChangeView(null, 0, null, disableAnimation: true);
         }
         catch (Exception ex)
@@ -570,7 +585,8 @@ public sealed partial class MailPage : Page
     /// <summary>
     /// Saves the message's HTML to Moth's temporary folder and opens it in the default browser,
     /// for the odd newsletter that needs a full web layout. The saved copy carries the same
-    /// lock as before (no scripts, no remote pictures), so opening it doesn't tell the sender.
+    /// lock as before (no scripts, nothing remote), so opening it doesn't tell the sender. Pictures the person
+    /// allowed are put inside the copy.
     /// </summary>
     private async void OpenInBrowser_Click(object sender, RoutedEventArgs e)
     {
@@ -579,6 +595,7 @@ public sealed partial class MailPage : Page
         {
             var folder = Windows.Storage.ApplicationData.Current.TemporaryFolder;
             var file = await folder.CreateFileAsync("Moth message.html", Windows.Storage.CreationCollisionOption.ReplaceExisting);
+            if (PicturesFor(html) is { } pictures) html = await pictures.EmbedAsync(html);
             await Windows.Storage.FileIO.WriteTextAsync(file, HtmlBodyFrame.Wrap(html));
             if (!await Windows.System.Launcher.LaunchFileAsync(file))
                 ViewModel.ErrorMessage = "Couldn't open your web browser.";

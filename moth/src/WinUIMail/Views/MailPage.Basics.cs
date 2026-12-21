@@ -158,6 +158,13 @@ public sealed partial class MailPage
             var mail = App.Services.GetRequiredService<MailService>();
             var summary = row.Summary;
             var body = await mail.GetBodyAsync(summary.Id);
+            var html = body.HtmlBody;
+            if (html is not null && await mail.GetImagesAllowedAsync(summary.Id))
+            {
+                using var pictures = new RemoteImageLoader();
+                html = await pictures.EmbedAsync(html);
+            }
+
             string Join(IEnumerable<Core.Model.EmailAddress> list) => string.Join("; ", list.Select(a => a.ToString()));
             var page = HtmlBodyFrame.ForPrint(summary.Subject.Length == 0 ? "(No subject)" : summary.Subject,
             [
@@ -166,7 +173,7 @@ public sealed partial class MailPage
                 ("Cc", Join(summary.Cc)),
                 ("Date", summary.Date.ToLocalTime().ToString("f")),
                 ("Attachments", string.Join(", ", body.Attachments.Select(a => a.FileName))),
-            ], body.HtmlBody, body.TextBody);
+            ], html, body.TextBody);
             var folder = Windows.Storage.ApplicationData.Current.TemporaryFolder;
             var file = await folder.CreateFileAsync("Moth print.html", Windows.Storage.CreationCollisionOption.ReplaceExisting);
             await Windows.Storage.FileIO.WriteTextAsync(file, page);

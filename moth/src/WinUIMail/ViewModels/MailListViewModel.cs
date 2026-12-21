@@ -202,6 +202,44 @@ public sealed partial class MailListViewModel(MailService mail, Services.AppSett
 
     public bool ShowHtml => BodyHtml is not null;
 
+    /// <summary>The person allowed the open message's pictures to load from the sender's server.</summary>
+    [ObservableProperty]
+    public partial bool ImagesAllowed { get; set; }
+
+    /// <summary>Light or dark for the open message alone; the next message sets it when it has loaded.</summary>
+    [ObservableProperty]
+    public partial MessageTheme MessageTheme { get; set; }
+
+    /// <summary>"Show in light" and "Show in dark": just the open message, remembered.</summary>
+    public async Task SetMessageThemeAsync(MessageTheme theme)
+    {
+        if (ReadingMessage is not { } message) return;
+        try
+        {
+            await mail.SetMessageThemeAsync(message.Id, theme);
+            if (ReadingMessage?.Id == message.Id) MessageTheme = theme;
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = $"Couldn't change this message's colors. {MailErrorMessages.Describe(ex)}";
+        }
+    }
+
+    /// <summary>"Show pictures" and "Block again" above the open message: just that message, remembered.</summary>
+    public async Task SetImagesAllowedAsync(bool allowed)
+    {
+        if (ReadingMessage is not { } message) return;
+        try
+        {
+            await mail.SetImagesAllowedAsync(message.Id, allowed);
+            if (ReadingMessage?.Id == message.Id) ImagesAllowed = allowed;
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = $"Couldn't change this message's pictures. {MailErrorMessages.Describe(ex)}";
+        }
+    }
+
     public bool ShowText => BodyHtml is null;
 
     [ObservableProperty]
@@ -599,6 +637,7 @@ public sealed partial class MailListViewModel(MailService mail, Services.AppSett
         _markedByHand = null;
         BodyText = null;
         BodyHtml = null;
+        ImagesAllowed = false;
         AttachmentNames = string.Empty;
         Attachments.Clear();
         Unsubscribe = null;
@@ -606,6 +645,7 @@ public sealed partial class MailListViewModel(MailService mail, Services.AppSett
         InviteStatus = string.Empty;
         if (message is null)
         {
+            MessageTheme = MessageTheme.App;
             IsLoadingBody = false;
             BodyLoaded?.Invoke(this, EventArgs.Empty);
             return;
@@ -617,8 +657,12 @@ public sealed partial class MailListViewModel(MailService mail, Services.AppSett
         {
             // Downloads the body the first time; after that it comes from the cache.
             var body = await mail.GetBodyAsync(message.Id, cts.Token);
+            var imagesAllowed = body.HtmlBody is not null && await mail.GetImagesAllowedAsync(message.Id, cts.Token);
+            var theme = await mail.GetMessageThemeAsync(message.Id, cts.Token);
             if (cts.IsCancellationRequested) return;
 
+            MessageTheme = theme;
+            ImagesAllowed = imagesAllowed;
             BodyHtml = body.HtmlBody;
             BodyText = body.TextBody ?? (body.HtmlBody is null ? "(This message has no text.)" : null);
             AttachmentNames = string.Join(", ", body.Attachments.Select(a => a.FileName));

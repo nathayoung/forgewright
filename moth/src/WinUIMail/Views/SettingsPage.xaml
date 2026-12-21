@@ -150,6 +150,34 @@
                         <x:String>Dark</x:String>
                     </ComboBox>
                 </toolkit:SettingsCard>
+                <toolkit:SettingsCard Description="For buttons, links and what is selected. Moth uses lighter or darker shades of it where needed to stay readable." Header="Accent color">
+                    <toolkit:SettingsCard.HeaderIcon>
+                        <FontIcon Glyph="&#xE771;" />
+                    </toolkit:SettingsCard.HeaderIcon>
+                    <Button x:Name="AccentButton" Click="AccentButton_Click">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Ellipse
+                                x:Name="AccentDot"
+                                Width="16"
+                                Height="16"
+                                Stroke="{ThemeResource ControlStrongStrokeColorDefaultBrush}"
+                                StrokeThickness="1" />
+                            <TextBlock x:Name="AccentName" />
+                        </StackPanel>
+                    </Button>
+                </toolkit:SettingsCard>
+                <toolkit:SettingsCard Description="Mica takes a tint from your desktop picture. Acrylic is see-through while the window is in use. Both need Transparency effects on in Windows Settings." Header="Window background">
+                    <toolkit:SettingsCard.HeaderIcon>
+                        <FontIcon Glyph="&#xE737;" />
+                    </toolkit:SettingsCard.HeaderIcon>
+                    <!-- Same order as Core WindowBackdrop; the index is the value. -->
+                    <ComboBox x:Name="BackdropCombo" SelectionChanged="BackdropCombo_SelectionChanged">
+                        <x:String>Mica</x:String>
+                        <x:String>Mica, stronger tint</x:String>
+                        <x:String>Acrylic (see-through)</x:String>
+                        <x:String>Solid</x:String>
+                    </ComboBox>
+                </toolkit:SettingsCard>
                 <toolkit:SettingsCard
                     Description="Drag the line between the list and the message to resize; double-click it to reset. Small windows show one at a time."
                     Header="Reading pane">
@@ -185,7 +213,7 @@
                         <x:String>Larger</x:String>
                     </ComboBox>
                 </toolkit:SettingsCard>
-                <toolkit:SettingsCard Description="Moth's own drawing is light on memory. The Edge engine shows the sender's full layout, colors and fonts, but starts extra Edge processes. Either way, scripts stay off and remote pictures stay blocked." Header="Show formatted email with">
+                <toolkit:SettingsCard Description="Moth's own drawing is light on memory. The Edge engine shows the sender's full layout, colors and fonts, but starts extra Edge processes. Either way, scripts stay off, and remote pictures stay blocked unless you allow them for a message." Header="Show formatted email with">
                     <toolkit:SettingsCard.HeaderIcon>
                         <FontIcon Glyph="&#xE771;" />
                     </toolkit:SettingsCard.HeaderIcon>
@@ -223,6 +251,66 @@
                     </toolkit:SettingsCard.HeaderIcon>
                     <ToggleSwitch x:Name="ConversationSwitch" Toggled="ConversationSwitch_Toggled" />
                 </toolkit:SettingsCard>
+
+                <toolkit:SettingsExpander
+                    x:Name="ReadingButtonsExpander"
+                    Description="Drag to reorder. Switched off means only in the ... menu, where buttons that don't fit go too."
+                    Header="Reading pane buttons">
+                    <toolkit:SettingsExpander.HeaderIcon>
+                        <FontIcon Glyph="&#xE70F;" />
+                    </toolkit:SettingsExpander.HeaderIcon>
+                    <Button x:Name="ResetButtonsButton" Click="ResetButtons_Click" Content="Reset to default" />
+                    <toolkit:SettingsExpander.Items>
+                        <toolkit:SettingsCard HorizontalContentAlignment="Stretch" ContentAlignment="Vertical">
+                            <!-- Rows can also be moved with Alt+Shift+Up and Down. -->
+                            <ListView
+                                x:Name="ReadingButtonsList"
+                                AllowDrop="True"
+                                AutomationProperties.Name="Reading pane buttons"
+                                CanDragItems="True"
+                                CanReorderItems="True"
+                                ItemsSource="{x:Bind ReadingButtonRows}"
+                                SelectionMode="Single">
+                                <ListView.ItemContainerStyle>
+                                    <Style BasedOn="{StaticResource DefaultListViewItemStyle}" TargetType="ListViewItem">
+                                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                    </Style>
+                                </ListView.ItemContainerStyle>
+                                <ListView.ItemTemplate>
+                                    <DataTemplate x:DataType="models:ReadingButtonItem">
+                                        <Grid ColumnSpacing="12">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <FontIcon
+                                                FontSize="14"
+                                                Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                                Glyph="&#xE76F;" />
+                                            <FontIcon
+                                                Grid.Column="1"
+                                                FontSize="16"
+                                                Glyph="{x:Bind Glyph}" />
+                                            <TextBlock
+                                                Grid.Column="2"
+                                                VerticalAlignment="Center"
+                                                Text="{x:Bind Label}" />
+                                            <ToggleSwitch
+                                                Grid.Column="3"
+                                                MinWidth="0"
+                                                AutomationProperties.Name="{x:Bind Label}"
+                                                IsOn="{x:Bind OnBar, Mode=TwoWay}"
+                                                OffContent=""
+                                                OnContent="" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListView.ItemTemplate>
+                            </ListView>
+                        </toolkit:SettingsCard>
+                    </toolkit:SettingsExpander.Items>
+                </toolkit:SettingsExpander>
 
                 <toolkit:SettingsExpander Description="Swipe a message in the list with a finger or pen for a quick action" Header="Swipe actions">
                     <toolkit:SettingsExpander.HeaderIcon>

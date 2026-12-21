@@ -33,7 +33,7 @@ public sealed partial class ComposeWindow : Window
         SetTitleBar(AppTitleBar);
 
         var settings = App.Services.GetRequiredService<AppSettings>();
-        settings.ApplyTheme(this);
+        settings.Follow(this);
         Editor.FontSize = ReadingTextSize.Normal.FontSize();
 
         AppWindow.Resize(new Windows.Graphics.SizeInt32(Scale(760), Scale(720)));
@@ -201,7 +201,7 @@ public sealed partial class ComposeWindow : Window
             var document = original.Html is { } html ? MailHtmlConverter.Convert(html) : MailDocument.Empty;
             content = document.IsEmpty
                 ? MailBodyRenderer.PlainText(original.Text ?? string.Empty)
-                : new MailBodyRenderer(OpenLinkAsync, settings.ReadingTextSize.Scale()).Render(document);
+                : new MailBodyRenderer(OpenLinkAsync, settings.Theme == ElementTheme.Default ? ((FrameworkElement)Content).ActualTheme : settings.Theme, settings.ReadingTextSize.Scale()).Render(document);
         }
         catch (Exception)
         {

@@ -13,9 +13,9 @@ namespace WinUIMail.Views;
 /// <summary>
 /// Draws a <see cref="MailDocument"/> (an email converted from HTML in the core library) with
 /// plain WinUI controls: RichTextBlock for text, links and pictures, Grid for tables. Text uses
-/// the app's theme colors, so mail follows light and dark mode.
+/// the theme colors of <c>theme</c>, light or dark.
 /// </summary>
-internal sealed class MailBodyRenderer(Func<string, Task> openLink, double textScale = 1.0)
+internal sealed class MailBodyRenderer(Func<string, Task> openLink, ElementTheme theme, double textScale = 1.0, RemoteImageLoader? pictures = null)
 {
     private const double IndentStep = 24;
     private const double QuoteStep = 14;
@@ -97,7 +97,7 @@ internal sealed class MailBodyRenderer(Func<string, Task> openLink, double textS
     };
 
     /// <summary>Quoted text (an earlier message in a reply) gets a bar on its left and dimmer text.</summary>
-    private static FrameworkElement Quoted(RichTextBlock text, int depth)
+    private FrameworkElement Quoted(RichTextBlock text, int depth)
     {
         if (depth == 0) return text;
         text.Foreground = ThemeBrush("TextFillColorSecondaryBrush");
@@ -218,12 +218,13 @@ internal sealed class MailBodyRenderer(Func<string, Task> openLink, double textS
     }
 
     /// <summary>
-    /// An embedded picture is drawn from its bytes. A remote picture is never downloaded
-    /// (that would tell the sender you opened the mail): its description shows in its place.
+    /// An embedded picture is drawn from its bytes. A remote picture is downloaded
+    /// only when the person allowed this message's pictures (it tells the sender you opened the mail); else its
+    /// description shows in its place.
     /// </summary>
     private Inline RenderImage(MailImage image, string? linkTarget)
     {
-        if (image.Data is null)
+        if (image.Data is null && (pictures is null || RemoteImages.Loadable(image.RemoteUrl) is null))
         {
             return new Run
             {
@@ -237,7 +238,6 @@ internal sealed class MailBodyRenderer(Func<string, Task> openLink, double textS
         if (image.Height is { } h && image.Width is null) picture.Height = h;
         if (image.AltText is { } alt) Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(picture, alt);
         _images.Add(picture);
-        _ = LoadAsync(picture, image.Data);
 
         UIElement content = picture;
         if (linkTarget is not null)
@@ -247,7 +247,28 @@ internal sealed class MailBodyRenderer(Func<string, Task> openLink, double textS
             ToolTipService.SetToolTip(button, linkTarget);
             content = button;
         }
-        return new InlineUIContainer { Child = content };
+
+        var container = new InlineUIContainer { Child = content };
+        _ = image.Data is { } data ? LoadAsync(picture, data) : LoadRemoteAsync(container, picture, image);
+        return container;
+    }
+
+    /// <summary>Downloads an allowed picture; its description shows when that fails.</summary>
+    private async Task LoadRemoteAsync(InlineUIContainer container, Image picture, MailImage image)
+    {
+        if (await pictures!.GetAsync(image.RemoteUrl!) is { } loaded) await LoadAsync(picture, loaded.Data);
+        if (picture.Source is BitmapImage { PixelWidth: > 2, PixelHeight: > 2 }) return;
+
+        picture.Visibility = Visibility.Collapsed; // failed, or a tracking pixel that didn't give its size
+        if (picture.Source is null && image.AltText is { } alt)
+        {
+            container.Child = new TextBlock
+            {
+                Text = $"[{alt}]",
+                Foreground = ThemeBrush("TextFillColorTertiaryBrush"),
+                TextWrapping = TextWrapping.Wrap,
+            };
+        }
     }
 
     private static async Task LoadAsync(Image picture, byte[] data)
@@ -318,5 +339,5 @@ internal sealed class MailBodyRenderer(Func<string, Task> openLink, double textS
         };
     }
 
-    private static Brush ThemeBrush(string key) => (Brush)Application.Current.Resources[key];
+    private Brush ThemeBrush(string key) => Services.ThemeBrushes.Get(key, theme);
 }
