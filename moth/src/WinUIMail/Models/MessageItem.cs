@@ -76,6 +76,34 @@ public sealed partial class MessageItem : ObservableObject
         ? string.Join(", ", Members.Select(m => FirstName(SenderOf(m))).Distinct(StringComparer.CurrentCultureIgnoreCase).Take(3))
         : SenderOf(Summary);
 
+    // How every row looks (Settings > Appearance). MailPage sets these, then makes the rows again.
+
+    /// <summary>Lines of text under the subject; 0 for none.</summary>
+    public static int PreviewLines { get; set; } = 1;
+
+    public static Services.SenderPictures Pictures { get; set; }
+
+    public int PreviewMaxLines => Math.Max(1, PreviewLines);
+
+    public bool ShowPreview => PreviewLines > 0;
+
+    public bool ShowColorPicture => Pictures == Services.SenderPictures.Colored;
+
+    public bool ShowPlainPicture => Pictures == Services.SenderPictures.Plain;
+
+    private static readonly Dictionary<string, SolidColorBrush> PictureBrushes = [];
+
+    /// <summary>The color of the sender's picture, the same as on the People page.</summary>
+    public SolidColorBrush PictureBrush
+    {
+        get
+        {
+            var hex = Core.Contacts.PersonColors.For(SenderOf(Summary));
+            if (!PictureBrushes.TryGetValue(hex, out var brush)) PictureBrushes[hex] = brush = AccountBrushes.For(hex);
+            return brush;
+        }
+    }
+
     /// <summary>"Ann" from "Ann Lee"; an address stays whole.</summary>
     private static string FirstName(string sender) =>
         sender.Contains('@') || sender.StartsWith('(') ? sender : sender.Split(' ', StringSplitOptions.RemoveEmptyEntries)[0].TrimEnd(',');
@@ -139,12 +167,15 @@ public sealed partial class MessageItem : ObservableObject
     /// <summary>Takes newer state from the cache without replacing the row (keeps selection and scroll).</summary>
     public void Update(MessageSummary summary, IReadOnlyList<MessageSummary>? members = null)
     {
-        var changedShape = Summary.Id != summary.Id || (members?.Count ?? 1) != Members.Count;
+        var sameMessage = Summary.Id == summary.Id;
+        var changedShape = !sameMessage || (members?.Count ?? 1) != Members.Count;
         Summary = summary;
         Members = members is { Count: > 0 } ? members : [summary];
         IsRead = Members.All(m => m.IsRead);
         IsFlagged = Members.Any(m => m.IsFlagged);
-        if (!string.IsNullOrEmpty(summary.Preview)) Preview = Previews.Clean(summary.Preview);
+        // A refresh can come without the preview: keep the one shown, but only if it is still the same
+        // message. When a conversation's newest message changes, the old message's text must not stay.
+        if (!string.IsNullOrEmpty(summary.Preview) || !sameMessage) Preview = Previews.Clean(summary.Preview);
         if (changedShape)
         {
             // A new reply arrived (or one left): the row now shows it.

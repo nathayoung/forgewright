@@ -37,6 +37,14 @@ public sealed partial class MailPage
         _ = ShowHtmlAsync(ViewModel.BodyHtml);
     }
 
+    private void SenderText_Loaded(object sender, RoutedEventArgs e) => ColorSenderLink();
+
+    // Queued, so the text around the link has its new color by then.
+    private void SenderText_ActualThemeChanged(FrameworkElement sender, object args) => DispatcherQueue.TryEnqueue(ColorSenderLink);
+
+    /// <summary>Gives the sender's name the text color of the pane's theme; a link keeps the one it was made with.</summary>
+    private void ColorSenderLink() => SenderLink.Foreground = SenderText.Foreground;
+
     /// <summary>Moth or Windows switched between light and dark.</summary>
     private void Page_ActualThemeChanged(FrameworkElement sender, object args) => ApplyPaneTheme();
 

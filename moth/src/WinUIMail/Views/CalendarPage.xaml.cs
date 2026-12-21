@@ -1,3 +1,4 @@
+using WinUIMail.Services;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
@@ -28,6 +29,17 @@ public sealed partial class CalendarPage : Page
         _view = _settings.CalendarView;
         ViewModel.View = _view;
         ShowView();
+        Loaded += (_, _) => { if (_drawnTheme != ActualTheme) Redraw(); }; // the page has the window's theme only now
+        ActualThemeChanged += (_, _) => Redraw();
+    }
+
+    /// <summary>The theme the days were last drawn in.</summary>
+    private ElementTheme _drawnTheme;
+
+    private void Redraw()
+    {
+        if (DaySplit.DisplayMode == SplitViewDisplayMode.Overlay) DaySplit.PaneBackground = ThemeBrush("SolidBackgroundFillColorBaseBrush");
+        RenderDays();
     }
 
     public CalendarViewModel ViewModel { get; }
@@ -163,7 +175,7 @@ public sealed partial class CalendarPage : Page
             DaySplit.IsPaneOpen = inline;
             DaySplit.PaneBackground = inline
                 ? new SolidColorBrush(Microsoft.UI.Colors.Transparent)
-                : (Brush)Application.Current.Resources["SolidBackgroundFillColorBaseBrush"];
+                : ThemeBrush("SolidBackgroundFillColorBaseBrush");
             ClosePanelButton.Visibility = inline ? Visibility.Collapsed : Visibility.Visible;
         }
 
@@ -202,8 +214,7 @@ public sealed partial class CalendarPage : Page
                 Text = ViewModel.WeekdayNames[c],
                 Margin = new Thickness(8, 0, 0, 0),
                 Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
-                Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
-            };
+            }.Follow(TextBlock.ForegroundProperty, "TextFillColorSecondaryBrush");
             Grid.SetColumn(name, c);
             WeekdayHeader.Children.Add(name);
         }
@@ -225,10 +236,8 @@ public sealed partial class CalendarPage : Page
                 VerticalContentAlignment = VerticalAlignment.Top,
                 Padding = new Thickness(6, 4, 6, 4),
                 CornerRadius = new CornerRadius(4),
-                Background = (Brush)Application.Current.Resources["CardBackgroundFillColorDefaultBrush"],
-                BorderBrush = (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"],
                 BorderThickness = new Thickness(1),
-            };
+            }.Follow(Button.BackgroundProperty, "CardBackgroundFillColorDefaultBrush");
             cell.Click += Cell_Click;
             cell.DoubleTapped += Cell_DoubleTapped;
             Grid.SetRow(cell, i / 7);
@@ -249,8 +258,12 @@ public sealed partial class CalendarPage : Page
     private readonly List<UIElement> _bars = [];
 
     /// <summary>Redraws the view on screen from the view model's <see cref="CalendarViewModel.Days"/>.</summary>
+    /// <summary>A color for the theme the calendar is shown in, which can differ from Windows' own.</summary>
+    private Brush ThemeBrush(string key) => ThemeBrushes.Get(key, ActualTheme);
+
     private void RenderDays()
     {
+        _drawnTheme = ActualTheme;
         switch (_view)
         {
             case CalendarViewMode.Week:
@@ -322,7 +335,7 @@ public sealed partial class CalendarPage : Page
             var day = days[i];
             cell.Tag = day;
             var selected = day.Date == ViewModel.SelectedDay;
-            cell.BorderBrush = (Brush)res[selected ? "AccentFillColorDefaultBrush" : "CardStrokeColorDefaultBrush"];
+            cell.BorderBrush = ThemeBrush(selected ? "AccentFillColorDefaultBrush" : "CardStrokeColorDefaultBrush");
             // The selected day's thicker border takes 1 px from the padding, so the content (and
             // the bars laid over it) stays in exactly the same place.
             cell.BorderThickness = new Thickness(selected ? 2 : 1);
@@ -369,7 +382,7 @@ public sealed partial class CalendarPage : Page
                 {
                     Text = $"+{hidden} more",
                     Style = (Style)res["CaptionTextBlockStyle"],
-                    Foreground = (Brush)res["TextFillColorSecondaryBrush"],
+                    Foreground = ThemeBrush("TextFillColorSecondaryBrush"),
                 });
             }
 
@@ -378,15 +391,15 @@ public sealed partial class CalendarPage : Page
     }
 
     /// <summary>The day number, in an accent-colored circle for today.</summary>
-    private static Border DayNumber(CalendarDayItem day, TextBlock number)
+    private Border DayNumber(CalendarDayItem day, TextBlock number)
     {
         var res = Application.Current.Resources;
         if (!day.IsToday) return new Border { Height = DayNumberHeight, Child = number };
-        number.Foreground = (Brush)res["TextOnAccentFillColorPrimaryBrush"];
+        number.Foreground = ThemeBrush("TextOnAccentFillColorPrimaryBrush");
         number.HorizontalAlignment = HorizontalAlignment.Center;
         return new Border
         {
-            Background = (Brush)res["AccentFillColorDefaultBrush"],
+            Background = ThemeBrush("AccentFillColorDefaultBrush"),
             CornerRadius = new CornerRadius(DayNumberHeight / 2),
             MinWidth = DayNumberHeight,
             Height = DayNumberHeight,
@@ -468,7 +481,7 @@ public sealed partial class CalendarPage : Page
             {
                 Text = ViewModel.WeekdayNames[c],
                 Style = (Style)res["CaptionTextBlockStyle"],
-                Foreground = (Brush)res["TextFillColorSecondaryBrush"],
+                Foreground = ThemeBrush("TextFillColorSecondaryBrush"),
             });
             head.Children.Add(DayNumber(day, number));
             var header = new Button
@@ -479,7 +492,7 @@ public sealed partial class CalendarPage : Page
                 HorizontalContentAlignment = HorizontalAlignment.Left,
                 Padding = new Thickness(8, 4, 8, 4),
                 Style = (Style)res["SubtleButtonStyle"],
-                BorderBrush = (Brush)res[selected ? "AccentFillColorDefaultBrush" : "CardStrokeColorDefaultBrush"],
+                BorderBrush = ThemeBrush(selected ? "AccentFillColorDefaultBrush" : "CardStrokeColorDefaultBrush"),
                 BorderThickness = new Thickness(0, 0, 0, selected ? 2 : 1),
                 CornerRadius = new CornerRadius(4, 4, 0, 0),
             };
@@ -499,7 +512,7 @@ public sealed partial class CalendarPage : Page
                 MinHeight = 200,
                 Padding = new Thickness(2),
                 CornerRadius = new CornerRadius(4),
-                Background = (Brush)res[selected ? "SubtleFillColorSecondaryBrush" : "SubtleFillColorTransparentBrush"],
+                Background = ThemeBrush(selected ? "SubtleFillColorSecondaryBrush" : "SubtleFillColorTransparentBrush"),
             };
             column.Tapped += async (_, _) =>
             {
@@ -538,7 +551,7 @@ public sealed partial class CalendarPage : Page
             {
                 Text = e.Location,
                 Style = (Style)res["CaptionTextBlockStyle"],
-                Foreground = (Brush)res["TextFillColorSecondaryBrush"],
+                Foreground = ThemeBrush("TextFillColorSecondaryBrush"),
                 TextTrimming = TextTrimming.CharacterEllipsis,
             });
         }
@@ -547,7 +560,7 @@ public sealed partial class CalendarPage : Page
         {
             Child = text,
             Background = e.ChipBrush,
-            BorderBrush = selected ? (Brush)res["AccentFillColorDefaultBrush"] : e.ColorBrush,
+            BorderBrush = selected ? ThemeBrush("AccentFillColorDefaultBrush") : e.ColorBrush,
             BorderThickness = selected ? new Thickness(3, 2, 2, 2) : new Thickness(3, 0, 0, 0),
             CornerRadius = new CornerRadius(4),
             Padding = new Thickness(6, 4, 6, 4),
@@ -588,7 +601,7 @@ public sealed partial class CalendarPage : Page
             {
                 Text = $"Nothing planned in {ViewModel.MonthTitle}.",
                 Margin = new Thickness(0, 8, 0, 0),
-                Foreground = (Brush)res["TextFillColorSecondaryBrush"],
+                Foreground = ThemeBrush("TextFillColorSecondaryBrush"),
                 TextWrapping = TextWrapping.Wrap,
             });
             return;
@@ -604,7 +617,7 @@ public sealed partial class CalendarPage : Page
                 {
                     Text = day.IsToday ? $"Today · {title}" : title,
                     Style = (Style)res["BodyStrongTextBlockStyle"],
-                    Foreground = (Brush)res[day.IsToday ? "AccentTextFillColorPrimaryBrush" : "TextFillColorPrimaryBrush"],
+                    Foreground = ThemeBrush(day.IsToday ? "AccentTextFillColorPrimaryBrush" : "TextFillColorPrimaryBrush"),
                 },
                 Tag = day,
                 Margin = new Thickness(0, AgendaList.Children.Count == 0 ? 0 : 16, 0, 4),
@@ -623,7 +636,7 @@ public sealed partial class CalendarPage : Page
                 {
                     Text = "Nothing planned today.",
                     Margin = new Thickness(8, 0, 0, 0),
-                    Foreground = (Brush)res["TextFillColorSecondaryBrush"],
+                    Foreground = ThemeBrush("TextFillColorSecondaryBrush"),
                 });
             }
             foreach (var e in day.Events) AgendaList.Children.Add(AgendaRow(e, day.Date));
@@ -661,7 +674,7 @@ public sealed partial class CalendarPage : Page
             {
                 Text = second,
                 Style = (Style)res["CaptionTextBlockStyle"],
-                Foreground = (Brush)res["TextFillColorSecondaryBrush"],
+                Foreground = ThemeBrush("TextFillColorSecondaryBrush"),
                 TextWrapping = TextWrapping.NoWrap,
             });
         }
@@ -674,7 +687,7 @@ public sealed partial class CalendarPage : Page
         {
             Text = detail,
             Style = (Style)res["CaptionTextBlockStyle"],
-            Foreground = (Brush)res["TextFillColorSecondaryBrush"],
+            Foreground = ThemeBrush("TextFillColorSecondaryBrush"),
             TextTrimming = TextTrimming.CharacterEllipsis,
         });
         Grid.SetColumn(text, 2);
@@ -690,7 +703,7 @@ public sealed partial class CalendarPage : Page
             Padding = new Thickness(8, 6, 8, 6),
             Style = (Style)res["SubtleButtonStyle"],
         };
-        if (IsSelected(e, day)) row.Background = (Brush)res["SubtleFillColorSecondaryBrush"];
+        if (IsSelected(e, day)) row.Background = ThemeBrush("SubtleFillColorSecondaryBrush");
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(row, $"{e.Title}, {e.TimeText}");
         row.Click += async (_, _) => await SelectEventAsync(day, e);
         return row;

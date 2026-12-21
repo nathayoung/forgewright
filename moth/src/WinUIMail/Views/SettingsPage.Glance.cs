@@ -34,7 +34,7 @@ public sealed partial class SettingsPage
             ("New Inbox mail", _settings.LiveInbox ? "Arrives right away (live connection)" : "Found when all folders are checked"),
             ("All folders checked", Every(_settings.SyncIntervalMinutes, "Only when you press Sync")),
             ("Calendars checked", Every(_settings.CalendarSyncMinutes, "Only when you press Refresh")),
-            ("Notifications", _settings.NewMailAlerts ? "New Inbox mail" : "Off"),
+            ("Notifications", !_settings.NewMailAlerts ? "Off" : _settings.QuietHoursOn ? "New Inbox mail, with quiet hours" : "New Inbox mail"),
             ("Closing the window", _settings.RunInBackground ? "Moth keeps running by the clock" : "Quits Moth"),
             ("Start with Windows", startup == StartupState.On ? "On" : "Off"),
             ("Formatted email", _settings.MessageRenderer == MessageRenderer.WebView
@@ -53,11 +53,10 @@ public sealed partial class SettingsPage
 
         GlanceGrid.Children.Clear();
         GlanceGrid.RowDefinitions.Clear();
-        var secondary = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"];
         for (var i = 0; i < _glance.Count; i++)
         {
             GlanceGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            var label = new TextBlock { Text = _glance[i].Label, Foreground = secondary };
+            var label = new TextBlock { Text = _glance[i].Label }.Follow(TextBlock.ForegroundProperty, "TextFillColorSecondaryBrush");
             var value = new TextBlock { Text = _glance[i].Value, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
             Grid.SetRow(label, i);
             Grid.SetRow(value, i);

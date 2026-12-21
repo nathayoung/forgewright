@@ -80,6 +80,7 @@
                     Orientation="Horizontal"
                     Spacing="8">
                     <Button
+                        AutomationProperties.Name="{x:Bind TrackText}"
                         Click="Track_Click"
                         Tag="{x:Bind}"
                         ToolTipService.ToolTip="Open the carrier's tracking page in your browser"
@@ -90,6 +91,7 @@
                         </StackPanel>
                     </Button>
                     <Button
+                        AutomationProperties.Name="Open email"
                         Click="OpenEmail_Click"
                         Tag="{x:Bind}"
                         Visibility="{x:Bind HasEmail}">
@@ -152,6 +154,7 @@
                     <TextBlock Style="{StaticResource TitleTextBlockStyle}" Text="Packages" />
                     <Button
                         Grid.Column="1"
+                        AutomationProperties.Name="Check mail"
                         Click="Scan_Click"
                         IsEnabled="{x:Bind ViewModel.IsNotScanning, Mode=OneWay}"
                         ToolTipService.ToolTip="Look through the last 30 days of Inbox mail for shipping emails">
@@ -168,6 +171,7 @@
                     </Button>
                     <Button
                         Grid.Column="2"
+                        AutomationProperties.Name="Add"
                         Click="Add_Click"
                         Style="{StaticResource AccentButtonStyle}">
                         <StackPanel Orientation="Horizontal" Spacing="8">

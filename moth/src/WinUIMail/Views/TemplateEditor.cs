@@ -1,3 +1,4 @@
+using WinUIMail.Services;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using WinUIMail.Core.Sending;
@@ -31,14 +32,12 @@ public static class TemplateEditor
             Text = "These are filled in when it's used: {first name} and {name} of the person you write to, {my name}, {date}.",
             TextWrapping = TextWrapping.Wrap,
             Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
-            Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
-        };
+        }.Follow(TextBlock.ForegroundProperty, "TextFillColorSecondaryBrush");
         var problem = new TextBlock
         {
             Text = "Type the text first.",
-            Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["SystemFillColorCriticalBrush"],
             Visibility = Visibility.Collapsed,
-        };
+        }.Follow(TextBlock.ForegroundProperty, "SystemFillColorCriticalBrush");
 
         var panel = new StackPanel { Spacing = 12, MinWidth = 400 };
         panel.Children.Add(name);

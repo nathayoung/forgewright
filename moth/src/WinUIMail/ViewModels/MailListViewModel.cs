@@ -15,11 +15,8 @@ namespace WinUIMail.ViewModels;
 public sealed partial class MailListViewModel(MailService mail, Services.AppSettings settings, Core.Calendar.CalendarService calendar)
     : ObservableObject
 {
-    /// <summary>How many of the newest messages to show. Paging further back comes later.</summary>
+    /// <summary>How many messages the list starts with, and how many more each time its end comes near (LoadMoreAsync).</summary>
     private const int PageSize = 300;
-
-    /// <summary>How many search results to show.</summary>
-    private const int SearchLimit = 300;
 
     private CancellationTokenSource? _bodyLoad;
 
@@ -131,7 +128,11 @@ public sealed partial class MailListViewModel(MailService mail, Services.AppSett
     /// <summary>"All", "Unread" or "Flagged", next to the filter button.</summary>
     public string FilterLabel => Filter.ToString();
 
-    partial void OnFilterChanged(MessageFilter value) => _ = RefreshAsync();
+    partial void OnFilterChanged(MessageFilter value)
+    {
+        _limit = PageSize;
+        _ = RefreshAsync();
+    }
 
     /// <summary>Conversation view turned on or off: the list regroups.</summary>
     public void ConversationViewChanged()
@@ -260,6 +261,7 @@ public sealed partial class MailListViewModel(MailService mail, Services.AppSett
     {
         var version = ++_listVersion;
         _searchQuery = null;
+        _limit = PageSize;
         _serverResults.Clear();
         ServerSearchStatus = string.Empty;
         OnPropertyChanged(nameof(IsSearching));
@@ -298,6 +300,7 @@ public sealed partial class MailListViewModel(MailService mail, Services.AppSett
         var version = ++_listVersion;
         if (_searchQuery != query) _serverResults.Clear();
         _searchQuery = query;
+        _limit = PageSize;
         ServerSearchStatus = string.Empty;
         OnPropertyChanged(nameof(IsSearching));
         OnPropertyChanged(nameof(FolderName));
@@ -327,7 +330,11 @@ public sealed partial class MailListViewModel(MailService mail, Services.AppSett
         MessageMark? MarkOf(MessageSummary m, FolderItem f) =>
             _marks.GetValueOrDefault((f.AccountId, MessageMark.KeyFor(m)));
 
-        if (Folder is { IsSnoozedFolder: true } && !IsSearching) return await FetchSnoozedAsync(now);
+        if (Folder is { IsSnoozedFolder: true } && !IsSearching)
+        {
+            _hasMore = false;
+            return await FetchSnoozedAsync(now);
+        }
 
         var raw = (await FetchRawAsync())
             .Where(r => MarkOf(r.Summary, r.Folder) is not { } mark || !mark.IsSnoozed(now))
@@ -381,14 +388,15 @@ public sealed partial class MailListViewModel(MailService mail, Services.AppSett
         if (_searchQuery is { } query)
         {
             var folders = FolderLookup?.Invoke() ?? new Dictionary<long, FolderItem>();
-            var found = await mail.Store.SearchAsync(null, query, SearchLimit * 2);
+            var limit = _limit;
+            var found = await mail.Store.SearchAsync(null, query, limit * 2, filter: Filter);
+            _hasMore = found.Count == limit * 2;
             var rows = new List<(MessageSummary, FolderItem)>();
             var seen = new Dictionary<(Guid, string), int>();
             foreach (var summary in found)
             {
                 // Hidden folders (not in the pane) are left out.
                 if (!folders.TryGetValue(summary.FolderId, out var folder)) continue;
-                if (!Filter.Matches(summary)) continue;
                 if (summary.MessageId is { Length: > 0 } id)
                 {
                     var key = (folder.AccountId, id);
@@ -403,7 +411,9 @@ public sealed partial class MailListViewModel(MailService mail, Services.AppSett
                 }
 
                 rows.Add((summary, folder));
-                if (rows.Count == SearchLimit) break;
+                if (rows.Count < limit) continue;
+                _hasMore = true;
+                break;
             }
 
             // What "Search older mail on the server" found (it may not hold the words in its downloaded part).
@@ -426,22 +436,20 @@ public sealed partial class MailListViewModel(MailService mail, Services.AppSett
                 .Where(f => f.Role == FolderRole.Inbox && !f.IsAllInboxes)
                 .ToList();
             var rows = new List<(MessageSummary, FolderItem)>();
+            var limit = _limit;
             foreach (var inbox in inboxes)
-            {
-                rows.AddRange((await mail.GetMessagesAsync(inbox.Id, 0, PageSize))
-                    .Where(s => Filter.Matches(s))
-                    .Select(s => (s, inbox)));
-            }
+                rows.AddRange((await mail.GetMessagesAsync(inbox.Id, Filter, limit)).Select(s => (s, inbox)));
 
-            return rows.OrderByDescending(r => r.Item1.Date).Take(PageSize).ToList();
+            _hasMore = rows.Count >= limit;
+            return rows.OrderByDescending(r => r.Item1.Date).Take(limit).ToList();
         }
 
         if (Folder is { } open)
         {
-            return (await mail.GetMessagesAsync(open.Id, 0, PageSize))
-                .Where(s => Filter.Matches(s))
-                .Select(s => (s, open))
-                .ToList();
+            var limit = _limit;
+            var messages = await mail.GetMessagesAsync(open.Id, Filter, limit);
+            _hasMore = messages.Count == limit;
+            return messages.Select(s => (s, open)).ToList();
         }
 
         return [];
@@ -496,8 +504,7 @@ public sealed partial class MailListViewModel(MailService mail, Services.AppSett
                 existing.IsPinned = row.Pinned;
                 existing.SnoozedUntil = row.SnoozedUntil;
                 existing.SortDate = row.SortDate;
-                var at = Messages.IndexOf(existing);
-                if (at != i) Messages.Move(at, i);
+                if (!ReferenceEquals(Messages[i], existing)) Messages.Move(Messages.IndexOf(existing), i);
                 if (ReferenceEquals(existing, SelectedMessage)) _ = RefreshConversationAsync(existing);
             }
             else
@@ -830,7 +837,20 @@ public sealed partial class MailListViewModel(MailService mail, Services.AppSett
     /// <summary>Runs <paramref name="action"/> on <paramref name="row"/>, or on every selected row when it is one of them.</summary>
     public async Task ForEachAsync(MessageItem? row, Func<MessageItem, Task> action)
     {
-        foreach (var target in Targets(row)) await action(target);
+        var targets = Targets(row);
+        var batch = targets.Count > 1 && _batch is null ? _batch = new UndoStep() : null;
+        try
+        {
+            foreach (var target in targets) await action(target);
+        }
+        finally
+        {
+            if (batch is not null)
+            {
+                _batch = null;
+                OfferUndo(batch);
+            }
+        }
     }
 
     /// <summary>Flags them all, or (when <paramref name="row"/> is flagged) unflags them all.</summary>
@@ -969,18 +989,34 @@ public sealed partial class MailListViewModel(MailService mail, Services.AppSett
 
     public Task DeleteAsync(MessageItem? message) => RunAsync(message, async m =>
     {
-        foreach (var member in m.Members) await mail.DeleteAsync(member.Id);
-        Remove(m);
+        var undo = new List<MovedMessage>();
+        try
+        {
+            foreach (var member in m.Members) await mail.DeleteAsync(member.Id, undo);
+            Remove(m);
+        }
+        finally
+        {
+            AddUndo("Deleted {0}", m, undo);
+        }
     });
 
     public Task ArchiveAsync(MessageItem? message) => RunAsync(message, async m =>
     {
-        foreach (var member in m.Members)
+        var undo = new List<MovedMessage>();
+        try
         {
-            if (!await ArchiveOneAsync(member.Id, member.FolderId)) return;
-        }
+            foreach (var member in m.Members)
+            {
+                if (!await ArchiveOneAsync(member.Id, member.FolderId, undo)) return;
+            }
 
-        Remove(m);
+            Remove(m);
+        }
+        finally
+        {
+            AddUndo("Archived {0}", m, undo);
+        }
     });
 
     /// <summary>Messages being dragged from the list right now, so the folder pane can take them. Null when no drag.</summary>
@@ -998,9 +1034,18 @@ public sealed partial class MailListViewModel(MailService mail, Services.AppSett
     public Task MoveToFolderAsync(MessageItem? message, FolderItem target) => RunAsync(message, async m =>
     {
         if (!CanMoveTo(m, target)) return;
-        foreach (var member in m.Members.Where(x => x.FolderId != target.Id)) await mail.MoveAsync(member.Id, target.Id);
-        if (Folder?.Id == target.Id) await RefreshAsync();
-        else Remove(m);
+        var undo = new List<MovedMessage>();
+        try
+        {
+            foreach (var member in m.Members.Where(x => x.FolderId != target.Id)) await mail.MoveAsync(member.Id, target.Id, undo);
+            if (Folder?.Id == target.Id) await RefreshAsync();
+            else Remove(m);
+        }
+        finally
+        {
+            // The folder's name is text, not a format: braces in it are doubled.
+            AddUndo($"Moved {{0}} to {target.Name.Replace("{", "{{").Replace("}", "}}")}", m, undo);
+        }
         FolderChanged?.Invoke(this, target.Id);
     });
 
@@ -1034,16 +1079,24 @@ public sealed partial class MailListViewModel(MailService mail, Services.AppSett
     public Task JunkAsync(MessageItem? message) => RunAsync(message, async m =>
     {
         var notJunk = IsInJunk(m);
-        foreach (var member in m.Members)
+        var undo = new List<MovedMessage>();
+        try
         {
-            var done = notJunk ? await mail.NotJunkAsync(member.Id) : await mail.MoveToJunkAsync(member.Id);
-            if (!done)
+            foreach (var member in m.Members)
             {
-                ErrorMessage = notJunk ? "This account has no Inbox." : "This account has no Junk folder.";
-                return;
+                var done = notJunk ? await mail.NotJunkAsync(member.Id, undo) : await mail.MoveToJunkAsync(member.Id, undo);
+                if (!done)
+                {
+                    ErrorMessage = notJunk ? "This account has no Inbox." : "This account has no Junk folder.";
+                    return;
+                }
             }
+            Remove(m);
         }
-        Remove(m);
+        finally
+        {
+            AddUndo(notJunk ? "Moved {0} to the Inbox" : "Moved {0} to Junk", m, undo);
+        }
     });
 
     /// <summary>Blocks the row's sender: their mail from now on goes to Trash (a rule in Settings > Rules), and so does this.</summary>
@@ -1059,7 +1112,7 @@ public sealed partial class MailListViewModel(MailService mail, Services.AppSett
     });
 
     /// <summary>Archives one message by id (also from a notification's Archive button). False when there is no Archive folder.</summary>
-    public async Task<bool> ArchiveOneAsync(long messageId, long folderId)
+    public async Task<bool> ArchiveOneAsync(long messageId, long folderId, ICollection<MovedMessage>? undo = null)
     {
         // The message's own folder: in search results that need not be the folder open in the pane.
         if (await mail.Store.GetFolderAsync(folderId) is not { } folder) return false;
@@ -1071,7 +1124,7 @@ public sealed partial class MailListViewModel(MailService mail, Services.AppSett
             return false;
         }
 
-        if (archive.Id != folder.Id) await mail.MoveAsync(messageId, archive.Id);
+        if (archive.Id != folder.Id) await mail.MoveAsync(messageId, archive.Id, undo);
         return true;
     }
 
@@ -1091,8 +1144,10 @@ public sealed partial class MailListViewModel(MailService mail, Services.AppSett
     public Task SnoozeAsync(MessageItem? message, DateTimeOffset until) => RunAsync(message, async m =>
     {
         foreach (var member in m.Members) await mail.SnoozeAsync(member.Id, until);
-        if (Folder is { IsSnoozedFolder: true }) await RefreshAsync();
+        var wasSnoozed = Folder is { IsSnoozedFolder: true };
+        if (wasSnoozed) await RefreshAsync();
         else Remove(m);
+        if (!wasSnoozed) AddUndo("Snoozed {0}", m, [], [.. m.Members.Select(x => x.Id)]);
         MarksChanged?.Invoke(this, EventArgs.Empty);
     });
 
@@ -1105,7 +1160,7 @@ public sealed partial class MailListViewModel(MailService mail, Services.AppSett
         MarksChanged?.Invoke(this, EventArgs.Empty);
     });
 
-    /// <summary>Takes a message out of the list; if it was open, the next one opens.</summary>
+    /// <summary>Takes a message out of the list; if it was open, another opens (Settings > Reading: the next, the previous or none).</summary>
     private void Remove(MessageItem message)
     {
         var index = Messages.IndexOf(message);
@@ -1113,7 +1168,7 @@ public sealed partial class MailListViewModel(MailService mail, Services.AppSett
         if (_markReadOnLeave is { } pending && message.Contains(pending.Id)) _markReadOnLeave = null; // moved or deleted: nothing to mark
         var wasOpen = ReferenceEquals(message, SelectedMessage);
         Messages.RemoveAt(index);
-        if (wasOpen) SelectedMessage = Messages.Count == 0 ? null : Messages[Math.Min(index, Messages.Count - 1)];
+        if (wasOpen) SelectedMessage = settings.AfterRemoving.IndexToOpen(index, Messages.Count) is >= 0 and var open ? Messages[open] : null;
         IsEmpty = Messages.Count == 0;
         FolderChanged?.Invoke(this, message.FolderId);
     }

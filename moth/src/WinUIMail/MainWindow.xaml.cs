@@ -121,6 +121,7 @@ public sealed partial class MainWindow : Window
             await ViewModel.LoadCommand.ExecuteAsync(null);
             _accountsLoaded = true;
             SyncNavigationWithViewModel();
+            OpenStartPage();
         }
         catch (Exception ex)
         {
@@ -128,9 +129,26 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    /// <summary>Moth was opened for something, such as Calendar in the taskbar menu: that wins over the start page.</summary>
+    private bool _openedForSomething;
+
+    /// <summary>The page chosen in Settings > Appearance. Mail is there already.</summary>
+    private void OpenStartPage()
+    {
+        if (_openedForSomething || !ViewModel.HasAccounts || ContentFrame.CurrentSourcePageType != typeof(MailPage)) return;
+        switch (_settings.StartPage)
+        {
+            case Services.StartPage.Calendar: ShowCalendar(null); break;
+            case Services.StartPage.People when ViewModel.People.IsEnabled: ShowPeople(); break;
+            case Services.StartPage.Tasks when ViewModel.Tasks.IsEnabled: ShowTasks(); break;
+            case Services.StartPage.Packages when ViewModel.Packages.IsEnabled: ShowPackages(); break;
+        }
+    }
+
     /// <summary>The taskbar menu (jump list) and the tray menu: New mail, Calendar, Packages.</summary>
     public async Task HandleLaunchArgumentsAsync(string arguments)
     {
+        _openedForSomething |= !_accountsLoaded && arguments.Trim().Length > 0;
         switch (arguments.Trim())
         {
             case Services.WindowsShell.NewMailArgument:
@@ -170,6 +188,7 @@ public sealed partial class MainWindow : Window
     /// <summary>A notification was clicked: show its message.</summary>
     public async Task OpenMessageAsync(long messageId)
     {
+        _openedForSomething = true;
         if (ViewModel.LoadCommand.ExecutionTask is { } loading) await loading;
         if (ContentFrame.CurrentSourcePageType != typeof(MailPage))
             ContentFrame.Navigate(typeof(MailPage), null, new EntranceNavigationTransitionInfo());
@@ -481,6 +500,7 @@ public sealed partial class MainWindow : Window
         if (ContentFrame.Content is not SettingsPage page)
         {
             ViewModel.SearchText = sender.Text;
+            if (args.Reason == AutoSuggestionBoxTextChangeReason.UserInput) ShowSearchHints();
             return;
         }
 
@@ -496,6 +516,29 @@ public sealed partial class MainWindow : Window
         sender.ItemsSource = matches;
     }
 
+    private static readonly List<SettingsMatch> SearchHints =
+        [.. Core.Search.MailSearch.Hints.Select(h => new SettingsMatch(new(h.Meaning, h.Text)))];
+
+    private void SearchBox_GotFocus(object sender, RoutedEventArgs e) => ShowSearchHints();
+
+    /// <summary>Under the empty mail search box: the words that narrow a search, such as from: and is:unread.</summary>
+    private void ShowSearchHints()
+    {
+        if (IsOnSettings) return;
+        var show = SearchBox.Text.Length == 0 && ViewModel.HasAccounts;
+        SearchBox.ItemsSource = show ? SearchHints : null;
+        SearchBox.IsSuggestionListOpen = show;
+    }
+
+    /// <summary>Puts a hint in the search box with the cursor after it, ready to type the rest.</summary>
+    private void UseSearchHint(string text)
+    {
+        SearchBox.ItemsSource = null;
+        SearchBox.Text = text;
+        SearchBox.Focus(FocusState.Keyboard);
+        if (Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(Content.XamlRoot) is TextBox box) box.SelectionStart = box.Text.Length;
+    }
+
     /// <summary>Enter, the search icon or a line under the box: go to the setting, or search mail now.</summary>
     private async void SearchBox_QuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
     {
@@ -509,6 +552,12 @@ public sealed partial class MainWindow : Window
                 page.ShowSetting(match);
                 return;
             }
+        }
+
+        else if (args.ChosenSuggestion is SettingsMatch hint)
+        {
+            UseSearchHint(hint.Name);
+            return;
         }
 
         await SearchMailAsync(args.QueryText);

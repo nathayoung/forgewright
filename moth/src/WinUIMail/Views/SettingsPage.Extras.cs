@@ -151,8 +151,7 @@ public sealed partial class SettingsPage
             {
                 Text = "No rules yet. Add one to move, mark or delete new mail automatically, such as everything from a shop going to a Shopping folder.",
                 TextWrapping = TextWrapping.Wrap,
-                Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
-            });
+            }.Follow(TextBlock.ForegroundProperty, "TextFillColorSecondaryBrush"));
             return;
         }
 
@@ -177,8 +176,7 @@ public sealed partial class SettingsPage
                 Text = Describe(rule),
                 TextWrapping = TextWrapping.Wrap,
                 Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
-                Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
-            });
+            }.Follow(TextBlock.ForegroundProperty, "TextFillColorSecondaryBrush"));
             Grid.SetColumn(text, 1);
             row.Children.Add(text);
 

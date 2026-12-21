@@ -348,7 +348,7 @@ public sealed partial class ShellViewModel : ObservableObject
         // New mail in the Inbox: the rules run on it, then what's left gets a notification.
         var news = await _mail.ProcessNewMailAsync(account.Id);
         if (news.RuleProblems.Count > 0) throw new InvalidOperationException(string.Join(" ", news.RuleProblems));
-        if (_settings.NewMailAlerts) MailNotifier.ShowNewMail(news.Arrived, account.EmailAddress, _settings.MailNotificationButtons);
+        if (_settings.NewMailAlerts && !_settings.IsQuietNow) MailNotifier.ShowNewMail(news.Arrived, account.EmailAddress, _settings.MailNotificationButtons);
     }
 
     /// <summary>A button on a new-mail notification (all but Reply), without opening Moth.</summary>

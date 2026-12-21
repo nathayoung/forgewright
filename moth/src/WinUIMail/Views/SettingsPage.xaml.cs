@@ -3,6 +3,7 @@ using System.Collections.Specialized;
 using System.Reflection;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
@@ -59,6 +60,7 @@ public sealed partial class SettingsPage : Page
         AgentsSwitch.IsOn = _settings.AgentsEnabled;
         FillNumberChoices();
         ShowPeopleSettings();
+        ShowEverydaySettings();
         ShowTaskSettings();
         ShowTemplateSettings();
         ShowTransferSettings();
@@ -154,6 +156,7 @@ public sealed partial class SettingsPage : Page
         new("Select every message in the list", "Ctrl+A"),
         new("Move to a folder", "Ctrl+Shift+V"),
         new("Junk / not junk", "Ctrl+Shift+J"),
+        new("Undo delete, archive, junk, move or snooze", "Ctrl+Z"),
         new("Print", "Ctrl+P"),
         new("Back to the list (one pane at a time)", "Esc"),
         new("Bigger / smaller / normal message text", "Ctrl+Plus", "Ctrl+Minus", "Ctrl+0"),
@@ -195,6 +198,7 @@ public sealed partial class SettingsPage : Page
     {
         AccentDot.Fill = AccountBrushes.For(_settings.AccentColors.Base);
         AccentName.Text = _settings.Accent is { } hex ? AccountColors.FromHex(hex).Name : "Same as Windows";
+        AutomationProperties.SetName(AccentButton, $"Accent color: {AccentName.Text}");
     }
 
     private void AccentButton_Click(object sender, RoutedEventArgs e) =>
@@ -261,6 +265,7 @@ public sealed partial class SettingsPage : Page
         if (DensityCombo.SelectedIndex >= 0)
         {
             _settings.ListDensity = (MessageListDensity)DensityCombo.SelectedIndex;
+            EnableListCards();
         }
     }
 

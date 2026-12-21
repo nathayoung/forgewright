@@ -115,7 +115,7 @@ public sealed partial class PackagesViewModel : ObservableObject
 
     private void NotifyChanges(Dictionary<long, PackageStatus> before)
     {
-        if (!_settings.PackageNotifications) return;
+        if (!_settings.PackageNotifications || _settings.IsQuietNow) return;
         var now = DateTimeOffset.UtcNow;
         foreach (var item in Active.Concat(Older))
         {

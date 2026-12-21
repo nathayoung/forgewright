@@ -87,15 +87,19 @@
                         -->
                         <NavigationViewItem
                             AllowDrop="True"
+                            AutomationProperties.Name="{x:Bind Name}"
                             CanDrag="{x:Bind CanMove}"
-                            Content="{x:Bind Name}"
                             DragOver="Folder_DragOver"
                             DragStarting="Folder_DragStarting"
                             Drop="Folder_Drop"
                             IsExpanded="True"
                             MenuItemsSource="{x:Bind Children}"
                             Tag="{x:Bind}"
-                            ToolTipService.ToolTip="{x:Bind AccountEmail}">
+                            ToolTipService.ToolTip="{x:Bind Tip}">
+                            <!-- Long names end in dots. (A ContentTemplate here makes the icon and unread count disappear.) -->
+                            <NavigationViewItem.Content>
+                                <TextBlock Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" />
+                            </NavigationViewItem.Content>
                             <NavigationViewItem.ContextFlyout>
                                 <MenuFlyout Opening="FolderMenu_Opening">
                                     <MenuFlyoutItem
@@ -220,6 +224,7 @@
                     PlaceholderText="Search mail"
                     QueryIcon="Find"
                     ItemTemplate="{StaticResource SettingsMatchTemplate}"
+                    GotFocus="SearchBox_GotFocus"
                     QuerySubmitted="SearchBox_QuerySubmitted"
                     Text="{x:Bind ViewModel.SearchText, Mode=OneWay}"
                     TextChanged="SearchBox_TextChanged"
@@ -343,6 +348,7 @@
                 <Button
                     Margin="4,0,12,8"
                     HorizontalAlignment="Stretch"
+                    AutomationProperties.Name="New mail"
                     Click="NewMail_Click"
                     IsEnabled="{x:Bind ViewModel.HasAccounts, Mode=OneWay}"
                     Style="{StaticResource AccentButtonStyle}"

@@ -1,3 +1,4 @@
+using WinUIMail.Services;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
@@ -40,9 +41,7 @@ public sealed class AddressSuggester
             Padding = new Thickness(0, 4, 0, 4),
             CornerRadius = new CornerRadius(8),
             BorderThickness = new Thickness(1),
-            Background = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["AcrylicInAppFillColorDefaultBrush"],
-            BorderBrush = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["SurfaceStrokeColorFlyoutBrush"],
-        };
+        }.Follow(Border.BorderBrushProperty, "SurfaceStrokeColorFlyoutBrush").Follow(Border.BackgroundProperty, "AcrylicInAppFillColorDefaultBrush");
         _popup = new Popup { Child = border, IsLightDismissEnabled = false, ShouldConstrainToRootBounds = false };
 
         box.TextChanged += (_, _) => Update();

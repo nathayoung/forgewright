@@ -163,6 +163,7 @@
                     TextTrimming="CharacterEllipsis" />
                 <Button
                     Grid.Column="2"
+                    AutomationProperties.Name="New task"
                     Click="New_Click"
                     IsEnabled="{x:Bind ViewModel.CanAdd, Mode=OneWay}"
                     Style="{StaticResource AccentButtonStyle}">

@@ -169,13 +169,13 @@
                                     Orientation="Horizontal"
                                     Spacing="6"
                                     Visibility="{x:Bind ViewModel.SelectedEvent.CanEdit, Mode=OneWay, FallbackValue=Collapsed}">
-                                    <Button Click="Edit_Click">
+                                    <Button AutomationProperties.Name="Edit" Click="Edit_Click">
                                         <StackPanel Orientation="Horizontal" Spacing="6">
                                             <FontIcon FontSize="14" Glyph="&#xE70F;" />
                                             <TextBlock Text="Edit" />
                                         </StackPanel>
                                     </Button>
-                                    <Button>
+                                    <Button AutomationProperties.Name="Delete">
                                         <StackPanel Orientation="Horizontal" Spacing="6">
                                             <FontIcon FontSize="14" Glyph="&#xE74D;" />
                                             <TextBlock Text="Delete" />

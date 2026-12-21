@@ -254,6 +254,24 @@
                             <x:String>Compact</x:String>
                         </ComboBox>
                     </toolkit:SettingsCard>
+                    <toolkit:SettingsCard x:Name="PreviewLinesCard" Description="How much of each message a comfortable list shows" Header="Text under the subject">
+                        <toolkit:SettingsCard.HeaderIcon>
+                            <FontIcon Glyph="&#xE8E4;" />
+                        </toolkit:SettingsCard.HeaderIcon>
+                        <ComboBox x:Name="PreviewLinesCombo" />
+                    </toolkit:SettingsCard>
+                    <toolkit:SettingsCard Description="The round pictures with initials, in a comfortable list and above an open message" Header="Sender pictures">
+                        <toolkit:SettingsCard.HeaderIcon>
+                            <FontIcon Glyph="&#xE77B;" />
+                        </toolkit:SettingsCard.HeaderIcon>
+                        <ComboBox x:Name="SenderPicturesCombo" />
+                    </toolkit:SettingsCard>
+                    <toolkit:SettingsCard Description="The page Moth shows when it starts. A page that is turned off opens mail instead." Header="Open Moth on">
+                        <toolkit:SettingsCard.HeaderIcon>
+                            <FontIcon Glyph="&#xE80F;" />
+                        </toolkit:SettingsCard.HeaderIcon>
+                        <ComboBox x:Name="StartPageCombo" />
+                    </toolkit:SettingsCard>
                 </StackPanel>
 
                 <!-- ===== Reading ===== -->
@@ -299,6 +317,18 @@
                             <x:String>When I move to another message</x:String>
                             <x:String>Never (I'll mark them myself)</x:String>
                         </ComboBox>
+                    </toolkit:SettingsCard>
+                    <toolkit:SettingsCard Description="Also after moving, snoozing or marking the open message as junk" Header="After deleting or archiving">
+                        <toolkit:SettingsCard.HeaderIcon>
+                            <FontIcon Glyph="&#xE72A;" />
+                        </toolkit:SettingsCard.HeaderIcon>
+                        <ComboBox x:Name="AfterRemovingCombo" />
+                    </toolkit:SettingsCard>
+                    <toolkit:SettingsCard Description="Shows after you delete, archive, move or snooze mail. Ctrl+Z works without it too." Header="Undo bar">
+                        <toolkit:SettingsCard.HeaderIcon>
+                            <FontIcon Glyph="&#xE7A7;" />
+                        </toolkit:SettingsCard.HeaderIcon>
+                        <ComboBox x:Name="UndoBarCombo" />
                     </toolkit:SettingsCard>
 
                     <toolkit:SettingsCard Description="Replies and forwards show together as one row, newest first, and read as one thread" Header="Group messages into conversations">
@@ -430,6 +460,12 @@
                         </toolkit:SettingsCard.HeaderIcon>
                         <ToggleSwitch x:Name="SignatureOnRepliesSwitch" Toggled="SignatureOnRepliesSwitch_Toggled" />
                     </toolkit:SettingsCard>
+                    <toolkit:SettingsCard Description="Asks before sending a message that mentions an attachment but has none" Header="Remind me about forgotten attachments">
+                        <toolkit:SettingsCard.HeaderIcon>
+                            <FontIcon Glyph="&#xE723;" />
+                        </toolkit:SettingsCard.HeaderIcon>
+                        <ToggleSwitch x:Name="AttachmentReminderSwitch" Toggled="AttachmentReminderSwitch_Toggled" />
+                    </toolkit:SettingsCard>
                     <toolkit:SettingsCard Description="Sent mail waits this long, with an Undo button, before it goes" Header="Undo send">
                         <toolkit:SettingsCard.HeaderIcon>
                             <FontIcon Glyph="&#xE7A7;" />
@@ -487,6 +523,23 @@
                         </toolkit:SettingsCard.HeaderIcon>
                         <ToggleSwitch x:Name="NewMailAlertsSwitch" Toggled="NewMailAlertsSwitch_Toggled" />
                     </toolkit:SettingsCard>
+                    <toolkit:SettingsExpander Description="No mail or package notifications at these times. Event reminders still come." Header="Quiet hours">
+                        <toolkit:SettingsExpander.HeaderIcon>
+                            <FontIcon Glyph="&#xE708;" />
+                        </toolkit:SettingsExpander.HeaderIcon>
+                        <ToggleSwitch x:Name="QuietHoursSwitch" Toggled="QuietHoursSwitch_Toggled" />
+                        <toolkit:SettingsExpander.Items>
+                            <toolkit:SettingsCard x:Name="QuietFromCard" Header="Quiet from">
+                                <ComboBox x:Name="QuietFromCombo" />
+                            </toolkit:SettingsCard>
+                            <toolkit:SettingsCard x:Name="QuietUntilCard" Header="Quiet until">
+                                <ComboBox x:Name="QuietUntilCombo" />
+                            </toolkit:SettingsCard>
+                            <toolkit:SettingsCard x:Name="QuietWeekendsCard" Description="Saturday and Sunday, day and night" Header="Quiet all weekend">
+                                <ToggleSwitch x:Name="QuietWeekendsSwitch" Toggled="QuietWeekendsSwitch_Toggled" />
+                            </toolkit:SettingsCard>
+                        </toolkit:SettingsExpander.Items>
+                    </toolkit:SettingsExpander>
                     <toolkit:SettingsCard Description="Up to three. Reply adds a box to answer without opening Moth." Header="Buttons on new mail">
                         <toolkit:SettingsCard.HeaderIcon>
                             <FontIcon Glyph="&#xE8BD;" />

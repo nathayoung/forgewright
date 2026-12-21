@@ -81,6 +81,7 @@
                 Padding="8,6"
                 HorizontalAlignment="Stretch"
                 HorizontalContentAlignment="Stretch"
+                AutomationProperties.Name="{x:Bind Spoken}"
                 Click="Birthday_Click"
                 Style="{StaticResource SubtleButtonStyle}"
                 Tag="{x:Bind Person}">
@@ -225,6 +226,7 @@
                 </Button>
                 <Button
                     Grid.Column="2"
+                    AutomationProperties.Name="New contact"
                     Click="New_Click"
                     Style="{StaticResource AccentButtonStyle}"
                     ToolTipService.ToolTip="Add a person">
@@ -347,6 +349,7 @@
                     HorizontalAlignment="Stretch">
                     <Button
                         x:Name="BackButton"
+                        AutomationProperties.Name="All people"
                         Margin="0,0,0,12"
                         Click="Back_Click"
                         Style="{StaticResource SubtleButtonStyle}"
@@ -410,6 +413,7 @@
                             </SplitButton.Flyout>
                         </SplitButton>
                         <Button
+                            AutomationProperties.Name="Email"
                             Click="Email_Click"
                             IsEnabled="{x:Bind ViewModel.Selected.HasEmail, Mode=OneWay}"
                             Style="{StaticResource AccentButtonStyle}">
