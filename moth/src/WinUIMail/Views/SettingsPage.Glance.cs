@@ -53,11 +53,10 @@ public sealed partial class SettingsPage
 
         GlanceGrid.Children.Clear();
         GlanceGrid.RowDefinitions.Clear();
-        var secondary = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"];
         for (var i = 0; i < _glance.Count; i++)
         {
             GlanceGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            var label = new TextBlock { Text = _glance[i].Label, Foreground = secondary };
+            var label = new TextBlock { Text = _glance[i].Label }.Follow(TextBlock.ForegroundProperty, "TextFillColorSecondaryBrush");
             var value = new TextBlock { Text = _glance[i].Value, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
             Grid.SetRow(label, i);
             Grid.SetRow(value, i);

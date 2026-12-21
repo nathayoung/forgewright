@@ -972,10 +972,17 @@
                             </Grid>
                         </Button>
                         <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                            <TextBlock IsTextSelectionEnabled="True" TextTrimming="CharacterEllipsis">
+                            <!-- The link takes its color from this text (ColorSenderLink): links don't follow theme changes. -->
+                            <TextBlock
+                                x:Name="SenderText"
+                                ActualThemeChanged="SenderText_ActualThemeChanged"
+                                Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                IsTextSelectionEnabled="True"
+                                Loaded="SenderText_Loaded"
+                                TextTrimming="CharacterEllipsis">
                                 <Hyperlink
+                                    x:Name="SenderLink"
                                     Click="SenderName_Click"
-                                    Foreground="{ThemeResource TextFillColorPrimaryBrush}"
                                     IsTabStop="False"
                                     UnderlineStyle="None">
                                     <Run FontWeight="SemiBold" Text="{x:Bind ViewModel.ReadingMessage.FromName, Mode=OneWay, FallbackValue=''}" />

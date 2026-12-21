@@ -1,3 +1,4 @@
+using WinUIMail.Services;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using WinUIMail.Core.Contacts;
@@ -58,10 +59,9 @@ public static class ContactEditor
         var notes = new TextBox { Header = "Notes", AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 64, Text = contact.Notes ?? "" };
         var problem = new TextBlock
         {
-            Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["SystemFillColorCriticalBrush"],
             TextWrapping = TextWrapping.Wrap,
             Visibility = Visibility.Collapsed,
-        };
+        }.Follow(TextBlock.ForegroundProperty, "SystemFillColorCriticalBrush");
 
         var names = new Grid { ColumnSpacing = 12 };
         names.ColumnDefinitions.Add(new ColumnDefinition());

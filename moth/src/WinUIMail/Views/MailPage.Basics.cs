@@ -53,8 +53,8 @@ public sealed partial class MailPage
         {
             Text = text,
             IconSource = new FontIconSource { Glyph = glyph },
-            Background = (Brush)Application.Current.Resources[brush],
-            Foreground = (Brush)Application.Current.Resources["TextOnAccentFillColorPrimaryBrush"],
+            Background = ThemeBrushes.Get(brush, ActualTheme),
+            Foreground = ThemeBrushes.Get("TextOnAccentFillColorPrimaryBrush", ActualTheme),
         };
         item.Invoked += async (_, args) =>
         {

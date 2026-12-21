@@ -1,3 +1,4 @@
+using WinUIMail.Services;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using WinUIMail.Core;
@@ -41,10 +42,9 @@ public static class RuleEditor
         var stop = new CheckBox { Content = "Don't run later rules on these messages", IsChecked = rule.StopAfter };
         var problem = new TextBlock
         {
-            Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["SystemFillColorCriticalBrush"],
             TextWrapping = TextWrapping.Wrap,
             Visibility = Visibility.Collapsed,
-        };
+        }.Follow(TextBlock.ForegroundProperty, "SystemFillColorCriticalBrush");
 
         async Task FillFoldersAsync()
         {

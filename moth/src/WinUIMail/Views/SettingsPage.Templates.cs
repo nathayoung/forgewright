@@ -56,11 +56,10 @@ public sealed partial class SettingsPage
 
     private void Fill(StackPanel panel, IReadOnlyList<MessageTemplate> items, string empty)
     {
-        var secondary = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"];
         panel.Children.Clear();
         if (items.Count == 0)
         {
-            panel.Children.Add(new TextBlock { Text = empty, TextWrapping = TextWrapping.Wrap, Foreground = secondary });
+            panel.Children.Add(new TextBlock { Text = empty, TextWrapping = TextWrapping.Wrap }.Follow(TextBlock.ForegroundProperty, "TextFillColorSecondaryBrush"));
             return;
         }
 
@@ -79,8 +78,7 @@ public sealed partial class SettingsPage
                 Text = preview.Length > 90 ? preview[..90] + "…" : preview,
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
-                Foreground = secondary,
-            });
+            }.Follow(TextBlock.ForegroundProperty, "TextFillColorSecondaryBrush"));
             row.Children.Add(text);
 
             var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };

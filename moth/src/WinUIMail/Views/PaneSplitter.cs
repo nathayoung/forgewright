@@ -1,3 +1,4 @@
+using WinUIMail.Services;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -25,7 +26,7 @@ public sealed partial class PaneSplitter : Grid
     {
         // Transparent (not null) so the whole strip is hit-testable.
         Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        _line.Fill = (Brush)Application.Current.Resources["DividerStrokeColorDefaultBrush"];
+        _line.Follow(Shape.FillProperty, "DividerStrokeColorDefaultBrush");
         Children.Add(_line);
         IsTabStop = false;
         ApplyOrientation();

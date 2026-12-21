@@ -1,3 +1,4 @@
+using WinUIMail.Services;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using WinUIMail.Core.Todo;
@@ -41,9 +42,8 @@ public static class TaskEditor
         {
             Text = "Google Tasks has no stars, so a star on a Google task is kept on this PC only.",
             TextWrapping = TextWrapping.Wrap,
-            Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
             Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
-        };
+        }.Follow(TextBlock.ForegroundProperty, "TextFillColorSecondaryBrush");
         void ShowStarNote() => starNote.Visibility = list.SelectedIndex >= 0 && !lists[list.SelectedIndex].SyncsStars
             ? Visibility.Visible : Visibility.Collapsed;
         list.SelectionChanged += (_, _) => ShowStarNote();
@@ -51,10 +51,9 @@ public static class TaskEditor
 
         var problem = new TextBlock
         {
-            Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["SystemFillColorCriticalBrush"],
             TextWrapping = TextWrapping.Wrap,
             Visibility = Visibility.Collapsed,
-        };
+        }.Follow(TextBlock.ForegroundProperty, "SystemFillColorCriticalBrush");
 
         var panel = new StackPanel { Spacing = 12, MinWidth = 380 };
         panel.Children.Add(title);

@@ -1,3 +1,4 @@
+using WinUIMail.Services;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -97,10 +98,9 @@ public sealed partial class PackagesPage : Page
         var name = new TextBox { Header = "Name (optional)", PlaceholderText = "For example New headphones" };
         var problem = new TextBlock
         {
-            Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["SystemFillColorCriticalBrush"],
             TextWrapping = TextWrapping.Wrap,
             Visibility = Visibility.Collapsed,
-        };
+        }.Follow(TextBlock.ForegroundProperty, "SystemFillColorCriticalBrush");
         var dialog = new ContentDialog
         {
             XamlRoot = XamlRoot,

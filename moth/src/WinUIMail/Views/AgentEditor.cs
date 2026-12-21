@@ -1,3 +1,4 @@
+using WinUIMail.Services;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.UI.Xaml;
@@ -22,8 +23,7 @@ internal static class AgentEditor
         {
             Visibility = Visibility.Collapsed,
             TextWrapping = TextWrapping.Wrap,
-            Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["SystemFillColorCriticalBrush"],
-        };
+        }.Follow(TextBlock.ForegroundProperty, "SystemFillColorCriticalBrush");
 
         var panel = new StackPanel { Spacing = 12, Width = 420 };
         panel.Children.Add(name);
