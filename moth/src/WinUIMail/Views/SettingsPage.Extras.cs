@@ -63,6 +63,9 @@ public sealed partial class SettingsPage
         };
     }
 
+    private void MatchCalendarColorsSwitch_Toggled(object sender, RoutedEventArgs e) =>
+        _settings.MatchCalendarColors = MatchCalendarColorsSwitch.IsOn;
+
     private void LiveInboxSwitch_Toggled(object sender, RoutedEventArgs e)
     {
         _settings.LiveInbox = LiveInboxSwitch.IsOn;

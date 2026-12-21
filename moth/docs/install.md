@@ -58,6 +58,12 @@ the same address.
 To update Moth later, pull the latest `develop` (or `master`) and run the same command again.
 Each build gets a higher version number, so Windows treats it as an update and keeps your data.
 
+## If Moth isn't in the widget list
+
+Moth's **Coming up** widget is on the Windows widgets board (**Win + W**, then **+**). If Moth isn't listed there,
+Windows is still using an old list. In Task Manager, end **WidgetsPlatformRuntime** and **Windows Widgets**, or sign
+out of Windows and back in, then open the board again.
+
 ## Getting the installer from GitHub instead
 
 Every release tag (for example `v0.1.0.0`) makes GitHub build installers for x64 and ARM64 and

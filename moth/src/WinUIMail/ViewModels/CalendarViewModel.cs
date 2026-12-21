@@ -19,8 +19,8 @@ public sealed partial class CalendarViewModel : ObservableObject
 {
     /// <summary>How often calendars are refreshed while the app is open.</summary>
 
-    /// <summary>Colors for calendars that don't come with one.</summary>
-    private static readonly string[] FallbackColors = ["#0078D4", "#8764B8", "#038387", "#CA5010", "#498205", "#C239B3"];
+    /// <summary>For an event whose calendar isn't known.</summary>
+    private const string UnknownCalendarColor = "#0078D4";
 
     private readonly CalendarService _calendar;
     private readonly MailService _mail;
@@ -34,6 +34,8 @@ public sealed partial class CalendarViewModel : ObservableObject
         _calendar = calendar;
         _mail = mail;
         _settings = settings;
+        settings.AccountColorChanged += (_, _) => ColorsChanged();
+        settings.MatchCalendarColorsChanged += (_, _) => ColorsChanged();
         var today = Today;
         SelectedDay = today;
         VisibleMonth = new DateOnly(today.Year, today.Month, 1);
@@ -341,13 +343,13 @@ public sealed partial class CalendarViewModel : ObservableObject
             _calendars = [];
             CalendarAccounts.Clear();
             Problems.Clear();
-            var colorIndex = 0;
+            var colors = CalendarColors.Assign(calendars, _settings.GetAccountColor, _settings.MatchCalendarColors);
             foreach (var account in _accounts.Where(_calendar.Supports))
             {
                 var toggles = new List<CalendarToggleItem>();
                 foreach (var c in calendars.Where(c => c.AccountId == account.Id))
                 {
-                    var color = ParseColor(c.DisplayColor) ?? ParseColor(FallbackColors[colorIndex++ % FallbackColors.Length])!.Value;
+                    var color = ParseColor(colors[c.Id])!.Value;
                     _calendars[c.Id] = (c, color, account.EmailAddress);
                     toggles.Add(new CalendarToggleItem(c, color, OnCalendarToggledAsync));
                 }
@@ -400,12 +402,30 @@ public sealed partial class CalendarViewModel : ObservableObject
     {
         var found = _calendars.TryGetValue(e.CalendarId, out var c);
         return new CalendarEventItem(e, found ? c.Info : null, found ? c.Email : "",
-            found ? c.Color : ParseColor(FallbackColors[0])!.Value);
+            found ? c.Color : ParseColor(UnknownCalendarColor)!.Value);
     }
 
-    /// <summary>Sets a calendar's color (#RRGGBB), or null to use the provider's color again.</summary>
+    /// <summary>Whether this calendar shares its account's color, so changing one changes both.</summary>
+    public bool FollowsAccountColor(CalendarToggleItem item) => CalendarColors.FollowsAccount(item.Calendar, _settings.MatchCalendarColors);
+
+    /// <summary>A color was changed in Settings. Nothing to redraw before the page was first opened.</summary>
+    private void ColorsChanged()
+    {
+        if (_loaded) _ = ReloadAsync();
+        _ = Widgets.MothWidgetProvider.Instance.RefreshAllAsync();
+    }
+
+    /// <summary>
+    /// Sets a calendar's color (#RRGGBB), or null to use the provider's color again. For a calendar that shares its
+    /// account's color, this sets the account's.
+    /// </summary>
     public async Task SetCalendarColorAsync(CalendarToggleItem item, string? hex)
     {
+        if (hex is not null && FollowsAccountColor(item))
+        {
+            _settings.SetAccountColor(item.Calendar.AccountId, hex); // raises AccountColorChanged, which redraws
+            return;
+        }
         await _calendar.SetCalendarColorAsync(item.Calendar.Id, hex);
         await ReloadAsync();
     }

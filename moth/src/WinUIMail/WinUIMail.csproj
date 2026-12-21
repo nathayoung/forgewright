@@ -24,7 +24,8 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Content Include="Assets\**\*.png" />
+    <!-- Copied to the build folder too: scripts/run-app.ps1 installs Moth Dev from there. -->
+    <Content Include="Assets\**\*.png" CopyToOutputDirectory="PreserveNewest" />
     <!-- Sign-in app IDs (not in git; see docs/sign-in-setup.md). Packaged with the app when present. -->
     <Content Include="oauth-clients.json" Condition="Exists('oauth-clients.json')" CopyToOutputDirectory="PreserveNewest" />
     <Manifest Include="$(ApplicationManifest)" />

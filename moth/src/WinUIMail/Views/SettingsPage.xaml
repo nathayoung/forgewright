@@ -507,6 +507,12 @@
                     </toolkit:SettingsCard.HeaderIcon>
                     <ComboBox x:Name="CalendarSyncCombo" />
                 </toolkit:SettingsCard>
+                <toolkit:SettingsCard Description="An account's main calendar uses the account's color; changing one changes both. Its other calendars keep their own." Header="Match calendar colors to accounts">
+                    <toolkit:SettingsCard.HeaderIcon>
+                        <FontIcon Glyph="&#xE790;" />
+                    </toolkit:SettingsCard.HeaderIcon>
+                    <ToggleSwitch x:Name="MatchCalendarColorsSwitch" Toggled="MatchCalendarColorsSwitch_Toggled" />
+                </toolkit:SettingsCard>
                 <toolkit:SettingsCard Header="New events last">
                     <toolkit:SettingsCard.HeaderIcon>
                         <FontIcon Glyph="&#xE823;" />
