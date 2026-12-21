@@ -395,6 +395,7 @@ public sealed partial class MainWindow : Window
     /// <summary>Marks the open page in the menu. Folders and Settings are marked by NavigationView itself.</summary>
     private void ShowOpenPage(object sender, NavigationEventArgs e)
     {
+        ShowSearchKind();
         Mark(CalendarMark, CalendarButton, IsOnCalendar);
         Mark(PeopleMark, PeopleButton, IsOnPeople);
         Mark(TasksMark, TasksButton, IsOnTasks);
@@ -463,17 +464,62 @@ public sealed partial class MainWindow : Window
         NavView.IsPaneOpen = !NavView.IsPaneOpen;
     }
 
-    /// <summary>Enter or the search icon: search now, and show the results if Settings is open.</summary>
+    /// <summary>In Settings the search box finds settings; going back to another page brings back the mail search.</summary>
+    private void ShowSearchKind()
+    {
+        var name = IsOnSettings ? "Search settings" : "Search mail";
+        if (SearchBox.PlaceholderText == name) return;
+        SearchBox.PlaceholderText = name;
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(SearchBox, name);
+        SearchBox.ItemsSource = null;
+        SearchBox.Text = IsOnSettings ? "" : ViewModel.SearchText;
+    }
+
+    private void SearchBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
+    {
+        if (ContentFrame.Content is not SettingsPage page)
+        {
+            ViewModel.SearchText = sender.Text;
+            return;
+        }
+
+        var text = sender.Text.Trim();
+        if (text.Length == 0)
+        {
+            sender.ItemsSource = null;
+            return;
+        }
+
+        var matches = page.FindSettings(text).ToList();
+        if (ViewModel.HasAccounts) matches.Add(new SettingsMatch(new("", $"Search mail for \u201C{text}\u201D")));
+        sender.ItemsSource = matches;
+    }
+
+    /// <summary>Enter, the search icon or a line under the box: go to the setting, or search mail now.</summary>
     private async void SearchBox_QuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
     {
+        if (ContentFrame.Content is SettingsPage page)
+        {
+            if (string.IsNullOrWhiteSpace(args.QueryText)) return;
+            if ((args.ChosenSuggestion as SettingsMatch ?? page.FindSettings(args.QueryText).FirstOrDefault()) is { Card: not null } match)
+            {
+                sender.Text = "";
+                sender.IsSuggestionListOpen = false;
+                page.ShowSetting(match);
+                return;
+            }
+        }
+
         if (!ViewModel.HasAccounts) return;
+        var query = args.QueryText;
+        ViewModel.SearchText = query; // typed in Settings, it isn't there yet
         if (ContentFrame.CurrentSourcePageType != typeof(MailPage))
         {
             NavView.SelectedItem = ViewModel.SelectedFolder;
             ContentFrame.Navigate(typeof(MailPage), null, new EntranceNavigationTransitionInfo());
         }
 
-        await ViewModel.SearchNowAsync(args.QueryText);
+        await ViewModel.SearchNowAsync(query);
     }
 
     private void SyncErrorBar_Closed(InfoBar sender, InfoBarClosedEventArgs args)

@@ -36,7 +36,6 @@ public sealed partial class SettingsPage
             new("Import and export", "\uE8B5", TransferSection),
             new("Keyboard", "\uE765", KeyboardSection),
             new("Agents", "\uE99A", AgentsSection),
-            new("About", "\uE897", AboutSection),
         ];
         SectionList.ItemsSource = SectionCombo.ItemsSource = _sections;
         ShowSection(OpenAt ?? _settings.SettingsSection);

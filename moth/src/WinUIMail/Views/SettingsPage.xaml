@@ -93,6 +93,16 @@
 
                 <!-- ===== Overview ===== -->
                 <StackPanel x:Name="OverviewSection" Spacing="4" Visibility="Collapsed">
+                    <toolkit:SettingsCard Description="Mail, calendar and packages for Windows" Header="Moth">
+                        <toolkit:SettingsCard.HeaderIcon>
+                            <ImageIcon Source="ms-appx:///Assets/Square44x44Logo.targetsize-24_altform-unplated.png" />
+                        </toolkit:SettingsCard.HeaderIcon>
+                        <TextBlock
+                            x:Name="VersionText"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            IsTextSelectionEnabled="True" />
+                    </toolkit:SettingsCard>
+
                     <!-- A quick reference of how Moth is set up right now (like Windows Settings > System > About). -->
                     <toolkit:SettingsExpander
                         Description="How Moth is set up right now. Change any of these in the other sections."
@@ -806,19 +816,6 @@
                             </toolkit:SettingsCard>
                         </toolkit:SettingsExpander.Items>
                     </toolkit:SettingsExpander>
-                </StackPanel>
-
-                <!-- ===== About ===== -->
-                <StackPanel x:Name="AboutSection" Spacing="4" Visibility="Collapsed">
-                    <toolkit:SettingsCard Description="Mail, calendar and packages for Windows" Header="Moth">
-                        <toolkit:SettingsCard.HeaderIcon>
-                            <ImageIcon Source="ms-appx:///Assets/Square44x44Logo.targetsize-24_altform-unplated.png" />
-                        </toolkit:SettingsCard.HeaderIcon>
-                        <TextBlock
-                            x:Name="VersionText"
-                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                            IsTextSelectionEnabled="True" />
-                    </toolkit:SettingsCard>
                 </StackPanel>
             </StackPanel>
         </ScrollViewer>

@@ -48,12 +48,17 @@ public static class WindowsShell
         }
     }
 
+    // Two changes at once make Windows refuse one of them, and opening Settings asks for the same menu again.
+    private static readonly SemaphoreSlim JumpListGate = new(1, 1);
+    private static (bool Packages, bool People, bool Tasks)? _jumpListShown;
+
     /// <summary>Puts New mail, Calendar, Packages, People and Tasks in the taskbar icon's right-click menu.</summary>
     public static async Task SetUpJumpListAsync(bool packages, bool people = false, bool tasks = false)
     {
+        await JumpListGate.WaitAsync();
         try
         {
-            if (!JumpList.IsSupported()) return;
+            if (_jumpListShown == (packages, people, tasks) || !JumpList.IsSupported()) return;
             var list = await JumpList.LoadCurrentAsync();
             list.SystemGroupKind = JumpListSystemGroupKind.None;
             list.Items.Clear();
@@ -63,10 +68,15 @@ public static class WindowsShell
             if (people) list.Items.Add(Item(PeopleArgument, "People", "Open your contacts"));
             if (tasks) list.Items.Add(Item(TasksArgument, "Tasks", "Open your to-do lists"));
             await list.SaveAsync();
+            _jumpListShown = (packages, people, tasks);
         }
         catch (Exception ex)
         {
             CrashReporter.Report(ex, "Taskbar menu");
+        }
+        finally
+        {
+            JumpListGate.Release();
         }
 
         static JumpListItem Item(string argument, string name, string description)
