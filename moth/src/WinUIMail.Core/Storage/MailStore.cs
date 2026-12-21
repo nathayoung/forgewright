@@ -25,12 +25,8 @@ public sealed partial class MailStore
         }.ToString();
     }
 
-    private async Task<SqliteConnection> OpenAsync(CancellationToken ct)
-    {
-        var connection = new SqliteConnection(_connectionString);
-        await connection.OpenAsync(ct).ConfigureAwait(false);
-        return connection;
-    }
+    private Task<SqliteConnection> OpenAsync(CancellationToken ct) =>
+        BackgroundConnection.OpenAsync(_connectionString, ct);
 
     /// <summary>Creates or upgrades the schema. Call once at startup.</summary>
     public async Task InitializeAsync(CancellationToken ct = default)
@@ -443,6 +439,23 @@ public sealed partial class MailStore
         cmd.Parameters.AddWithValue("$f", folderId);
         cmd.Parameters.AddWithValue("$seen", (int)MessageFlags.Seen);
         return Convert.ToInt32(await cmd.ExecuteScalarAsync(ct).ConfigureAwait(false));
+    }
+
+    /// <summary>Unread messages per folder of an account, in one query. Folders without unread mail are left out.</summary>
+    public async Task<IReadOnlyDictionary<long, int>> GetUnreadCountsAsync(Guid accountId, CancellationToken ct = default)
+    {
+        await using var db = await OpenAsync(ct).ConfigureAwait(false);
+        await using var cmd = db.CreateCommand();
+        cmd.CommandText = """
+            SELECT m.folder_id, COUNT(*) FROM folders f JOIN messages m ON m.folder_id = f.id
+            WHERE f.account_id = $a AND (m.flags & $seen) = 0 GROUP BY m.folder_id;
+            """;
+        cmd.Parameters.AddWithValue("$a", accountId.ToString());
+        cmd.Parameters.AddWithValue("$seen", (int)MessageFlags.Seen);
+        var counts = new Dictionary<long, int>();
+        await using var r = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        while (await r.ReadAsync(ct).ConfigureAwait(false)) counts[r.GetInt64(0)] = r.GetInt32(1);
+        return counts;
     }
 
     public async Task UpdateFlagsAsync(long folderId, IReadOnlyDictionary<uint, MessageFlags> flagsByUid, CancellationToken ct = default)

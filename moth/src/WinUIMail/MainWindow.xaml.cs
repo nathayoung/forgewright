@@ -20,6 +20,9 @@ public sealed partial class MainWindow : Window
         Outbox = App.Services.GetRequiredService<OutboxViewModel>();
         InitializeComponent();
 
+        // The window shows before the local databases are ready; its pages can't be opened until then.
+        NavView.IsHitTestVisible = false;
+
         // Draw our own title bar over the Mica backdrop.
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
@@ -95,6 +98,9 @@ public sealed partial class MainWindow : Window
 
     private bool _loadStarted;
 
+    /// <summary>The accounts have been read, so having none means there are none.</summary>
+    private bool _accountsLoaded;
+
     /// <summary>Loads accounts and starts checking mail, once, whether or not the window is showing.</summary>
     public void EnsureLoaded()
     {
@@ -105,9 +111,13 @@ public sealed partial class MainWindow : Window
 
     private async Task LoadAsync()
     {
+        // When the databases can't be opened, App shows why.
+        if (!await App.AreStoresReadyAsync()) return;
+        NavView.IsHitTestVisible = true;
         try
         {
             await ViewModel.LoadCommand.ExecuteAsync(null);
+            _accountsLoaded = true;
             SyncNavigationWithViewModel();
         }
         catch (Exception ex)
@@ -289,7 +299,7 @@ public sealed partial class MainWindow : Window
             accelerator.Invoked += (_, args) =>
             {
                 args.Handled = true;
-                action();
+                if (App.StoresReady.IsCompletedSuccessfully) action();
             };
             RootGrid.KeyboardAccelerators.Add(accelerator);
         }
@@ -339,6 +349,9 @@ public sealed partial class MainWindow : Window
         EnsureLoaded();
         SyncNavigationWithViewModel();
     }
+
+    /// <summary>The window is up, so <see cref="ShowError"/> can show its dialog.</summary>
+    public bool CanShowError => RootGrid.IsLoaded;
 
     /// <summary>Shows an unexpected error in a dialog with its full text, so it can be copied and reported.</summary>
     public async void ShowError(string details)
@@ -399,6 +412,7 @@ public sealed partial class MainWindow : Window
 
         if (!ViewModel.HasAccounts)
         {
+            if (!_accountsLoaded) return; // still starting: don't flash the welcome page
             NavView.SelectedItem = null;
             if (ContentFrame.CurrentSourcePageType != typeof(WelcomePage))
             {

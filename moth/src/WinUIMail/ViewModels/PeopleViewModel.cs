@@ -315,6 +315,7 @@ public sealed partial class PeopleViewModel : ObservableObject
         {
             var mail = await _mail.GetMailWithAsync(item.Contact.Emails.Select(e => e.Value), limit);
             if (!ReferenceEquals(item, Selected)) return;
+            RecentMail.Clear(); // the same person may have been loaded twice at once
             foreach (var m in mail) RecentMail.Add(new RecentMailItem(m));
             HasRecentMail = RecentMail.Count > 0;
         }

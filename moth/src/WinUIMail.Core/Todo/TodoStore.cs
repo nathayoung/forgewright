@@ -53,12 +53,8 @@ public sealed class TodoStore
         }.ToString();
     }
 
-    private async Task<SqliteConnection> OpenAsync(CancellationToken ct)
-    {
-        var connection = new SqliteConnection(_connectionString);
-        await connection.OpenAsync(ct).ConfigureAwait(false);
-        return connection;
-    }
+    private Task<SqliteConnection> OpenAsync(CancellationToken ct) =>
+        Storage.BackgroundConnection.OpenAsync(_connectionString, ct);
 
     /// <summary>Raised after anything in the store changed.</summary>
     public event EventHandler? Changed;

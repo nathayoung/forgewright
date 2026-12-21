@@ -57,12 +57,8 @@ public sealed class PackageStore
         }.ToString();
     }
 
-    private async Task<SqliteConnection> OpenAsync(CancellationToken ct)
-    {
-        var connection = new SqliteConnection(_connectionString);
-        await connection.OpenAsync(ct).ConfigureAwait(false);
-        return connection;
-    }
+    private Task<SqliteConnection> OpenAsync(CancellationToken ct) =>
+        Storage.BackgroundConnection.OpenAsync(_connectionString, ct);
 
     /// <summary>Creates or upgrades the schema. Call once at startup.</summary>
     public async Task InitializeAsync(CancellationToken ct = default)

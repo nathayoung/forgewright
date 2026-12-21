@@ -309,11 +309,12 @@ public sealed partial class TasksViewModel : ObservableObject
 
     private async Task ReloadTasksAsync()
     {
-        Open.Clear();
-        Done.Clear();
+        // Read first, then replace the rows in one go: two reloads can overlap, and each must leave one set of rows.
         var list = SelectedList;
         if (list is null)
         {
+            Open.Clear();
+            Done.Clear();
             IsListEmpty = true;
             HasDone = false;
             return;
@@ -321,12 +322,18 @@ public sealed partial class TasksViewModel : ObservableObject
 
         if (list.IsFlaggedEmail)
         {
-            foreach (var m in await _mail.Store.GetFlaggedAsync()) Open.Add(new TaskRowItem(m));
+            var flagged = await _mail.Store.GetFlaggedAsync();
+            if (!ReferenceEquals(list, SelectedList)) return;
+            Open.Clear();
+            Done.Clear();
+            foreach (var m in flagged) Open.Add(new TaskRowItem(m));
         }
         else
         {
             var tasks = await _todo.Store.GetTasksAsync(list.Id);
             if (!ReferenceEquals(list, SelectedList)) return;
+            Open.Clear();
+            Done.Clear();
             foreach (var t in TodoSorting.Sort(tasks.Where(t => !t.IsCompleted), _settings.TaskSort)) Open.Add(new TaskRowItem(t, null));
             if (_settings.ShowCompletedTasks)
                 foreach (var t in tasks.Where(t => t.IsCompleted).OrderByDescending(t => t.CompletedUtc ?? t.UpdatedUtc)) Done.Add(new TaskRowItem(t, null));

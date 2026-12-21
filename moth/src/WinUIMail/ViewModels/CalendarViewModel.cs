@@ -372,6 +372,7 @@ public sealed partial class CalendarViewModel : ObservableObject
         var first = GridStart(VisibleMonth);
         var last = first.AddDays(41);
         var events = await _calendar.GetEventsAsync(first, last);
+        if (first != GridStart(VisibleMonth)) return; // moved on to another month meanwhile; that load fills the page
         _monthEvents = events.Select(ToItem).ToList();
 
         var today = Today;

@@ -43,7 +43,8 @@ public sealed class MicrosoftOAuthProvider : IOAuthProvider, ICalendarAccess, IF
     private static readonly ServerEndpoint PersonalSmtp = new("smtp-mail.outlook.com", 587, ConnectionSecurity.StartTls);
     private static readonly ServerEndpoint WorkSmtp = new("smtp.office365.com", 587, ConnectionSecurity.StartTls);
 
-    private readonly IPublicClientApplication _app;
+    /// <summary>Made on first use: loading MSAL takes a while, and Moth's window shouldn't wait for it.</summary>
+    private readonly Lazy<IPublicClientApplication> _app;
     private readonly Lazy<Task> _cacheReady;
 
     /// <param name="clientId">The Application (client) ID from the Microsoft Entra portal.</param>
@@ -51,17 +52,17 @@ public sealed class MicrosoftOAuthProvider : IOAuthProvider, ICalendarAccess, IF
     /// <param name="cacheDirectory">Where the encrypted token cache file lives.</param>
     public MicrosoftOAuthProvider(string clientId, Func<IntPtr> ownerWindow, string cacheDirectory)
     {
-        _app = PublicClientApplicationBuilder.Create(clientId)
+        _app = new(() => PublicClientApplicationBuilder.Create(clientId)
             .WithAuthority(AadAuthorityAudience.AzureAdAndPersonalMicrosoftAccount)
             .WithBroker(new BrokerOptions(BrokerOptions.OperatingSystems.Windows) { Title = "Moth" })
             .WithParentActivityOrWindow(ownerWindow)
-            .Build();
+            .Build());
 
         _cacheReady = new Lazy<Task>(async () =>
         {
             var storage = new StorageCreationPropertiesBuilder("msal-cache.bin", cacheDirectory).Build();
             var helper = await MsalCacheHelper.CreateAsync(storage).ConfigureAwait(false);
-            helper.RegisterCache(_app.UserTokenCache);
+            helper.RegisterCache(_app.Value.UserTokenCache);
         });
     }
 
@@ -74,7 +75,7 @@ public sealed class MicrosoftOAuthProvider : IOAuthProvider, ICalendarAccess, IF
         AuthenticationResult result;
         try
         {
-            result = await _app.AcquireTokenInteractive(Scopes)
+            result = await _app.Value.AcquireTokenInteractive(Scopes)
                 .WithPrompt(Prompt.SelectAccount)
                 .ExecuteAsync(ct)
                 .ConfigureAwait(false);
@@ -97,8 +98,8 @@ public sealed class MicrosoftOAuthProvider : IOAuthProvider, ICalendarAccess, IF
         try
         {
             var request = msalAccount is not null
-                ? _app.AcquireTokenSilent(Scopes, msalAccount)
-                : _app.AcquireTokenSilent(Scopes, account.EmailAddress);
+                ? _app.Value.AcquireTokenSilent(Scopes, msalAccount)
+                : _app.Value.AcquireTokenSilent(Scopes, account.EmailAddress);
             var result = await request.ExecuteAsync(ct).ConfigureAwait(false);
             return new OAuthToken(result.AccessToken);
         }
@@ -113,7 +114,7 @@ public sealed class MicrosoftOAuthProvider : IOAuthProvider, ICalendarAccess, IF
     {
         await _cacheReady.Value.ConfigureAwait(false);
         if (await FindAsync(account).ConfigureAwait(false) is { } msalAccount)
-            await _app.RemoveAsync(msalAccount).ConfigureAwait(false);
+            await _app.Value.RemoveAsync(msalAccount).ConfigureAwait(false);
     }
 
     public async Task<string> GetCalendarTokenAsync(MailAccount account, string? storedSecret, CancellationToken ct = default)
@@ -124,7 +125,7 @@ public sealed class MicrosoftOAuthProvider : IOAuthProvider, ICalendarAccess, IF
                 $"Microsoft needs you to sign in to {account.EmailAddress} again: Settings > Add account > Sign in with Microsoft.");
         try
         {
-            var result = await _app.AcquireTokenSilent(CalendarScopes, msalAccount).ExecuteAsync(ct).ConfigureAwait(false);
+            var result = await _app.Value.AcquireTokenSilent(CalendarScopes, msalAccount).ExecuteAsync(ct).ConfigureAwait(false);
             return result.AccessToken;
         }
         catch (MsalUiRequiredException ex)
@@ -138,7 +139,7 @@ public sealed class MicrosoftOAuthProvider : IOAuthProvider, ICalendarAccess, IF
     {
         await _cacheReady.Value.ConfigureAwait(true);
         var msalAccount = await FindAsync(account).ConfigureAwait(true);
-        var request = _app.AcquireTokenInteractive(CalendarScopes);
+        var request = _app.Value.AcquireTokenInteractive(CalendarScopes);
         request = msalAccount is not null ? request.WithAccount(msalAccount) : request.WithLoginHint(account.EmailAddress);
         AuthenticationResult result;
         try
@@ -166,7 +167,7 @@ public sealed class MicrosoftOAuthProvider : IOAuthProvider, ICalendarAccess, IF
                 $"Microsoft needs you to sign in to {account.EmailAddress} again: Settings > Add account > Sign in with Microsoft.");
         try
         {
-            var result = await _app.AcquireTokenSilent(FeatureScopes(feature), msalAccount).ExecuteAsync(ct).ConfigureAwait(false);
+            var result = await _app.Value.AcquireTokenSilent(FeatureScopes(feature), msalAccount).ExecuteAsync(ct).ConfigureAwait(false);
             return result.AccessToken;
         }
         catch (MsalUiRequiredException ex)
@@ -181,7 +182,7 @@ public sealed class MicrosoftOAuthProvider : IOAuthProvider, ICalendarAccess, IF
     {
         await _cacheReady.Value.ConfigureAwait(true);
         var msalAccount = await FindAsync(account).ConfigureAwait(true);
-        var request = _app.AcquireTokenInteractive(FeatureScopes(feature));
+        var request = _app.Value.AcquireTokenInteractive(FeatureScopes(feature));
         request = msalAccount is not null ? request.WithAccount(msalAccount) : request.WithLoginHint(account.EmailAddress);
         AuthenticationResult result;
         try
@@ -201,6 +202,6 @@ public sealed class MicrosoftOAuthProvider : IOAuthProvider, ICalendarAccess, IF
     }
 
     private async Task<IAccount?> FindAsync(MailAccount account) =>
-        (await _app.GetAccountsAsync().ConfigureAwait(false))
+        (await _app.Value.GetAccountsAsync().ConfigureAwait(false))
             .FirstOrDefault(a => string.Equals(a.Username, account.EmailAddress, StringComparison.OrdinalIgnoreCase));
 }

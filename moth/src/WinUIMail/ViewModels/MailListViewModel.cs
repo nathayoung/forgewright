@@ -29,6 +29,9 @@ public sealed partial class MailListViewModel(MailService mail, Services.AppSett
     /// <summary>Counts list changes (folder opened, search run), so a slow load can tell it is out of date.</summary>
     private int _listVersion;
 
+    /// <summary>Counts finished message actions (read, flag, move, delete), so a refresh never puts back what they changed.</summary>
+    private int _actionsDone;
+
     /// <summary>The words being searched for, or null when a folder is shown.</summary>
     private string? _searchQuery;
 
@@ -237,6 +240,7 @@ public sealed partial class MailListViewModel(MailService mail, Services.AppSett
         if (version != _listVersion) return; // another folder or a search was opened meanwhile
         foreach (var row in rows) Messages.Add(NewItem(row));
         IsEmpty = Messages.Count == 0;
+        Services.StartupTimer.MarkWhenDrawn(Services.StartupTimer.Inbox);
     }
 
     private static MessageItem NewItem(Row row) => new(row.Summary, row.Folder.AccountBrush, row.Folder.AccountEmail, row.Members)
@@ -410,8 +414,15 @@ public sealed partial class MailListViewModel(MailService mail, Services.AppSett
     {
         if (Folder is null && !IsSearching) return;
         var version = _listVersion;
-        var fresh = await FetchAsync();
-        if (version != _listVersion) return; // the user moved to another folder or search meanwhile
+        IReadOnlyList<Row> fresh;
+        int actions;
+        do
+        {
+            actions = _actionsDone;
+            fresh = await FetchAsync();
+            if (version != _listVersion) return; // the user moved to another folder or search meanwhile
+        }
+        while (actions != _actionsDone); // a message was read, moved or deleted during the read: what was read is old
 
         // A row is the same row if it shares a message with it (a conversation that got a reply keeps its row).
         var byMember = new Dictionary<long, MessageItem>();
@@ -1074,6 +1085,10 @@ public sealed partial class MailListViewModel(MailService mail, Services.AppSett
         catch (Exception ex)
         {
             ErrorMessage = MailErrorMessages.Describe(ex);
+        }
+        finally
+        {
+            _actionsDone++;
         }
     }
 }
