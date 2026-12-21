@@ -244,31 +244,6 @@ public sealed partial class AppSettings
     /// <summary>Raised with the account's id after its color changes.</summary>
     public event EventHandler<Guid>? AccountColorChanged;
 
-    /// <summary>Light, dark, or <see cref="ElementTheme.Default"/> to follow Windows.</summary>
-    public ElementTheme Theme
-    {
-        get => _values[ThemeKey] is int i && Enum.IsDefined((ElementTheme)i) ? (ElementTheme)i : ElementTheme.Default;
-        set
-        {
-            _values[ThemeKey] = (int)value;
-            ApplyTheme();
-        }
-    }
-
-    /// <summary>Puts <see cref="Theme"/> on the window (the main window if none is given), title bar buttons included.</summary>
-    public void ApplyTheme(Window? window = null)
-    {
-        window ??= App.MainWindow;
-        if (window is null) return;
-        if (window.Content is FrameworkElement root) root.RequestedTheme = Theme;
-        window.AppWindow.TitleBar.PreferredTheme = Theme switch
-        {
-            ElementTheme.Light => Microsoft.UI.Windowing.TitleBarTheme.Light,
-            ElementTheme.Dark => Microsoft.UI.Windowing.TitleBarTheme.Dark,
-            _ => Microsoft.UI.Windowing.TitleBarTheme.UseDefaultAppMode,
-        };
-    }
-
     public ReadingPanePosition ReadingPane
     {
         get => _values[ReadingPaneKey] is int i && Enum.IsDefined((ReadingPanePosition)i) ? (ReadingPanePosition)i : ReadingPanePosition.Right;

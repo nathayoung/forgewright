@@ -29,6 +29,7 @@ public sealed partial class SettingsPage : Page
             ElementTheme.Dark => 2,
             _ => 0,
         };
+        BackdropCombo.SelectedIndex = (int)_settings.Backdrop;
         ReadingPaneCombo.SelectedIndex = (int)_settings.ReadingPane;
         DensityCombo.SelectedIndex = (int)_settings.ListDensity;
         MarkReadCombo.SelectedIndex = (int)_settings.MarkRead;
@@ -162,6 +163,11 @@ public sealed partial class SettingsPage : Page
             2 => ElementTheme.Dark,
             _ => ElementTheme.Default,
         };
+    }
+
+    private void BackdropCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (BackdropCombo.SelectedIndex >= 0) _settings.Backdrop = (WindowBackdrop)BackdropCombo.SelectedIndex;
     }
 
     private void ReadingPaneCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)

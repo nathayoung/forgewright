@@ -150,6 +150,18 @@
                         <x:String>Dark</x:String>
                     </ComboBox>
                 </toolkit:SettingsCard>
+                <toolkit:SettingsCard Description="Mica takes a tint from your desktop picture. Acrylic is see-through while the window is in use. Both need Transparency effects on in Windows Settings." Header="Window background">
+                    <toolkit:SettingsCard.HeaderIcon>
+                        <FontIcon Glyph="&#xE737;" />
+                    </toolkit:SettingsCard.HeaderIcon>
+                    <!-- Same order as Core WindowBackdrop; the index is the value. -->
+                    <ComboBox x:Name="BackdropCombo" SelectionChanged="BackdropCombo_SelectionChanged">
+                        <x:String>Mica</x:String>
+                        <x:String>Mica, stronger tint</x:String>
+                        <x:String>Acrylic (see-through)</x:String>
+                        <x:String>Solid</x:String>
+                    </ComboBox>
+                </toolkit:SettingsCard>
                 <toolkit:SettingsCard
                     Description="Drag the line between the list and the message to resize; double-click it to reset. Small windows show one at a time."
                     Header="Reading pane">

@@ -47,6 +47,7 @@ public sealed partial class MailPage : Page
             ConversationItem.IsChecked = _settings.ConversationView;
             QuickReplyButton.Visibility = _settings.QuickReplies ? Visibility.Visible : Visibility.Collapsed;
             ActualThemeChanged += Page_ActualThemeChanged;
+            _settings.LookChanged += Settings_LookChanged;
             _settings.ReadingPaneChanged += Settings_ReadingPaneChanged;
             _settings.ListDensityChanged += Settings_ListDensityChanged;
             _settings.ReadingTextSizeChanged += Settings_ReadingTextSizeChanged;
@@ -64,6 +65,7 @@ public sealed partial class MailPage : Page
             _settings.ConversationViewChanged -= Settings_ConversationViewChanged;
             _settings.SwipeChanged -= Settings_SwipeChanged;
             ActualThemeChanged -= Page_ActualThemeChanged;
+            _settings.LookChanged -= Settings_LookChanged;
             _settings.ReadingPaneChanged -= Settings_ReadingPaneChanged;
             _settings.ListDensityChanged -= Settings_ListDensityChanged;
             _settings.ReadingTextSizeChanged -= Settings_ReadingTextSizeChanged;

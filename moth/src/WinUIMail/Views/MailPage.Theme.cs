@@ -40,6 +40,13 @@ public sealed partial class MailPage
     /// <summary>Moth or Windows switched between light and dark.</summary>
     private void Page_ActualThemeChanged(FrameworkElement sender, object args) => ApplyPaneTheme();
 
+    /// <summary>Theme resources changed. The pane may have a theme of its own, which the window's change doesn't reach.</summary>
+    private void Settings_LookChanged(object? sender, EventArgs e)
+    {
+        AppSettings.LookUpColorsAgain(ReadingPane);
+        ApplyPaneTheme();
+    }
+
     private async void PaneTheme_Click(object sender, RoutedEventArgs e)
     {
         var chosen = PaneTheme == ElementTheme.Dark ? ElementTheme.Light : ElementTheme.Dark;

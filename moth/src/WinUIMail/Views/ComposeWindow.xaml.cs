@@ -33,7 +33,7 @@ public sealed partial class ComposeWindow : Window
         SetTitleBar(AppTitleBar);
 
         var settings = App.Services.GetRequiredService<AppSettings>();
-        settings.ApplyTheme(this);
+        settings.Follow(this);
         Editor.FontSize = ReadingTextSize.Normal.FontSize();
 
         AppWindow.Resize(new Windows.Graphics.SizeInt32(Scale(760), Scale(720)));

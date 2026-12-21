@@ -53,6 +53,7 @@ public partial class App : Application
 
             var settings = Services.GetRequiredService<AppSettings>();
             settings.ApplyToCore();
+            settings.ApplyLook();
             var activation = Microsoft.Windows.AppLifecycle.AppInstance.GetCurrent().GetActivatedEventArgs();
             MainWindow = new MainWindow();
             if (StartsHidden(activation, settings))
