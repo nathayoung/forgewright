@@ -28,9 +28,9 @@
     Also save the .pfx and its text version for GitHub's release build.
 
 .EXAMPLE
-    .\new-signing-cert.ps1
+    powershell -ExecutionPolicy Bypass -File .\new-signing-cert.ps1
 .EXAMPLE
-    .\new-signing-cert.ps1 -ForGitHub
+    powershell -ExecutionPolicy Bypass -File .\new-signing-cert.ps1 -ForGitHub
 #>
 #Requires -RunAsAdministrator
 [CmdletBinding()]
@@ -93,4 +93,4 @@ if ($ForGitHub) {
 Write-Host ''
 Write-Host 'Done. This PC now trusts packages signed by Moth''s certificate.' -ForegroundColor Green
 Write-Host "Certificate thumbprint: $($cert.Thumbprint)"
-Write-Host 'Next: build and install Moth with  .\build-installer.ps1 -Install  (no administrator needed).'
+Write-Host 'Next, in a normal PowerShell window:  powershell -ExecutionPolicy Bypass -File .\build-installer.ps1 -Install'

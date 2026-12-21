@@ -36,7 +36,7 @@
     The .pfx file's password.
 
 .EXAMPLE
-    .\build-installer.ps1 -Install
+    powershell -ExecutionPolicy Bypass -File .\build-installer.ps1 -Install
 .EXAMPLE
     .\build-installer.ps1 -Platform x64 -Version 0.2.0.0
 #>
@@ -75,8 +75,17 @@ $rid = "win-$($Platform.ToLower())"
 # --- Which version? ---------------------------------------------------------------------
 if (-not $Version) {
     $base = '0.0.0'
-    $tag = & git -C $repoRoot describe --tags --abbrev=0 --match 'v[0-9]*' 2>$null
-    if ($LASTEXITCODE -eq 0 -and $tag -match '^v(\d+)\.(\d+)\.(\d+)') { $base = "$($Matches[1]).$($Matches[2]).$($Matches[3])" }
+    # No release tag yet (or no git) is fine: start from 0.0.0. Windows PowerShell treats git's
+    # "No names found" message as an error under 'Stop', so relax that just for this call.
+    $tag = $null
+    try {
+        $ErrorActionPreference = 'Continue'
+        $tag = & git -C $repoRoot describe --tags --abbrev=0 --match 'v[0-9]*' 2>$null
+        if ($LASTEXITCODE -ne 0) { $tag = $null }
+    }
+    catch { $tag = $null }
+    finally { $ErrorActionPreference = 'Stop' }
+    if ("$tag" -match '^v(\d+)\.(\d+)\.(\d+)') { $base = "$($Matches[1]).$($Matches[2]).$($Matches[3])" }
     $now = Get-Date
     $revision = [int][Math]::Floor(($now - (Get-Date -Year $now.Year -Month 1 -Day 1).Date).TotalMinutes / 10)
     $Version = "$base.$revision"
