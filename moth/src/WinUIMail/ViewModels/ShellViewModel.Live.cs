@@ -69,7 +69,7 @@ public sealed partial class ShellViewModel
             await _mail.SyncFolderAsync(inbox.Id);
             var news = await _mail.ProcessNewMailAsync(accountId);
             if (news.RuleProblems.Count > 0) ErrorMessage = $"{account.EmailAddress}: {string.Join(" ", news.RuleProblems)}";
-            if (_settings.NewMailAlerts) MailNotifier.ShowNewMail(news.Arrived, account.EmailAddress);
+            if (_settings.NewMailAlerts) MailNotifier.ShowNewMail(news.Arrived, account.EmailAddress, _settings.MailNotificationButtons);
             if (news.Arrived.Count > 0 || news.ChangedByRules > 0) _ = Packages.ScanAsync(userAsked: false);
         }
         catch (Exception ex)

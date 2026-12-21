@@ -386,6 +386,22 @@ public sealed partial class AppSettings
         set => _values[CalendarRemindersKey] = value;
     }
 
+    /// <summary>The buttons on new-mail notifications, in order (ids from Core's NotificationButtons).</summary>
+    public IReadOnlyList<string> MailNotificationButtons
+    {
+        get => Core.Appearance.NotificationButtons.Load(_values["MailNotificationButtons"] as string,
+            Core.Appearance.NotificationButtons.Mail, Core.Appearance.NotificationButtons.MailDefault);
+        set => _values["MailNotificationButtons"] = Core.Appearance.NotificationButtons.Save(value);
+    }
+
+    /// <summary>The buttons on event reminders, in order.</summary>
+    public IReadOnlyList<string> ReminderNotificationButtons
+    {
+        get => Core.Appearance.NotificationButtons.Load(_values["ReminderNotificationButtons"] as string,
+            Core.Appearance.NotificationButtons.Reminder, Core.Appearance.NotificationButtons.ReminderDefault);
+        set => _values["ReminderNotificationButtons"] = Core.Appearance.NotificationButtons.Save(value);
+    }
+
     /// <summary>Whether package tracking is on: the Packages page and its button in the folder pane. On unless turned off.</summary>
     public bool PackageTracking
     {

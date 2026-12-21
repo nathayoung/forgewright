@@ -32,6 +32,7 @@ public sealed partial class SettingsPage : Page
         };
         ShowAccent();
         ShowReadingButtons();
+        ShowNotificationButtons();
         ReadingButtonRows.CollectionChanged += (_, _) => SaveReadingButtons();
         BackdropCombo.SelectedIndex = (int)_settings.Backdrop;
         ReadingPaneCombo.SelectedIndex = (int)_settings.ReadingPane;

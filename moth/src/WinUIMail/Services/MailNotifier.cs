@@ -1,11 +1,12 @@
 using Microsoft.Windows.AppNotifications;
 using Microsoft.Windows.AppNotifications.Builder;
+using WinUIMail.Core.Appearance;
 using WinUIMail.Core.Model;
 
 namespace WinUIMail.Services;
 
 /// <summary>
-/// Windows notifications for mail: new messages in an Inbox (with Mark as read and Archive buttons) and snoozed
+/// Windows notifications for mail: new messages in an Inbox (with the buttons picked in Settings) and snoozed
 /// messages coming back. Clicking one opens the message in Moth.
 /// </summary>
 public static class MailNotifier
@@ -13,14 +14,15 @@ public static class MailNotifier
     /// <summary>Notification arguments: which message, and which button (none = open it).</summary>
     public const string MessageArgument = "message";
     public const string ActionArgument = "mailAction";
-    public const string ReadAction = "read";
-    public const string ArchiveAction = "archive";
+
+    /// <summary>The text box of the Reply button.</summary>
+    public const string ReplyInput = "reply";
 
     /// <summary>Above this many at once, one summary notification shows instead of one each.</summary>
     private const int MaxSeparate = 3;
 
     /// <summary>A notification for each new message (or one summary when many came at once).</summary>
-    public static void ShowNewMail(IReadOnlyList<MessageSummary> arrived, string accountEmail)
+    public static void ShowNewMail(IReadOnlyList<MessageSummary> arrived, string accountEmail, IReadOnlyList<string> buttons)
     {
         if (arrived.Count == 0 || !AppNotificationManager.IsSupported()) return;
         try
@@ -45,10 +47,21 @@ public static class MailNotifier
                     .AddText(Sender(m))
                     .AddText(string.IsNullOrWhiteSpace(m.Subject) ? "(no subject)" : m.Subject);
                 if (Core.Sync.Previews.Clean(m.Preview) is { Length: > 0 } preview) builder.AddText(preview);
-                builder.AddButton(new AppNotificationButton("Mark as read")
-                        .AddArgument(MessageArgument, id).AddArgument(ActionArgument, ReadAction))
-                    .AddButton(new AppNotificationButton("Archive")
-                        .AddArgument(MessageArgument, id).AddArgument(ActionArgument, ArchiveAction));
+                foreach (var action in buttons)
+                {
+                    var button = new AppNotificationButton(action switch
+                    {
+                        NotificationButtons.Reply => "Send",
+                        NotificationButtons.Snooze => "Snooze",
+                        _ => NotificationButtons.Mail.First(b => b.Id == action).Label,
+                    }).AddArgument(MessageArgument, id).AddArgument(ActionArgument, action);
+                    if (action == NotificationButtons.Reply)
+                    {
+                        builder.AddTextBox(ReplyInput, $"Reply to {Sender(m)}", "");
+                        button.SetInputId(ReplyInput);
+                    }
+                    builder.AddButton(button);
+                }
                 AppNotificationManager.Default.Show(builder.BuildNotification());
             }
         }
@@ -74,6 +87,25 @@ public static class MailNotifier
         catch (Exception ex)
         {
             CrashReporter.Report(ex, "Snooze notification");
+        }
+    }
+
+    /// <summary>Says a reply typed in a notification didn't go, with its text so it isn't lost. Clicking opens the message.</summary>
+    public static void ShowReplyFailed(long messageId, string text, string problem)
+    {
+        if (!AppNotificationManager.IsSupported()) return;
+        try
+        {
+            AppNotificationManager.Default.Show(new AppNotificationBuilder()
+                .AddArgument(MessageArgument, messageId.ToString(System.Globalization.CultureInfo.InvariantCulture))
+                .AddText("Your reply wasn't sent")
+                .AddText(problem)
+                .AddText($"You wrote: {text}")
+                .BuildNotification());
+        }
+        catch (Exception ex)
+        {
+            CrashReporter.Report(ex, "Reply notification");
         }
     }
 

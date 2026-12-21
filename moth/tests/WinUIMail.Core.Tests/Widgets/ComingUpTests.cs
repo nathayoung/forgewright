@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.IO.Compression;
 using WinUIMail.Core.Calendar;
+using WinUIMail.Core.Model;
 using WinUIMail.Core.Shipping;
 using WinUIMail.Core.Widgets;
 
@@ -108,6 +109,53 @@ public class ComingUpTests
         Assert.Equal(["Today", "Stuck", "New"], card.Packages.Select(p => p.Title));
         Assert.Equal([3, 2, 2], card.Packages.Select(p => p.Steps));
         Assert.False(card.IsEmpty);
+    }
+
+    private static ComingUp WithMail(int count, CalendarEvent[] events, TrackedPackage[] packages, bool large) =>
+        ComingUp.Build(events, Colors, packages, Now, TimeZoneInfo.Utc, large, Us, Enumerable.Range(0, Math.Min(count, 20))
+            .Select(i => new UnreadMessage(new MessageSummary { Subject = i == 0 ? "" : $"S{i}", From = new EmailAddress(i == 0 ? null : "Anna", "a@example.com") }, "#107C10"))
+            .ToList(), count);
+
+    [Fact]
+    public void Unread_mail_alone_fills_the_widget_and_shares_it_otherwise()
+    {
+        CalendarEvent[] events = [.. Enumerable.Range(0, 9).Select(i => Event($"E{i}", $"2026-12-22T{i:00}:00", $"2026-12-22T{i:00}:30"))];
+        TrackedPackage[] packages = [Package("P", PackageStatus.InTransit), Package("Q", PackageStatus.InTransit)];
+        var alone = WithMail(40, [], [], large: false);
+        var shared = WithMail(40, events, packages, large: false);
+        Assert.InRange(alone.Mail.Count, 6, 11);
+        Assert.Equal((1, 40), (shared.Mail.Count, shared.UnreadCount));
+        Assert.True(shared.Days.Sum(d => d.Events.Count) >= 1);
+        Assert.Equal(3, WithMail(40, events, packages, large: true).Mail.Count);
+        Assert.Equal(("a@example.com", "(no subject)"), (alone.Mail[0].Sender, alone.Mail[0].Subject));
+        Assert.False(alone.IsEmpty);
+        Assert.True(WithMail(0, [], [], large: true).IsEmpty);
+    }
+
+    [Fact]
+    public void Packages_alone_use_the_room_of_the_calendar()
+    {
+        var packages = Enumerable.Range(0, 20).Select(i => Package($"P{i}", PackageStatus.InTransit)).ToArray();
+        Assert.InRange(Build([], packages, large: false).Packages.Count, 4, 6);
+        Assert.InRange(Build([], packages, large: true).Packages.Count, 8, 11);
+    }
+
+    [Fact]
+    public void A_title_cannot_become_a_link_or_a_bullet()
+    {
+        Assert.Equal("[Pay now]\u200B(https://example.com)", Build([Event("[Pay now](https://example.com)", "2026-12-21T10:00", "2026-12-21T11:00")]).First!.Title);
+        Assert.Equal("\u200B+ 1", Build([], [Package("+ 1", PackageStatus.InTransit)]).Packages[0].Title);
+    }
+
+    [Fact]
+    public void Choices_are_kept_and_unread_mail_starts_off()
+    {
+        Assert.Equal(new WidgetChoices(false, true, true), WidgetChoices.Load(null));
+        Assert.Equal(WidgetChoices.Default, WidgetChoices.Load("something else"));
+        var none = WidgetChoices.Default.Toggle("calendar").Toggle("packages").Toggle("nonsense");
+        Assert.Equal(new WidgetChoices(false, false, false), WidgetChoices.Load(none.Save()));
+        var own = WidgetChoices.Default.Toggle("mail") with { IsChoosing = true };
+        Assert.Equal(own, WidgetChoices.Load(own.Save()));
     }
 
     [Fact]
