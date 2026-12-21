@@ -128,6 +128,15 @@ public sealed partial class ShellViewModel : ObservableObject
 
     public bool HasError => !string.IsNullOrEmpty(ErrorMessage);
 
+    /// <summary>The account <see cref="ErrorMessage"/> is about, when signing in to it again should fix it.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(NeedsSignIn))]
+    public partial MailAccount? SignInAccount { get; set; }
+
+    public bool NeedsSignIn => SignInAccount is not null;
+
+    partial void OnErrorMessageChanged(string? value) => SignInAccount = null;
+
     /// <summary>The search box. Typing searches the downloaded mail of every account; clearing it goes back to the folder.</summary>
     [ObservableProperty]
     public partial string SearchText { get; set; } = string.Empty;
@@ -206,7 +215,10 @@ public sealed partial class ShellViewModel : ObservableObject
     public async Task OnAccountAddedAsync(MailAccount account)
     {
         // Signing in again to an existing account (to renew its access) hands back the same account.
-        if (!Accounts.Any(a => a.Id == account.Id)) Accounts.Add(account);
+        // (its server settings may have changed).
+        var known = Accounts.FirstOrDefault(a => a.Id == account.Id);
+        if (known is null) Accounts.Add(account);
+        else if (known != account) Accounts[Accounts.IndexOf(known)] = account;
         await RebuildNavAsync();
         await SyncAsync([account]);
         SelectedFolder = FolderItems().FirstOrDefault(f => f.AccountId == account.Id && f.Role == FolderRole.Inbox)
@@ -218,6 +230,7 @@ public sealed partial class ShellViewModel : ObservableObject
         _activeSyncs++;
         IsSyncing = true;
         var errors = new List<string>();
+        MailAccount? signIn = null;
         try
         {
             foreach (var account in accounts)
@@ -229,6 +242,7 @@ public sealed partial class ShellViewModel : ObservableObject
                 catch (Exception ex)
                 {
                     errors.Add($"{account.EmailAddress}: {MailErrorMessages.Describe(ex, account)}");
+                    if (MailErrorMessages.NeedsSignIn(ex)) signIn ??= account;
                 }
             }
         }
@@ -241,6 +255,7 @@ public sealed partial class ShellViewModel : ObservableObject
 
         StatusText = errors.Count == 0 ? $"Last checked at {DateTime.Now:t}" : "Some accounts couldn't be checked";
         ErrorMessage = errors.Count == 0 ? null : string.Join("\n", errors);
+        SignInAccount = signIn;
         await RefreshFromCacheAsync();
 
         // Find packages in the new mail (only if turned on in Settings).

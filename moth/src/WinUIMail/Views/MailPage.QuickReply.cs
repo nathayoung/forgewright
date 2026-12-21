@@ -32,7 +32,7 @@ public sealed partial class MailPage
         }
         if (replies.Count > 0) QuickReplyMenu.Items.Add(new MenuFlyoutSeparator());
         var manage = new MenuFlyoutItem { Text = "Change quick replies…", Icon = new FontIcon { Glyph = "\uE713" } };
-        manage.Click += (_, _) => App.MainWindow?.ShowSettings();
+        manage.Click += (_, _) => App.MainWindow?.ShowSettings(SettingsPage.WritingName);
         QuickReplyMenu.Items.Add(manage);
     }
 

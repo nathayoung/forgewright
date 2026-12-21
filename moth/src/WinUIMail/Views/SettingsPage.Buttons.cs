@@ -10,7 +10,7 @@ public sealed partial class SettingsPage
 {
     private bool _fillingButtons;
 
-    /// <summary>Set before opening Settings to land on the button list (right-click above a message).</summary>
+    /// <summary>Set along with <see cref="OpenAt"/> to land on the button list (right-click above a message).</summary>
     public static bool OpenAtReadingButtons { get; set; }
 
     public ObservableCollection<ReadingButtonItem> ReadingButtonRows { get; } = [];

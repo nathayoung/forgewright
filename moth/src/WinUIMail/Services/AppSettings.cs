@@ -386,6 +386,13 @@ public sealed partial class AppSettings
         set => _values[CalendarRemindersKey] = value;
     }
 
+    /// <summary>The section Settings showed last, so it opens there again.</summary>
+    public string? SettingsSection
+    {
+        get => _values["SettingsSection"] as string;
+        set => _values["SettingsSection"] = value;
+    }
+
     /// <summary>Whether connected AI agents may use Moth. Off unless turned on.</summary>
     public bool AgentsEnabled
     {

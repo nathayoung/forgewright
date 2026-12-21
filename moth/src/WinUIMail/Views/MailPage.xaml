@@ -890,11 +890,13 @@
                 </CommandBar>
 
                 <InfoBar
+                    x:Name="ReadingErrorBar"
                     Grid.Row="1"
                     Margin="24,0,24,8"
                     IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}"
                     Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
-                    Severity="Error" />
+                    Severity="Error"
+                    Visibility="{x:Bind ReadingErrorBar.IsOpen, Mode=OneWay}" />
 
                 <!-- Header and body stop at a comfortable reading width in wide windows (MaxWidth). -->
                 <StackPanel
@@ -969,9 +971,10 @@
                         x:Name="PicturesBar"
                         IsClosable="False"
                         IsOpen="False"
-                        Severity="Informational">
+                        Severity="Informational"
+                        Visibility="{x:Bind PicturesBar.IsOpen, Mode=OneWay}">
                         <InfoBar.ActionButton>
-                            <Button x:Name="PicturesButton" Click="PicturesButton_Click" />
+                            <Button x:Name="PicturesButton" HorizontalAlignment="Right" Click="PicturesButton_Click" />
                         </InfoBar.ActionButton>
                     </InfoBar>
                 </StackPanel>

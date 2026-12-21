@@ -55,6 +55,30 @@ public class MailServiceTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Signing_in_again_keeps_the_account_and_its_mail()
+    {
+        await _service.SyncAccountAsync(_account.Id);
+        var folders = await _service.GetFoldersAsync(_account.Id);
+        await _credentials.RemoveAsync(_account.Id);
+        var ex = await Assert.ThrowsAsync<SignInRequiredException>(() => _service.SyncAccountAsync(_account.Id));
+        Assert.True(MailErrorMessages.NeedsSignIn(ex));
+        Assert.Equal("Moth needs you to sign in to this account again.", MailErrorMessages.Describe(ex, _account));
+
+        await _service.AddAccountAsync(_account with { DisplayName = "Again" }, _server.Password);
+        Assert.Equal((_account.Id, "Again"), Assert.Single((await _service.GetAccountsAsync()).Select(a => (a.Id, a.DisplayName))));
+        Assert.Equal(folders.Select(f => f.Id), (await _service.GetFoldersAsync(_account.Id)).Select(f => f.Id));
+        await _service.SyncAccountAsync(_account.Id);
+    }
+
+    [Fact]
+    public void Only_sign_in_problems_ask_to_sign_in_again()
+    {
+        Assert.True(MailErrorMessages.NeedsSignIn(new MailKit.Security.AuthenticationException("no")));
+        Assert.False(MailErrorMessages.NeedsSignIn(new TimeoutException()));
+        Assert.False(MailErrorMessages.NeedsSignIn(new IOException()));
+    }
+
+    [Fact]
     public async Task RemoveAccount_deletes_data_and_password()
     {
         await _service.RemoveAccountAsync(_account.Id);
@@ -66,8 +90,8 @@ public class MailServiceTests : IAsyncLifetime
     public async Task Sync_without_saved_password_fails_clearly()
     {
         await _credentials.RemoveAsync(_account.Id);
-        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => _service.SyncAccountAsync(_account.Id));
-        Assert.Contains("password", ex.Message);
+        var ex = await Assert.ThrowsAsync<SignInRequiredException>(() => _service.SyncAccountAsync(_account.Id));
+        Assert.Contains("sign in", ex.Message);
     }
 
     [Fact]

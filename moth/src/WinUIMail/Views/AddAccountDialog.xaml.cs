@@ -10,9 +10,11 @@ namespace WinUIMail.Views;
 /// </summary>
 public sealed partial class AddAccountDialog : ContentDialog
 {
-    public AddAccountDialog()
+    /// <param name="again">An account Moth has already, to sign in to it again.</param>
+    public AddAccountDialog(Core.Accounts.MailAccount? again = null)
     {
         ViewModel = App.Services.GetRequiredService<AccountSetupViewModel>();
+        if (again is not null) ViewModel.SignInAgainTo(again);
         InitializeComponent();
     }
 

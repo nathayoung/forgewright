@@ -90,6 +90,38 @@ public sealed partial class AccountSetupViewModel(MailService mail) : Observable
 
     public bool HasError => !string.IsNullOrEmpty(ErrorMessage);
 
+    /// <summary>The account to sign in to again, or null when adding one.</summary>
+    public MailAccount? Again { get; private set; }
+
+    public string Title => Again is null ? "Add an email account" : $"Sign in to {Again.EmailAddress}";
+
+    // Signing in again only offers the way the account was added.
+    public bool ShowMicrosoft => Again is null or { Auth: AuthMethod.Microsoft };
+
+    public bool ShowGoogle => Again is null or { Auth: AuthMethod.Google };
+
+    public bool ShowPassword => Again is null or { Auth: AuthMethod.Password };
+
+    public bool IsAdding => Again is null;
+
+    public string PasswordButtonText => Again is null ? "Add with password" : ShowPassword ? "Sign in" : "";
+
+    /// <summary>Fills in the form from an account Moth already has, to sign in to it again.</summary>
+    public void SignInAgainTo(MailAccount account)
+    {
+        Again = account;
+        Email = account.EmailAddress;
+        Fill(() =>
+        {
+            DisplayName = account.DisplayName;
+            UserName = account.UserName;
+            ApplyServers(account.Imap, account.Smtp);
+        });
+        // The saved servers are used, so a note about guessed ones doesn't apply.
+        if (!ProviderPresets.TryGet(account.EmailAddress, out _)) HelpText = string.Empty;
+        _userNameEditedByUser = _serversEditedByUser = true;
+    }
+
     /// <summary>The account that was saved, once <see cref="SignInAsync"/> succeeds.</summary>
     public MailAccount? AddedAccount { get; private set; }
 
@@ -137,14 +169,16 @@ public sealed partial class AccountSetupViewModel(MailService mail) : Observable
 
     private void ServersEdited() => _serversEditedByUser |= !_filling;
 
-    private void ApplyServers(ProviderPresets.Preset preset)
+    private void ApplyServers(ProviderPresets.Preset preset) => ApplyServers(preset.Imap, preset.Smtp);
+
+    private void ApplyServers(ServerEndpoint imap, ServerEndpoint smtp)
     {
-        ImapHost = preset.Imap.Host;
-        ImapPort = preset.Imap.Port;
-        ImapSecurityIndex = Array.IndexOf(SecurityValues, preset.Imap.Security);
-        SmtpHost = preset.Smtp.Host;
-        SmtpPort = preset.Smtp.Port;
-        SmtpSecurityIndex = Array.IndexOf(SecurityValues, preset.Smtp.Security);
+        ImapHost = imap.Host;
+        ImapPort = imap.Port;
+        ImapSecurityIndex = Array.IndexOf(SecurityValues, imap.Security);
+        SmtpHost = smtp.Host;
+        SmtpPort = smtp.Port;
+        SmtpSecurityIndex = Array.IndexOf(SecurityValues, smtp.Security);
     }
 
     private void Fill(Action fill)
@@ -181,9 +215,11 @@ public sealed partial class AccountSetupViewModel(MailService mail) : Observable
             return false;
         }
 
-        if ((await mail.GetAccountsAsync()).Any(a => string.Equals(a.EmailAddress, email, StringComparison.OrdinalIgnoreCase)))
+        // Adding an account again signs in to it again: same account, so its downloaded mail stays.
+        var existing = (await mail.GetAccountsAsync()).FirstOrDefault(a => string.Equals(a.EmailAddress, email, StringComparison.OrdinalIgnoreCase));
+        if (existing is { Auth: not AuthMethod.Password })
         {
-            ErrorMessage = $"{email} is already added.";
+            ErrorMessage = $"{email} is already added with {existing.Auth} sign-in. Use Sign in with {existing.Auth} instead.";
             return false;
         }
 
@@ -192,7 +228,9 @@ public sealed partial class AccountSetupViewModel(MailService mail) : Observable
         {
             account = new MailAccount
             {
-                DisplayName = string.IsNullOrWhiteSpace(DisplayName) ? email : DisplayName.Trim(),
+                Id = existing?.Id ?? Guid.NewGuid(),
+                CreatedUtc = existing?.CreatedUtc ?? DateTimeOffset.UtcNow,
+                DisplayName = string.IsNullOrWhiteSpace(DisplayName) ? existing?.DisplayName ?? email : DisplayName.Trim(),
                 EmailAddress = email,
                 UserName = string.IsNullOrWhiteSpace(UserName) ? email : UserName.Trim(),
                 Imap = new ServerEndpoint(ImapHost.Trim(), ToPort(ImapPort), SecurityAt(ImapSecurityIndex)),

@@ -36,7 +36,7 @@ public sealed partial class ComposeWindow
         save.Click += async (_, _) => await SaveAsTemplateAsync();
         TemplatesMenu.Items.Add(save);
         var manage = new MenuFlyoutItem { Text = "Change templates…", Icon = new FontIcon { Glyph = "\uE713" } };
-        manage.Click += (_, _) => App.MainWindow?.ShowSettings();
+        manage.Click += (_, _) => App.MainWindow?.ShowSettings(SettingsPage.WritingName);
         TemplatesMenu.Items.Add(manage);
     }
 
