@@ -286,21 +286,30 @@ public sealed class MailKitImapSession : IImapSession
 
     public async Task<IReadOnlyList<uint>> SearchAsync(string text, CancellationToken ct = default)
     {
-        var words = text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
-        if (words.Length == 0) return [];
+        var search = Core.Search.MailSearch.Parse(text);
+        if (search.IsEmpty) return [];
         SearchQuery query;
         if (_client.Capabilities.Contains(ImapCapability.GMailExt1))
         {
             // Gmail's own search, the same as its search box (and much faster than IMAP's text search there).
-            query = SearchQuery.GMailRawSearch(text);
+            query = SearchQuery.GMailRawSearch(search.ToGmail());
         }
         else
         {
-            query = words.Select(w => (SearchQuery)SearchQuery.SubjectContains(w)
+            // IMAP can't ask for attachments; the caller checks that (MailSearch.MatchesState).
+            var parts = search.Words.Select(w => (SearchQuery)SearchQuery.SubjectContains(w)
                     .Or(SearchQuery.FromContains(w))
                     .Or(SearchQuery.ToContains(w))
                     .Or(SearchQuery.BodyContains(w)))
-                .Aggregate((a, b) => a.And(b));
+                .Concat(search.From.Select(f => (SearchQuery)SearchQuery.FromContains(f)))
+                .Concat(search.To.Select(t => (SearchQuery)SearchQuery.ToContains(t).Or(SearchQuery.CcContains(t))))
+                .Concat(search.Subject.Select(s => (SearchQuery)SearchQuery.SubjectContains(s)))
+                .ToList();
+            if (search.IsRead is { } read) parts.Add(read ? SearchQuery.Seen : SearchQuery.NotSeen);
+            if (search.IsFlagged is { } flagged) parts.Add(flagged ? SearchQuery.Flagged : SearchQuery.NotFlagged);
+            if (search.Before is { } before) parts.Add(SearchQuery.SentBefore(before.ToDateTime(TimeOnly.MinValue)));
+            if (search.After is { } after) parts.Add(SearchQuery.SentSince(after.ToDateTime(TimeOnly.MinValue)));
+            query = parts.Count == 0 ? SearchQuery.All : parts.Aggregate((a, b) => a.And(b));
         }
 
         var found = await Open.SearchAsync(query, ct).ConfigureAwait(false);

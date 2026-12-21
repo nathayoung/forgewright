@@ -347,14 +347,14 @@ public sealed partial class MailStore
         await tx.CommitAsync(ct).ConfigureAwait(false);
     }
 
-    /// <summary>Messages in a folder, newest first.</summary>
+    /// <summary>Messages in a folder that pass <paramref name="filter"/>, newest first.</summary>
     public async Task<IReadOnlyList<MessageSummary>> GetMessagesAsync(long folderId, int offset = 0, int limit = 100,
-        CancellationToken ct = default)
+        CancellationToken ct = default, MessageFilter filter = MessageFilter.All)
     {
         await using var db = await OpenAsync(ct).ConfigureAwait(false);
         await using var cmd = db.CreateCommand();
-        cmd.CommandText = """
-            SELECT * FROM messages WHERE folder_id = $f
+        cmd.CommandText = $"""
+            SELECT * FROM messages WHERE folder_id = $f AND {filter.Sql("flags") ?? "1"}
             ORDER BY date_utc DESC, uid DESC LIMIT $limit OFFSET $offset;
             """;
         cmd.Parameters.AddWithValue("$f", folderId);
@@ -375,14 +375,15 @@ public sealed partial class MailStore
 
     /// <summary>
     /// Searches the cached mail, newest first. Every word must appear somewhere in the subject,
-    /// sender, recipients, preview or downloaded text. <paramref name="accountId"/> null searches
+    /// sender, recipients, preview or downloaded text; search words such as from: and is:unread work too
+    /// (<see cref="Search.MailSearch"/>). <paramref name="accountId"/> null searches
     /// every account. Only what has been downloaded can be found.
     /// </summary>
     public async Task<IReadOnlyList<MessageSummary>> SearchAsync(Guid? accountId, string text, int limit = 100,
-        CancellationToken ct = default)
+        CancellationToken ct = default, MessageFilter filter = MessageFilter.All)
     {
-        var words = text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
-        if (words.Length == 0) return [];
+        var search = Search.MailSearch.Parse(text);
+        if (search.IsEmpty) return [];
 
         await using var db = await OpenAsync(ct).ConfigureAwait(false);
         await using var cmd = db.CreateCommand();
@@ -393,7 +394,9 @@ public sealed partial class MailStore
             cmd.Parameters.AddWithValue("$a", a.ToString());
         }
 
-        AddWords(cmd, where, words);
+        if (filter.Sql("m.flags") is { } filterSql) where.Add(filterSql);
+        AddWords(cmd, where, [.. search.Words]);
+        AddParts(cmd, where, search);
         cmd.CommandText = $"""
             SELECT m.* FROM messages m
             JOIN folders f ON f.id = m.folder_id
@@ -417,8 +420,43 @@ public sealed partial class MailStore
                  OR m.cc_list LIKE {q} ESCAPE '\' OR m.preview LIKE {q} ESCAPE '\'
                  OR b.text_body LIKE {q} ESCAPE '\')
                 """);
-            var escaped = words[i].Replace(@"\", @"\\").Replace("%", @"\%").Replace("_", @"\_");
-            cmd.Parameters.AddWithValue(q, $"%{escaped}%");
+            cmd.Parameters.AddWithValue(q, Contains(words[i]));
+        }
+    }
+
+    /// <summary>A LIKE pattern for "contains this text", with LIKE's own characters taken literally.</summary>
+    private static string Contains(string text) =>
+        $"%{text.Replace(@"\", @"\\").Replace("%", @"\%").Replace("_", @"\_")}%";
+
+    /// <summary>Adds the conditions of from:, to:, subject:, has:, is: and the dates.</summary>
+    private static void AddParts(SqliteCommand cmd, List<string> where, Search.MailSearch search)
+    {
+        void AddText(string name, IReadOnlyList<string> values, params string[] columns)
+        {
+            for (var i = 0; i < values.Count; i++)
+            {
+                var p = $"${name}{i}";
+                where.Add("(" + string.Join(" OR ", columns.Select(c => $@"m.{c} LIKE {p} ESCAPE '\'")) + ")");
+                cmd.Parameters.AddWithValue(p, Contains(values[i]));
+            }
+        }
+
+        AddText("from", search.From, "from_name", "from_address");
+        AddText("to", search.To, "to_list", "cc_list");
+        AddText("subject", search.Subject, "subject");
+        if (search.HasAttachment) where.Add("m.has_attachments <> 0");
+        if (search.IsRead is { } read) where.Add($"(m.flags & {(int)MessageFlags.Seen}) {(read ? "<>" : "=")} 0");
+        if (search.IsFlagged is { } flagged) where.Add($"(m.flags & {(int)MessageFlags.Flagged}) {(flagged ? "<>" : "=")} 0");
+        if (search.Before is { } before)
+        {
+            where.Add("m.date_utc < $before");
+            cmd.Parameters.AddWithValue("$before", Search.MailSearch.StartOf(before).ToUnixTimeMilliseconds());
+        }
+
+        if (search.After is { } after)
+        {
+            where.Add("m.date_utc >= $after");
+            cmd.Parameters.AddWithValue("$after", Search.MailSearch.StartOf(after).ToUnixTimeMilliseconds());
         }
     }
 

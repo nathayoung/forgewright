@@ -129,6 +129,10 @@ public sealed partial class MailService
     public Task<IReadOnlyList<MessageSummary>> GetMessagesAsync(long folderId, int offset = 0, int limit = 100,
         CancellationToken ct = default) => _store.GetMessagesAsync(folderId, offset, limit, ct);
 
+    /// <summary>The newest <paramref name="limit"/> messages of a folder that pass <paramref name="filter"/>, however old they are.</summary>
+    public Task<IReadOnlyList<MessageSummary>> GetMessagesAsync(long folderId, MessageFilter filter, int limit,
+        CancellationToken ct = default) => _store.GetMessagesAsync(folderId, 0, limit, ct, filter);
+
     /// <summary>Returns the cached body, downloading and caching it first if needed.</summary>
     public async Task<MessageBody> GetBodyAsync(long messageId, CancellationToken ct = default)
     {
@@ -217,8 +221,11 @@ public sealed partial class MailService
         await _sync.SyncFoldersAsync(account, session, ct).ConfigureAwait(false);
     }
 
-    /// <summary>Moves a message to another folder of the same account.</summary>
-    public async Task MoveAsync(long messageId, long destinationFolderId, CancellationToken ct = default)
+    /// <summary>
+    /// Moves a message to another folder of the same account. <paramref name="undo"/> gets what
+    /// <see cref="UndoMovesAsync"/> needs to bring it back, if it can be.
+    /// </summary>
+    public async Task MoveAsync(long messageId, long destinationFolderId, ICollection<MovedMessage>? undo = null, CancellationToken ct = default)
     {
         var (summary, folder, account) = await ResolveAsync(messageId, ct).ConfigureAwait(false);
         var dest = await RequireFolderAsync(destinationFolderId, ct).ConfigureAwait(false);
@@ -232,17 +239,21 @@ public sealed partial class MailService
         }
         // The new UID in the destination is picked up by its next sync.
         await _store.DeleteMessagesAsync(folder.Id, [summary.Uid], ct).ConfigureAwait(false);
+        if (summary.MessageId is { Length: > 0 } id) undo?.Add(new MovedMessage(folder.Id, dest.Id, id));
     }
 
-    /// <summary>Moves a message to Trash, or deletes it for good if it is already in Trash or there is none.</summary>
-    public async Task DeleteAsync(long messageId, CancellationToken ct = default)
+    /// <summary>
+    /// Moves a message to Trash, or deletes it for good if it is already in Trash or there is none (then
+    /// <paramref name="undo"/> gets nothing).
+    /// </summary>
+    public async Task DeleteAsync(long messageId, ICollection<MovedMessage>? undo = null, CancellationToken ct = default)
     {
         var (summary, folder, account) = await ResolveAsync(messageId, ct).ConfigureAwait(false);
         var trash = (await _store.GetFoldersAsync(account.Id, ct).ConfigureAwait(false))
             .FirstOrDefault(f => f.Role == FolderRole.Trash);
         if (trash is not null && trash.Id != folder.Id)
         {
-            await MoveAsync(messageId, trash.Id, ct).ConfigureAwait(false);
+            await MoveAsync(messageId, trash.Id, undo, ct).ConfigureAwait(false);
             return;
         }
 

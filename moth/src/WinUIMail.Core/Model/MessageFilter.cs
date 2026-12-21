@@ -17,6 +17,14 @@ public static class MessageFilters
         _ => true,
     };
 
+    /// <summary>The same test as a condition on the messages table's flags column (see <see cref="MessageFlags"/>).</summary>
+    internal static string? Sql(this MessageFilter filter, string flagsColumn) => filter switch
+    {
+        MessageFilter.Unread => $"({flagsColumn} & {(int)MessageFlags.Seen}) = 0",
+        MessageFilter.Flagged => $"({flagsColumn} & {(int)MessageFlags.Flagged}) <> 0",
+        _ => null,
+    };
+
     /// <summary>What the empty list says for this filter.</summary>
     public static string EmptyText(this MessageFilter filter) => filter switch
     {

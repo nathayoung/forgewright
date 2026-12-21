@@ -145,7 +145,12 @@ public sealed partial class FakeImapServer : IAsyncDisposable
                 await c.Line($"{tag} OK [{(cmd == "SELECT" ? "READ-WRITE" : "READ-ONLY")}] {cmd} completed");
                 return true;
             case "SEARCH" when uid:
-                await c.Line("* SEARCH" + string.Concat(c.Selected!.Messages.Select(m => " " + m.Uid)));
+                // Only HEADER Message-ID narrows it, and like a real server it matches part of an id.
+                var header = args.FindIndex(x => x.Equals("HEADER", StringComparison.OrdinalIgnoreCase));
+                var wanted = header >= 0 && args[header + 1].Equals("Message-ID", StringComparison.OrdinalIgnoreCase) ? args[header + 2] : null;
+                await c.Line("* SEARCH" + string.Concat(c.Selected!.Messages
+                    .Where(m => wanted is null || m.Mime.MessageId?.Contains(wanted, StringComparison.OrdinalIgnoreCase) == true)
+                    .Select(m => " " + m.Uid)));
                 break;
             case "FETCH" when uid:
                 await FetchAsync(c, ParseSet(args[1], c.Selected!), string.Join(' ', args.Skip(2)).ToUpperInvariant());

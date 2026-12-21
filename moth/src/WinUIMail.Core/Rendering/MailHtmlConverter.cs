@@ -218,19 +218,7 @@ public sealed partial class MailHtmlConverter
         var rows = Rows(table).ToList();
         if (!IsDataTable(table, rows))
         {
-            // Layout table: show each cell's contents one under the other.
-            foreach (var row in rows)
-            {
-                foreach (var cell in Cells(row))
-                {
-                    if (_budget.Exhausted) return;
-                    if (Css.IsHidden(Css.Parse(cell.GetAttribute("style")))) continue;
-                    var cellCtx = ApplyAlignment(ctx, cell, Css.Parse(cell.GetAttribute("style")));
-                    Flush(spaceAfter: false);
-                    WalkChildren(cell, cellCtx);
-                    Flush(spaceAfter: false);
-                }
-            }
+            WalkLayoutTable(table, ctx);
             return;
         }
 
@@ -251,6 +239,43 @@ public sealed partial class MailHtmlConverter
             if (cells.Count > 0) tableRows.Add(new MailTableRow(cells));
         }
         if (tableRows.Count > 0) AddBlock(new MailTable(tableRows, ctx.Indent));
+    }
+
+    /// <summary>
+    /// A layout table: shows each cell's contents one under the other. Anything else inside is shown too: past 512
+    /// levels the parser stops nesting and leaves the rest of the message as loose tables and text in the last one.
+    /// </summary>
+    private void WalkLayoutTable(IElement part, Context ctx)
+    {
+        foreach (var child in part.ChildNodes)
+        {
+            if (_budget.Exhausted) return;
+            if (child is IText text)
+            {
+                if (!string.IsNullOrWhiteSpace(text.Data)) AppendText(text.Data, ctx);
+                continue;
+            }
+
+            if (child is not IElement el) continue;
+            switch (el.LocalName)
+            {
+                case "col" or "colgroup":
+                    continue;
+                case "tr" or "thead" or "tbody" or "tfoot":
+                    if (!Css.IsHidden(Css.Parse(el.GetAttribute("style")))) WalkLayoutTable(el, ctx);
+                    continue;
+                case "td" or "th":
+                    var style = Css.Parse(el.GetAttribute("style"));
+                    if (Css.IsHidden(style)) continue;
+                    Flush(spaceAfter: false);
+                    WalkChildren(el, ApplyAlignment(ctx, el, style));
+                    Flush(spaceAfter: false);
+                    continue;
+                default:
+                    WalkElement(el, ctx);
+                    continue;
+            }
+        }
     }
 
     /// <summary>

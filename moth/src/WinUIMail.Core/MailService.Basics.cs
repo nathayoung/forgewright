@@ -20,19 +20,19 @@ public sealed partial class MailService
     }
 
     /// <summary>Moves a message to the account's Junk folder. False when the account has none.</summary>
-    public async Task<bool> MoveToJunkAsync(long messageId, CancellationToken ct = default) =>
-        await MoveToRoleAsync(messageId, FolderRole.Junk, ct).ConfigureAwait(false);
+    public async Task<bool> MoveToJunkAsync(long messageId, ICollection<MovedMessage>? undo = null, CancellationToken ct = default) =>
+        await MoveToRoleAsync(messageId, FolderRole.Junk, undo, ct).ConfigureAwait(false);
 
     /// <summary>Moves a message out of Junk, back to the Inbox.</summary>
-    public async Task<bool> NotJunkAsync(long messageId, CancellationToken ct = default) =>
-        await MoveToRoleAsync(messageId, FolderRole.Inbox, ct).ConfigureAwait(false);
+    public async Task<bool> NotJunkAsync(long messageId, ICollection<MovedMessage>? undo = null, CancellationToken ct = default) =>
+        await MoveToRoleAsync(messageId, FolderRole.Inbox, undo, ct).ConfigureAwait(false);
 
-    private async Task<bool> MoveToRoleAsync(long messageId, FolderRole role, CancellationToken ct)
+    private async Task<bool> MoveToRoleAsync(long messageId, FolderRole role, ICollection<MovedMessage>? undo, CancellationToken ct)
     {
         var (_, folder, account) = await ResolveAsync(messageId, ct).ConfigureAwait(false);
         var target = await FindFolderAsync(account.Id, role, ct).ConfigureAwait(false);
         if (target is null) return false;
-        if (target.Id != folder.Id) await MoveAsync(messageId, target.Id, ct).ConfigureAwait(false);
+        if (target.Id != folder.Id) await MoveAsync(messageId, target.Id, undo, ct).ConfigureAwait(false);
         return true;
     }
 
@@ -60,7 +60,7 @@ public sealed partial class MailService
             // First, so no other rule moves the mail somewhere else before it is deleted.
             await _store.ReorderRulesAsync([rule.Id, .. rules.Select(r => r.Id)], ct).ConfigureAwait(false);
         }
-        await DeleteAsync(messageId, ct).ConfigureAwait(false);
+        await DeleteAsync(messageId, ct: ct).ConfigureAwait(false);
         return rule;
     }
 

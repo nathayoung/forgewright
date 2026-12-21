@@ -38,6 +38,9 @@ public sealed partial class MailService
         var arrived = await _store.GetMessagesAboveUidAsync(inbox.Id, mark.Value, ct).ConfigureAwait(false);
         if (arrived.Count == 0) return NewMailResult.Empty;
         await _store.SetNewMailMarkAsync(inbox.Id, arrived.Max(m => m.Uid), ct).ConfigureAwait(false);
+        // Mail brought back with Undo gets a new number on the server, but it isn't new.
+        arrived = arrived.Where(m => m.MessageId is null || !_broughtBack.TryRemove((inbox.Id, m.MessageId), out _)).ToList();
+        if (arrived.Count == 0) return NewMailResult.Empty;
 
         var rules = await _store.GetRulesAsync(ct).ConfigureAwait(false);
         var outcomes = await ApplyRulesAsync(account, rules, arrived, ct).ConfigureAwait(false);
@@ -98,7 +101,7 @@ public sealed partial class MailService
 
                 if (plan.Delete)
                 {
-                    await DeleteAsync(message.Id, ct).ConfigureAwait(false);
+                    await DeleteAsync(message.Id, ct: ct).ConfigureAwait(false);
                     deleted = true;
                 }
                 else if (plan.MoveToFolder is { } target)
@@ -107,7 +110,7 @@ public sealed partial class MailService
                                ?? folders.FirstOrDefault(f => f.CanSelect && string.Equals(f.DisplayName, target, StringComparison.CurrentCultureIgnoreCase));
                     if (dest is not null && dest.Id != message.FolderId)
                     {
-                        await MoveAsync(message.Id, dest.Id, ct).ConfigureAwait(false);
+                        await MoveAsync(message.Id, dest.Id, ct: ct).ConfigureAwait(false);
                         moved = true;
                     }
                 }
@@ -276,7 +279,8 @@ public sealed partial class MailService
     {
         var found = new List<MessageSummary>();
         var problems = new List<string>();
-        if (string.IsNullOrWhiteSpace(text)) return new ServerSearchResult(found, problems);
+        var search = Search.MailSearch.Parse(text);
+        if (search.IsEmpty) return new ServerSearchResult(found, problems);
         foreach (var account in await _store.GetAccountsAsync(ct).ConfigureAwait(false))
         {
             try
@@ -306,7 +310,7 @@ public sealed partial class MailService
                         await _store.UpsertMessagesAsync(folder.Id, summaries.Select(Sync.MailSyncEngine.ToSummary), ct).ConfigureAwait(false);
                     }
 
-                    found.AddRange(await _store.GetMessagesByUidsAsync(folder.Id, newest, ct).ConfigureAwait(false));
+                    found.AddRange((await _store.GetMessagesByUidsAsync(folder.Id, newest, ct).ConfigureAwait(false)).Where(search.MatchesState));
                 }
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
