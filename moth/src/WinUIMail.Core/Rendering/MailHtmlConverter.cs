@@ -13,7 +13,7 @@ namespace WinUIMail.Core.Rendering;
 /// What is kept: paragraphs, headings, bold/italic/underline/strikethrough, fixed-width text,
 /// links (http, https and mailto only), lists, quotes, horizontal lines, centering, data tables,
 /// and embedded images. What is dropped on purpose: scripts, styles, forms, hidden text,
-/// colors and fonts (the app's theme is used instead), and remote images (only their
+/// colors and fonts (the app's theme is used instead), and remote images unless the person allowed them (only their
 /// description shows, so senders can't tell you opened the mail). Tables used for page layout,
 /// which most newsletters are built from, are unpacked into their contents, one under the other.
 /// </para>
@@ -41,6 +41,7 @@ public sealed partial class MailHtmlConverter
     };
 
     private readonly Budget _budget;
+    private readonly bool _showRemoteImages;
     private readonly List<MailBlock> _blocks = [];
     private List<MailInline> _inlines = [];
     private Context _paragraphContext;
@@ -48,16 +49,22 @@ public sealed partial class MailHtmlConverter
     private (LinkScope Scope, MailLink Link)? _openLink;
     private string? _pendingMarker;
 
-    private MailHtmlConverter(Budget budget) => _budget = budget;
+    private MailHtmlConverter(Budget budget, bool showRemoteImages)
+    {
+        _budget = budget;
+        _showRemoteImages = showRemoteImages;
+    }
 
     /// <summary>Converts an HTML mail body. Never throws on bad HTML: browsers' own parsing rules are used.</summary>
-    public static MailDocument Convert(string? html)
+    /// <param name="html">The mail body.</param>
+    /// <param name="showRemoteImages">Keeps remote images that have no description, because they will be shown.</param>
+    public static MailDocument Convert(string? html, bool showRemoteImages = false)
     {
         if (string.IsNullOrWhiteSpace(html)) return MailDocument.Empty;
 
         var parser = new HtmlParser(new HtmlParserOptions { IsScripting = false });
         using var document = parser.ParseDocument(html);
-        var converter = new MailHtmlConverter(new Budget());
+        var converter = new MailHtmlConverter(new Budget(), showRemoteImages);
         if (document.Body is { } body) converter.WalkChildren(body, Context.Root);
         converter.Flush(spaceAfter: false);
         return new MailDocument(converter._blocks, converter._budget.Exhausted);
@@ -233,7 +240,7 @@ public sealed partial class MailHtmlConverter
             var cells = new List<MailTableCell>();
             foreach (var cell in Cells(row))
             {
-                var inner = new MailHtmlConverter(_budget);
+                var inner = new MailHtmlConverter(_budget, _showRemoteImages);
                 var header = cell.LocalName == "th";
                 var cellCtx = Context.Root with { Style = header ? MailTextStyle.Bold : MailTextStyle.None };
                 inner.WalkChildren(cell, ApplyAlignment(cellCtx, cell, Css.Parse(cell.GetAttribute("style"))));
@@ -371,6 +378,20 @@ public sealed partial class MailHtmlConverter
         if (trailing) _pendingSpace = true;
     }
 
+    /// <summary>False for tracking pixels, spacers, and pictures in a hidden or skipped part of the message.</summary>
+    internal static bool IsVisibleImage(IElement img)
+    {
+        var style = Css.Parse(img.GetAttribute("style"));
+        if ((Css.Pixels(style, "width") ?? ParsePixels(img.GetAttribute("width"))) is <= 2) return false;
+        if ((Css.Pixels(style, "height") ?? ParsePixels(img.GetAttribute("height"))) is <= 2) return false;
+        for (IElement? el = img; el is not null; el = el.ParentElement)
+        {
+            if (Skipped.Contains(el.LocalName) || el.HasAttribute("hidden") || Css.IsHidden(Css.Parse(el.GetAttribute("style")))) return false;
+        }
+
+        return true;
+    }
+
     private void AppendImage(IElement img, Dictionary<string, string> style, Context ctx)
     {
         var width = Css.Pixels(style, "width") ?? ParsePixels(img.GetAttribute("width"));
@@ -388,7 +409,8 @@ public sealed partial class MailHtmlConverter
         }
         else if (Uri.TryCreate(src, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp))
         {
-            if (alt is not null) AppendInline(new MailImage(null, uri.AbsoluteUri, alt, width, height), ctx);
+            if (alt is not null || (_showRemoteImages && RemoteImages.Loadable(src) is not null))
+                AppendInline(new MailImage(null, uri.AbsoluteUri, alt, width, height), ctx);
         }
         else if (alt is not null)
         {

@@ -21,6 +21,7 @@ Accounts sign in one of two ways (`MailAccount.Auth`):
 | `Accounts/MailErrorMessages` | Turns IMAP/SMTP exceptions into short messages for the user. |
 | `Rendering/MailHtmlConverter` | Turns HTML mail into simple blocks (`MailDocument`: paragraphs, links, lists, tables, pictures) that the app draws with native WinUI controls. No browser engine. |
 | `Rendering/InlineImages` | Copies pictures pasted into a mail (`cid:` links) into the HTML when it is downloaded, so they show. |
+| `Rendering/RemoteImages`, `RemoteImageLoader` | Finds the pictures on the sender's server and, for messages the person allowed, downloads them without cookies or a referrer. |
 | `Rendering/HtmlBodyFrame` | Puts a Content-Security-Policy in front of HTML mail for "Open in browser", so the browser loads no scripts or remote content. |
 | `Security/ICredentialStore` | Where secrets live: passwords, and Google refresh tokens. The app implements it over Windows Credential Manager (`PasswordVault`); `InMemoryCredentialStore` is for tests. Secrets never go into SQLite. |
 | `Security/IOAuthProvider`, `MailCredential` | A "Sign in with ..." service, and the password-or-token that IMAP/SMTP logins present. |

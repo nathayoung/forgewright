@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices.WindowsRuntime;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.Web.WebView2.Core;
@@ -15,7 +16,8 @@ namespace WinUIMail.Views;
 /// Mail is untrusted, so the view is locked down the same way it was before native drawing:
 /// a Content-Security-Policy (HtmlBodyFrame) blocks scripts and anything remote; scripts, dev tools,
 /// pop-ups and autofill are also switched off in the engine; every request that isn't part of the
-/// message itself is refused; and clicked links open in the default browser instead of in the pane.
+/// message itself is refused (pictures the person allowed are downloaded by Moth, not by the engine);
+/// and clicked links open in the default browser instead of in the pane.
 /// </para>
 /// </summary>
 public sealed partial class MailPage
@@ -23,6 +25,9 @@ public sealed partial class MailPage
     private WebView2? _webView;
     private Task? _webViewReady;
     private bool _allowNextNavigation;
+
+    /// <summary>The pictures the page in the web view may ask Moth for; null when they are blocked.</summary>
+    private (int Version, RemoteImageLoader Loader, IReadOnlyList<string> Addresses)? _webPictures;
 
     private bool UseWebView => _settings.MessageRenderer == MessageRenderer.WebView;
 
@@ -42,9 +47,21 @@ public sealed partial class MailPage
     /// Shows the message in the WebView2. False when it can't (larger than the size chosen in Settings, or the WebView2 runtime is
     /// missing or failed to start); the caller then draws it natively.
     /// </summary>
-    private async Task<bool> ShowInWebViewAsync(string html, int version)
+    private async Task<bool> ShowInWebViewAsync(string html, int version, RemoteImageLoader? pictures)
     {
-        var page = HtmlBodyFrame.Wrap(html, _settings.ReadingTextSize.Scale());
+        // Allowed pictures point at Moth's made-up site; Moth downloads them itself when the page asks for them.
+        var addresses = new List<string>();
+        if (pictures is not null)
+        {
+            html = await Task.Run(() => RemoteImages.Replace(html, address =>
+            {
+                addresses.Add(address);
+                return $"{RemoteImages.PlaceholderOrigin}/{version}/{addresses.Count - 1}";
+            }));
+            if (version != _renderVersion) return true;
+        }
+
+        var page = HtmlBodyFrame.Wrap(html, _settings.ReadingTextSize.Scale(), pictures is not null);
         // Settings > Reading picks the largest size (WebView2's own limit is about 2 MB); bigger messages are drawn natively.
         if (page.Length > _settings.WebViewMaxKb * 1000) return false;
 
@@ -60,6 +77,7 @@ public sealed partial class MailPage
             // Hidden until this page has drawn (see Core_NavigationCompleted), so the last message doesn't flash.
             webView.Opacity = 0;
             _allowNextNavigation = true;
+            _webPictures = pictures is null ? null : (version, pictures, addresses);
             webView.NavigateToString(page);
             return true;
         }
@@ -103,12 +121,35 @@ public sealed partial class MailPage
 
         // A second lock behind the page's policy: refuse anything fetched from the network.
         core.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All);
-        core.WebResourceRequested += (_, args) =>
+        core.WebResourceRequested += async (_, args) =>
         {
             var uri = args.Request.Uri;
             if (uri.StartsWith("data:", StringComparison.OrdinalIgnoreCase) || uri.StartsWith("about:", StringComparison.OrdinalIgnoreCase)) return;
             args.Response = core.Environment.CreateWebResourceResponse(null, 403, "Blocked by Moth", "");
+            if (_webPictures is not { } shown || PictureAddress(uri, shown.Version, shown.Addresses) is not { } address) return;
+            using var deferral = args.GetDeferral();
+            try
+            {
+                if (await shown.Loader.GetAsync(address) is not { } image) return;
+                var stream = new Windows.Storage.Streams.InMemoryRandomAccessStream();
+                await stream.WriteAsync(image.Data.AsBuffer());
+                stream.Seek(0);
+                args.Response = core.Environment.CreateWebResourceResponse(stream, 200, "OK", $"Content-Type: {image.ContentType}");
+            }
+            catch (Exception ex)
+            {
+                // The view was closed meanwhile, or the picture couldn't be handed over: it stays blocked.
+                System.Diagnostics.Debug.WriteLine($"WinUIMail: couldn't show a picture: {ex.Message}");
+            }
         };
+    }
+
+    /// <summary>Which picture a request to Moth's made-up site is for; null for any other request.</summary>
+    private static string? PictureAddress(string uri, int version, IReadOnlyList<string> addresses)
+    {
+        var prefix = $"{RemoteImages.PlaceholderOrigin}/{version}/";
+        return uri.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) && int.TryParse(uri[prefix.Length..], out var i) &&
+               i >= 0 && i < addresses.Count ? addresses[i] : null;
     }
 
     /// <summary>Closes the WebView2, which ends its Edge processes and gives their memory back.</summary>
@@ -118,6 +159,7 @@ public sealed partial class MailPage
         var webView = _webView;
         _webView = null;
         _webViewReady = null;
+        _webPictures = null;
         WebHost.Children.Clear();
         WebHost.Visibility = Visibility.Collapsed;
         HtmlScroller.Visibility = Visibility.Visible;

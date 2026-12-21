@@ -129,6 +129,11 @@ internal static class SchemaMigrations
             sort_order       INTEGER NOT NULL DEFAULT 0
         );
         """,
+
+        // 5: messages whose remote pictures the person allowed
+        """
+        ALTER TABLE message_marks ADD COLUMN show_images INTEGER NOT NULL DEFAULT 0;
+        """,
     ];
 
     public static int LatestVersion => Scripts.Length;

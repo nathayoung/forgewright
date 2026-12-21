@@ -10,7 +10,7 @@ public enum MessageRenderer
 
     /// <summary>
     /// The Edge engine (WebView2), for the sender's full layout, colors and fonts. Scripts stay off and
-    /// remote pictures stay blocked. Starts its own Edge processes, which use more memory.
+    /// remote pictures stay blocked unless allowed for the message. Starts its own Edge processes, which use more memory.
     /// </summary>
     WebView = 1,
 }

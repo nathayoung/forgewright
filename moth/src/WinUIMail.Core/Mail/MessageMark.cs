@@ -21,6 +21,9 @@ public sealed record MessageMark
     /// <summary>When a snooze last ended: the message sorts as if it arrived then.</summary>
     public DateTimeOffset? WokeUtc { get; init; }
 
+    /// <summary>The person allowed this message's pictures to load from the sender's server.</summary>
+    public bool ShowImages { get; init; }
+
     public bool IsSnoozed(DateTimeOffset now) => SnoozedUntilUtc is { } until && until > now;
 
     /// <summary>The key for a message: its Message-ID, or folder and UID when it has none.</summary>

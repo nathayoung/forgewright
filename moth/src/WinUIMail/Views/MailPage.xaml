@@ -859,7 +859,7 @@
                             <FontIcon Glyph="&#xE792;" />
                         </AppBarButton.Icon>
                     </AppBarButton>
-                    <!-- Shows the full original formatting in the default browser (scripts and remote pictures still blocked). -->
+                    <!-- Shows the full original formatting in the default browser (scripts still blocked, and remote pictures unless allowed). -->
                     <AppBarButton
                         Click="OpenInBrowser_Click"
                         Label="Open in browser"
@@ -946,6 +946,16 @@
                         with Accept / Maybe / Decline, the mailing list's Unsubscribe, and the attachments.
                     -->
                     <StackPanel x:Name="MessageExtras" Spacing="12" />
+                    <!-- Only when the message has pictures on the sender's server (MailPage.Pictures.cs). -->
+                    <InfoBar
+                        x:Name="PicturesBar"
+                        IsClosable="False"
+                        IsOpen="False"
+                        Severity="Informational">
+                        <InfoBar.ActionButton>
+                            <Button x:Name="PicturesButton" Click="PicturesButton_Click" />
+                        </InfoBar.ActionButton>
+                    </InfoBar>
                 </StackPanel>
 
                 <!--

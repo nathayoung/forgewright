@@ -185,7 +185,7 @@
                         <x:String>Larger</x:String>
                     </ComboBox>
                 </toolkit:SettingsCard>
-                <toolkit:SettingsCard Description="Moth's own drawing is light on memory. The Edge engine shows the sender's full layout, colors and fonts, but starts extra Edge processes. Either way, scripts stay off and remote pictures stay blocked." Header="Show formatted email with">
+                <toolkit:SettingsCard Description="Moth's own drawing is light on memory. The Edge engine shows the sender's full layout, colors and fonts, but starts extra Edge processes. Either way, scripts stay off, and remote pictures stay blocked unless you allow them for a message." Header="Show formatted email with">
                     <toolkit:SettingsCard.HeaderIcon>
                         <FontIcon Glyph="&#xE771;" />
                     </toolkit:SettingsCard.HeaderIcon>
