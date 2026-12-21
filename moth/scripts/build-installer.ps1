@@ -121,6 +121,14 @@ $signing = @("-p:PackageCertificateThumbprint=$($cert.Thumbprint)")
 $outputDir = Join-Path $repoRoot "artifacts\installer\$Version"
 if (Test-Path $outputDir) { Remove-Item -Recurse -Force $outputDir }
 
+# Throw away precompiled (ReadyToRun) copies from earlier builds. The build only compares file dates,
+# so when a library changes to a version whose file is older than the cached copy, it packs the old
+# version and Moth crashes at startup ("Could not load file or assembly").
+$objDir = Join-Path $repoRoot "src\WinUIMail\obj\$Platform\Release"
+if (Test-Path $objDir) {
+    Get-ChildItem -Path $objDir -Recurse -Directory -Filter 'R2R' | Remove-Item -Recurse -Force
+}
+
 Write-Step "Building Moth $Version ($Platform, Release)"
 & dotnet build $project -nologo `
     -c Release `
