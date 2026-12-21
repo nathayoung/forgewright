@@ -393,6 +393,21 @@ public sealed partial class MailStore
             cmd.Parameters.AddWithValue("$a", a.ToString());
         }
 
+        AddWords(cmd, where, words);
+        cmd.CommandText = $"""
+            SELECT m.* FROM messages m
+            JOIN folders f ON f.id = m.folder_id
+            LEFT JOIN message_bodies b ON b.message_id = m.id
+            WHERE {string.Join(" AND ", where)}
+            ORDER BY m.date_utc DESC LIMIT $limit;
+            """;
+        cmd.Parameters.AddWithValue("$limit", limit);
+        return await ReadMessagesAsync(cmd, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>Adds a condition per word: it must be in the subject, sender, recipients, preview or downloaded text.</summary>
+    private static void AddWords(SqliteCommand cmd, List<string> where, string[] words)
+    {
         for (var i = 0; i < words.Length; i++)
         {
             var q = $"$q{i}";
@@ -405,16 +420,45 @@ public sealed partial class MailStore
             var escaped = words[i].Replace(@"\", @"\\").Replace("%", @"\%").Replace("_", @"\_");
             cmd.Parameters.AddWithValue(q, $"%{escaped}%");
         }
+    }
 
+    /// <summary>
+    /// Downloaded mail of the given accounts, newest first, never from Trash or Junk. A message in several folders
+    /// (Gmail labels) comes once. Used for connected agents.
+    /// </summary>
+    public async Task<IReadOnlyList<(Guid AccountId, MessageSummary Message)>> FindMailAsync(IReadOnlyCollection<Guid> accounts, string text,
+        bool unreadOnly, DateTimeOffset? since, int limit, CancellationToken ct = default)
+    {
+        var accountOf = new Dictionary<long, Guid>();
+        foreach (var account in accounts)
+        {
+            foreach (var folder in await GetFoldersAsync(account, ct).ConfigureAwait(false))
+                if (folder.Role is not (FolderRole.Trash or FolderRole.Junk)) accountOf[folder.Id] = account;
+        }
+        if (accountOf.Count == 0) return [];
+
+        await using var db = await OpenAsync(ct).ConfigureAwait(false);
+        await using var cmd = db.CreateCommand();
+        var where = new List<string> { $"m.folder_id IN ({string.Join(',', accountOf.Keys)})" };
+        if (unreadOnly) where.Add("(m.flags & 1) = 0");
+        if (since is { } from)
+        {
+            where.Add("m.date_utc >= $since");
+            cmd.Parameters.AddWithValue("$since", from.ToUnixTimeMilliseconds());
+        }
+        AddWords(cmd, where, text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
         cmd.CommandText = $"""
             SELECT m.* FROM messages m
-            JOIN folders f ON f.id = m.folder_id
             LEFT JOIN message_bodies b ON b.message_id = m.id
             WHERE {string.Join(" AND ", where)}
             ORDER BY m.date_utc DESC LIMIT $limit;
             """;
-        cmd.Parameters.AddWithValue("$limit", limit);
-        return await ReadMessagesAsync(cmd, ct).ConfigureAwait(false);
+        cmd.Parameters.AddWithValue("$limit", limit * 3); // room for the copies left out below
+        var seen = new HashSet<(Guid, string)>();
+        return (await ReadMessagesAsync(cmd, ct).ConfigureAwait(false))
+            .Select(m => (AccountId: accountOf[m.FolderId], Message: m))
+            .Where(m => m.Message.MessageId is null || seen.Add((m.AccountId, m.Message.MessageId)))
+            .Take(limit).ToList();
     }
 
     /// <summary>UID → flags for everything cached in a folder.</summary>

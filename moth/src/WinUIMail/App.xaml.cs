@@ -84,6 +84,7 @@ public partial class App : Application
             settings.TaskbarBadgeChanged += (_, _) => OnInboxUnreadChanged(shell.InboxUnread, settings);
             _ = WindowsShell.SetUpJumpListAsync(settings.PackageTracking, settings.ContactsEnabled, settings.TasksEnabled);
             Widgets.WidgetComServer.RegisterInProcess();
+            if (settings.AgentsEnabled) Services.GetRequiredService<Agents.AgentHost>().Set(true);
 
             HandleActivation(activation, firstStart: true);
             RunPendingActivations();
@@ -219,6 +220,12 @@ public partial class App : Application
 
         // Templates and quick replies: templates.json next to mail.db.
         services.AddSingleton(new WinUIMail.Core.Sending.TemplateStore(Path.Combine(ApplicationData.Current.LocalFolder.Path, "templates.json")));
+
+        // The person's own AI agents, if they turned that on: agents.db next to mail.db, made when first used.
+        services.AddSingleton(new Core.Agents.AgentStore(Path.Combine(ApplicationData.Current.LocalFolder.Path, "agents.db")));
+        services.AddSingleton(sp => new Core.Agents.AgentReader(sp.GetRequiredService<MailService>(),
+            sp.GetRequiredService<CalendarStore>(), sp.GetRequiredService<TodoStore>()));
+        services.AddSingleton<Agents.AgentHost>();
 
         // Theme, reading pane and account colors (Windows app settings store).
         services.AddSingleton<AppSettings>();

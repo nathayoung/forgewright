@@ -197,7 +197,7 @@ public static class MailComposer
     }
 
     /// <summary>Rough plain text of an HTML-only message: line breaks after blocks and br, whitespace collapsed per line.</summary>
-    private static string TextOf(string html)
+    internal static string TextOf(string html)
     {
         var document = new HtmlParser().ParseDocument(html);
         foreach (var element in document.QuerySelectorAll("script, style").ToList()) element.Remove();

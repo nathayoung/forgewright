@@ -386,6 +386,13 @@ public sealed partial class AppSettings
         set => _values[CalendarRemindersKey] = value;
     }
 
+    /// <summary>Whether connected AI agents may use Moth. Off unless turned on.</summary>
+    public bool AgentsEnabled
+    {
+        get => _values["AgentsEnabled"] is true;
+        set => _values["AgentsEnabled"] = value;
+    }
+
     /// <summary>The buttons on new-mail notifications, in order (ids from Core's NotificationButtons).</summary>
     public IReadOnlyList<string> MailNotificationButtons
     {

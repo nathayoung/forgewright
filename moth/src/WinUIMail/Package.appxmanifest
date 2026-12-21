@@ -114,6 +114,13 @@
           </uap:ShareTarget>
         </uap:Extension>
 
+        <!-- What a connected AI agent's app starts (Settings > Agents): Moth without a window, passing messages. -->
+        <uap5:Extension Category="windows.appExecutionAlias" Executable="WinUIMail.exe" EntryPoint="Windows.FullTrustApplication">
+          <uap5:AppExecutionAlias>
+            <uap5:ExecutionAlias Alias="moth-agent.exe" />
+          </uap5:AppExecutionAlias>
+        </uap5:Extension>
+
         <!-- Settings > "Start Moth when Windows starts". Off until turned on there. -->
         <uap5:Extension Category="windows.startupTask">
           <uap5:StartupTask TaskId="MothStartup" Enabled="false" DisplayName="Moth" />

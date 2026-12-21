@@ -64,6 +64,18 @@ Moth's **Coming up** widget is on the Windows widgets board (**Win + W**, then *
 Windows is still using an old list. In Task Manager, end **WidgetsPlatformRuntime** and **Windows Widgets**, or sign
 out of Windows and back in, then open the board again.
 
+## Connecting an AI agent
+
+Moth has no AI of its own, but an agent you already use (Claude, for example) can read the mail, events and tasks you
+choose. It can't send, change or delete anything.
+
+1. In Moth, turn on **Settings > Agents > Let AI agents use Moth**, then choose **Connect an agent**.
+2. Give it a name and tick the accounts it may see.
+3. Copy the text Moth shows into the agent app's MCP settings, and restart that app.
+
+Keep Moth running while you use the agent. **Activity** lists what it did, and **Disconnect** stops it right away.
+Mail an agent reads goes to the company that runs it, so leave out accounts you don't want to share.
+
 ## Getting the installer from GitHub instead
 
 Every release tag (for example `v0.1.0.0`) makes GitHub build installers for x64 and ARM64 and

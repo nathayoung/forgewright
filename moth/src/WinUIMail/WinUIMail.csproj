@@ -46,6 +46,8 @@
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
     <PackageReference Include="CommunityToolkit.WinUI.Controls.SettingsControls" Version="8.3.261208" />
+    <!-- For the person's own AI agents (Settings > Agents). Only loaded when one connects. -->
+    <PackageReference Include="ModelContextProtocol.Core" Version="2.5.0" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.16" />
     <PackageReference Include="Microsoft.Identity.Client" Version="4.94.0" />
     <PackageReference Include="Microsoft.Identity.Client.Broker" Version="4.94.0" />
@@ -114,6 +116,8 @@
     <XmlPoke XmlInputPath="$(_MothDevManifest)" Query="//@*[. = '6F1B2E4A-8C3D-4E7F-9A15-2B6C7D8E9F01']" Value="9D4E2B6A-7F1C-4A35-B8E2-5C3D1F0A6B79" />
     <!-- Widget provider: must match WidgetComServer's MOTH_DEV class ID. -->
     <XmlPoke XmlInputPath="$(_MothDevManifest)" Query="//@*[. = 'B7D3E1A2-5C4F-4A8B-9E21-7F6D3C2B1A90']" Value="3C9A5E71-2B4D-4F86-A1D3-8E6F0B7C2D45" />
+    <!-- What agents start: must match AgentConnector's MOTH_DEV alias. -->
+    <XmlPoke XmlInputPath="$(_MothDevManifest)" Query="//@Alias[. = 'moth-agent.exe']" Value="moth-dev-agent.exe" />
     <ItemGroup>
       <AppxManifest Remove="@(AppxManifest)" />
       <AppxManifest Include="$(_MothDevManifest)" />
