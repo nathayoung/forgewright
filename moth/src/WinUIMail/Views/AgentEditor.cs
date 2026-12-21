@@ -27,13 +27,14 @@ internal static class AgentEditor
 
         var panel = new StackPanel { Spacing = 12, Width = 420 };
         panel.Children.Add(name);
-        panel.Children.Add(Heading("Accounts it can see"));
+        panel.Children.Add(Heading("Accounts it can see through Moth"));
         var list = new StackPanel();
         foreach (var box in boxes) list.Children.Add(box);
         panel.Children.Add(list);
         panel.Children.Add(Heading("What it can do"));
         panel.Children.Add(Text("Search and read mail, and see events and tasks. It can't send, change or delete anything, open attachments, or see Trash and Junk."));
         panel.Children.Add(Heading("What Moth can't control"));
+        panel.Children.Add(Text("These choices only cover what the agent gets through Moth. If its app has its own Gmail or Outlook connection, it can still use that. Turn it off in that app."));
         panel.Children.Add(Text("Mail the agent reads is sent to the company that runs it. If the agent can also use the web or other apps, mail text could end up there. " +
             "It can read sign-in codes and password resets, so leave out accounts that get those."));
         panel.Children.Add(problem);

@@ -76,6 +76,10 @@ choose. It can't send, change or delete anything.
 Keep Moth running while you use the agent. **Activity** lists what it did, and **Disconnect** stops it right away.
 Mail an agent reads goes to the company that runs it, so leave out accounts you don't want to share.
 
+This is most useful for accounts your AI app can't connect to itself, or to limit it to reading. The accounts you tick
+only cover what the agent gets through Moth: if its app has its own Gmail or Outlook connection, it can still use that.
+Turn it off in that app. In Claude Code, type `/mcp` to see its connections.
+
 ## Getting the installer from GitHub instead
 
 Every release tag (for example `v0.1.0.0`) makes GitHub build installers for x64 and ARM64 and
