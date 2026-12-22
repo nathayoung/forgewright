@@ -23,7 +23,7 @@
       "command": "dotnet",
       "args": [
         "build",
-        "${workspaceFolder}/moth/WinUIMail.slnx",
+        "${workspaceFolder}/moth/Moth.slnx",
         "-p:Platform=x64",
         "-nologo"
       ],
@@ -37,7 +37,7 @@
       "command": "dotnet",
       "args": [
         "test",
-        "${workspaceFolder}/moth/tests/WinUIMail.Core.Tests",
+        "${workspaceFolder}/moth/tests/Moth.Core.Tests",
         "-nologo"
       ],
       "problemMatcher": "$msCompile",

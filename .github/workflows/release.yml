@@ -13,8 +13,8 @@ on:
     paths:
       - .github/workflows/release.yml
       - moth/scripts/build-installer.ps1
-      - moth/src/WinUIMail/WinUIMail.csproj
-      - moth/src/WinUIMail/Package.appxmanifest
+      - moth/src/Moth/Moth.csproj
+      - moth/src/Moth/Package.appxmanifest
   workflow_dispatch:
 
 permissions:
@@ -91,7 +91,7 @@ jobs:
           OAUTH_CLIENTS: ${{ secrets.MOTH_OAUTH_CLIENTS }}
         run: |
           if ($env:OAUTH_CLIENTS) {
-            Set-Content -Path moth/src/WinUIMail/oauth-clients.json -Value $env:OAUTH_CLIENTS -Encoding utf8
+            Set-Content -Path moth/src/Moth/oauth-clients.json -Value $env:OAUTH_CLIENTS -Encoding utf8
           }
           else {
             Write-Output "::warning::No MOTH_OAUTH_CLIENTS secret, so 'Sign in with Microsoft/Google' will be greyed out in this build. See moth/docs/install.md."
@@ -113,7 +113,7 @@ jobs:
           $platform = '${{ matrix.platform }}'
           $built = "moth/artifacts/installer/$version"
           New-Item -ItemType Directory -Force dist | Out-Null
-          $msix = Get-ChildItem $built -Recurse -File -Filter 'WinUIMail_*.msix' | Where-Object FullName -notmatch '[\\/]Dependencies[\\/]' | Select-Object -First 1
+          $msix = Get-ChildItem $built -Recurse -File -Filter 'Moth_*.msix' | Where-Object FullName -notmatch '[\\/]Dependencies[\\/]' | Select-Object -First 1
           Copy-Item $msix.FullName "dist/Moth_${version}_$platform.msix"
           # The Windows App SDK runtime Moth needs, for PCs that don't have it yet.
           $arch = @{ x64 = 'x64'; ARM64 = 'arm64' }[$platform]

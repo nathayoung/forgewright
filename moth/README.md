@@ -21,15 +21,15 @@ Open the app and choose **Add account** (on the welcome screen, or in Settings u
 - **Sign in with Google**: Gmail and Google Workspace. Opens Google's sign-in page in your browser; works with your passkey.
 - **Add with a password**: any other IMAP provider. Server settings fill in by themselves for known providers and are guessed for others (open **Server settings** to change them). iCloud, Yahoo and Fastmail need an **app password** from the provider's security settings, not your normal password.
 
-The two sign-in buttons need a one-time setup: registering Moth with Microsoft and Google and putting the IDs in `src/WinUIMail/oauth-clients.json`. Steps: [docs/sign-in-setup.md](docs/sign-in-setup.md). Until then the buttons are greyed out.
+The two sign-in buttons need a one-time setup: registering Moth with Microsoft and Google and putting the IDs in `src/Moth/oauth-clients.json`. Steps: [docs/sign-in-setup.md](docs/sign-in-setup.md). Until then the buttons are greyed out.
 
 If an account's access runs out (for example, Google asks again every 7 days while the Google app is in Testing mode), sync shows a message; open **Settings**, choose **Add account** and sign in with the same account again to renew it.
 
-The code, the Windows package and the saved-password entry keep the internal name `WinUIMail`; renaming those would make Windows treat Moth as a different app and forget saved accounts.
+The Windows package (`WinUIMail`, and `WinUIMail.Dev` for Moth Dev) and the saved-password entry keep the old internal name `WinUIMail`; renaming those would make Windows treat Moth as a different app and forget saved accounts. Everything else, code included, is named Moth.
 
 Where things are kept:
 
-- **Password** (password accounts) and **Google sign-in token**: Windows Credential Manager (Control Panel > Credential Manager > Web Credentials, listed as `WinUIMail`). Never in the database.
+- **Password** (password accounts) and **Google sign-in token**: Windows Credential Manager (Control Panel > Credential Manager > Web Credentials, listed as `Moth`). Never in the database.
 - **Microsoft sign-in tokens**: Windows' own account broker, plus an encrypted cache file (`msal-cache.bin`) in the app's data folder.
 - **Mail cache**: a SQLite file, `mail.db`, in the app's private data folder (`%LOCALAPPDATA%\Packages\WinUIMail_...\LocalState`). Removing an account deletes its cached mail; nothing changes on the server.
 
@@ -56,7 +56,7 @@ Builds started from Visual Studio or VS Code install as **Moth Dev**, a separate
 
 ### Visual Studio
 
-Open `WinUIMail.slnx`, pick the `x64` (or `ARM64`) platform, choose the **WinUIMail (Package)** profile, and press F5.
+Open `Moth.slnx`, pick the `x64` (or `ARM64`) platform, choose the **Moth (Package)** profile, and press F5.
 
 ### VS Code
 
@@ -85,8 +85,8 @@ If the script says the app is already installed from another folder (for example
 
 ```powershell
 .\scripts\run-app.ps1                # build, install and start (what F5 does, minus the debugger)
-dotnet test tests/WinUIMail.Core.Tests # run the tests
-dotnet build src/WinUIMail/WinUIMail.csproj -c Debug -p:Platform=x64   # build only
+dotnet test tests/Moth.Core.Tests # run the tests
+dotnet build src/Moth/Moth.csproj -c Debug -p:Platform=x64   # build only
 ```
 
 If PowerShell refuses to run the script, use `powershell -ExecutionPolicy Bypass -File .\scripts\run-app.ps1`.
@@ -98,7 +98,7 @@ To make an installable package to give to someone else, use Visual Studio's **Pa
 Everything builds as version `0.0.0.0` unless you pass one in. `-p:Version` sets the assembly version and the MSIX package version together:
 
 ```powershell
-dotnet build src/WinUIMail/WinUIMail.csproj -c Release -p:Platform=x64 -p:Version=1.2.3.0
+dotnet build src/Moth/Moth.csproj -c Release -p:Platform=x64 -p:Version=1.2.3.0
 ```
 
 MSIX versions need four numeric parts (`1.2.3` becomes `1.2.3.0`). To set only the package version, pass `-p:MsixPackageVersion=1.2.3.0`. The checked-in `Package.appxmanifest` stays at `0.0.0.0`; the version is written into the generated manifest at build time.
@@ -111,12 +111,12 @@ MSIX versions need four numeric parts (`1.2.3` becomes `1.2.3.0`). To set only t
 ## Layout
 
 ```
-WinUIMail.slnx
+Moth.slnx
 .vscode/                     VS Code tasks (build, test, run) and F5 debug setup
 scripts/run-app.ps1          build, install and start the app outside Visual Studio
 global.json
 Directory.Build.props        shared C# settings (nullable, implicit usings, latest C#)
-src/WinUIMail/
+src/Moth/
   App.xaml(.cs)              startup and service registration
   MainWindow.xaml(.cs)       Mica, TitleBar, NavigationView (folder pane)
   Views/MailPage             message list + reading pane (HTML mail drawn natively by MailBodyRenderer)
@@ -128,16 +128,16 @@ src/WinUIMail/
   Services/                  PasswordVaultCredentialStore (passwords in Credential Manager)
   Package.appxmanifest       MSIX identity and capabilities
   Assets/                    placeholder logos
-src/WinUIMail.Core/          mail core library (net10.0, no UI): accounts, SQLite cache, IMAP/SMTP via MailKit
-tests/WinUIMail.Core.Tests/  xUnit tests for the core; run on any OS
+src/Moth.Core/          mail core library (net10.0, no UI): accounts, SQLite cache, IMAP/SMTP via MailKit
+tests/Moth.Core.Tests/  xUnit tests for the core; run on any OS
 ```
 
 ## Mail core
 
-`src/WinUIMail.Core` is a plain `net10.0` class library with no Windows or UI dependencies, so it builds and tests on Linux CI too. See [its README](src/WinUIMail.Core/README.md).
+`src/Moth.Core` is a plain `net10.0` class library with no Windows or UI dependencies, so it builds and tests on Linux CI too. See [its README](src/Moth.Core/README.md).
 
 ```bash
-dotnet test tests/WinUIMail.Core.Tests
+dotnet test tests/Moth.Core.Tests
 ```
 
 The app talks to the core through `MailService`. The view models are the only code that calls it; the pages only bind to view models.

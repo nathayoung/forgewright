@@ -58,8 +58,8 @@ param(
 $ErrorActionPreference = 'Stop'
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
-$project = Join-Path $repoRoot 'src\WinUIMail\WinUIMail.csproj'
-$packageName = 'WinUIMail'   # Identity Name in Package.appxmanifest
+$project = Join-Path $repoRoot 'src\Moth\Moth.csproj'
+$packageName = 'WinUIMail'   # Identity Name in Package.appxmanifest (Moth's old internal name; it must stay)
 $publisher = 'CN=WinUIMail Dev'
 
 function Write-Step([string]$text) { Write-Host "==> $text" -ForegroundColor Cyan }
@@ -124,7 +124,7 @@ if (Test-Path $outputDir) { Remove-Item -Recurse -Force $outputDir }
 # Throw away precompiled (ReadyToRun) copies from earlier builds. The build only compares file dates,
 # so when a library changes to a version whose file is older than the cached copy, it packs the old
 # version and Moth crashes at startup ("Could not load file or assembly").
-$objDir = Join-Path $repoRoot "src\WinUIMail\obj\$Platform\Release"
+$objDir = Join-Path $repoRoot "src\Moth\obj\$Platform\Release"
 if (Test-Path $objDir) {
     Get-ChildItem -Path $objDir -Recurse -Directory -Filter 'R2R' | Remove-Item -Recurse -Force
 }
@@ -146,7 +146,7 @@ Write-Step "Building Moth $Version ($Platform, Release)"
     @signing
 if ($LASTEXITCODE -ne 0) { Stop-WithError 'Build failed. See the errors above.' }
 
-$msix = Get-ChildItem -Path $outputDir -Recurse -File -Filter "$($packageName)_*.msix" |
+$msix = Get-ChildItem -Path $outputDir -Recurse -File -Filter "Moth_*.msix" |
     Where-Object { $_.FullName -notmatch '\\Dependencies\\' } |
     Select-Object -First 1
 if (-not $msix) { Stop-WithError "The build didn't produce an .msix under $outputDir." }
@@ -186,7 +186,8 @@ if ($devInstall) {
             if ($LASTEXITCODE -ge 8) { Stop-WithError "Backing up $dataFolder failed (robocopy $LASTEXITCODE). Nothing was changed." }
         }
     }
-    Get-Process -Name $packageName -ErrorAction SilentlyContinue | Stop-Process -Force
+    # Moth.exe; WinUIMail.exe was its name in builds from before 2026-12-22.
+    Get-Process -Name 'Moth', 'WinUIMail' -ErrorAction SilentlyContinue | Stop-Process -Force
     Write-Step 'Removing the old Visual Studio test install of Moth (keeping its data)'
     Remove-AppxPackage -Package $devInstall.PackageFullName -PreserveApplicationData
 }

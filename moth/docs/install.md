@@ -94,7 +94,7 @@ certificate, once:
    - `MOTH_SIGNING_PFX`: the whole contents of `MOTH_SIGNING_PFX.txt`.
    - `MOTH_SIGNING_PASSWORD`: the password you chose.
 3. Optional, so "Sign in with Microsoft/Google" works in GitHub-built installers: add a secret
-   `MOTH_OAUTH_CLIENTS` with the contents of your `src\WinUIMail\oauth-clients.json`. Without
+   `MOTH_OAUTH_CLIENTS` with the contents of your `src\Moth\oauth-clients.json`. Without
    it, those buttons are greyed out in GitHub builds (builds made on your PC use your local file).
 
 Then delete `MOTH_SIGNING_PFX.txt` and keep `Moth signing.pfx` somewhere private.

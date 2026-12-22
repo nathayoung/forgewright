@@ -1,0 +1,458 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="Moth.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:models="using:Moth.Models"
+    xmlns:views="using:Moth.Views"
+    xmlns:vm="using:Moth.ViewModels"
+    Title="Moth">
+
+    <Window.SystemBackdrop>
+        <MicaBackdrop />
+    </Window.SystemBackdrop>
+
+    <Grid x:Name="RootGrid" Loaded="RootGrid_Loaded" SizeChanged="RootGrid_SizeChanged">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Grid.Resources>
+            <!-- A setting under the search box, with the section it is in. -->
+            <DataTemplate x:Key="SettingsMatchTemplate" x:DataType="models:SettingsMatch">
+                <StackPanel Padding="0,6">
+                    <TextBlock Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Style="{StaticResource CaptionTextBlockStyle}"
+                        Text="{x:Bind Section}" />
+                </StackPanel>
+            </DataTemplate>
+
+            <!-- The open page's mark in the menu, like the one NavigationView draws for folders and Settings. -->
+            <Style x:Key="PageMarkStyle" TargetType="Border">
+                <Setter Property="Background" Value="{ThemeResource NavigationViewItemBackgroundSelected}" />
+                <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}" />
+                <Setter Property="Visibility" Value="Collapsed" />
+            </Style>
+            <Style x:Key="PageMarkBarStyle" TargetType="Rectangle">
+                <Setter Property="Width" Value="3" />
+                <Setter Property="Height" Value="16" />
+                <Setter Property="RadiusX" Value="2" />
+                <Setter Property="RadiusY" Value="2" />
+                <Setter Property="HorizontalAlignment" Value="Left" />
+                <Setter Property="Fill" Value="{ThemeResource NavigationViewSelectionIndicatorForeground}" />
+            </Style>
+
+            <!-- The folder pane holds account headings (when there are several accounts) and folders. -->
+            <views:NavItemTemplateSelector x:Key="NavItemTemplateSelector">
+                <views:NavItemTemplateSelector.AccountTemplate>
+                    <DataTemplate x:DataType="models:AccountNavItem">
+                        <!--
+                            An account with its folders under it; clicking it folds them away (remembered).
+                            It isn't selectable itself. Dropping a folder on it moves the folder to the top level.
+                        -->
+                        <NavigationViewItem
+                            AllowDrop="True"
+                            Content="{x:Bind Title}"
+                            DragOver="AccountHeader_DragOver"
+                            Drop="AccountHeader_Drop"
+                            IsExpanded="{x:Bind IsExpanded, Mode=TwoWay}"
+                            MenuItemsSource="{x:Bind Children}"
+                            SelectsOnInvoked="False"
+                            Tag="{x:Bind}"
+                            ToolTipService.ToolTip="{x:Bind Title}">
+                            <NavigationViewItem.ContextFlyout>
+                                <MenuFlyout>
+                                    <MenuFlyoutItem Click="NewTopFolder_Click" Tag="{x:Bind}" Text="New folder...">
+                                        <MenuFlyoutItem.Icon>
+                                            <FontIcon Glyph="&#xE8F4;" />
+                                        </MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                </MenuFlyout>
+                            </NavigationViewItem.ContextFlyout>
+                            <NavigationViewItem.Icon>
+                                <FontIcon Foreground="{x:Bind AccountBrush}" Glyph="&#xE77B;" />
+                            </NavigationViewItem.Icon>
+                        </NavigationViewItem>
+                    </DataTemplate>
+                </views:NavItemTemplateSelector.AccountTemplate>
+                <views:NavItemTemplateSelector.FolderTemplate>
+                    <DataTemplate x:DataType="models:FolderItem">
+                        <!--
+                            Folders nest (MenuItemsSource), can be dragged onto another folder to move them
+                            inside it, and have a right-click menu (mark all read, empty, new folder, rename, move, delete).
+                        -->
+                        <NavigationViewItem
+                            AllowDrop="True"
+                            AutomationProperties.Name="{x:Bind Name}"
+                            CanDrag="{x:Bind CanMove}"
+                            DragOver="Folder_DragOver"
+                            DragStarting="Folder_DragStarting"
+                            Drop="Folder_Drop"
+                            IsExpanded="True"
+                            MenuItemsSource="{x:Bind Children}"
+                            Tag="{x:Bind}"
+                            ToolTipService.ToolTip="{x:Bind Tip}">
+                            <!-- Long names end in dots. (A ContentTemplate here makes the icon and unread count disappear.) -->
+                            <NavigationViewItem.Content>
+                                <TextBlock Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" />
+                            </NavigationViewItem.Content>
+                            <NavigationViewItem.ContextFlyout>
+                                <MenuFlyout Opening="FolderMenu_Opening">
+                                    <MenuFlyoutItem
+                                        Click="MarkFolderRead_Click"
+                                        IsEnabled="{x:Bind IsReal}"
+                                        Tag="{x:Bind}"
+                                        Text="Mark all as read">
+                                        <MenuFlyoutItem.Icon>
+                                            <FontIcon Glyph="&#xE8C3;" />
+                                        </MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                    <MenuFlyoutItem
+                                        Click="EmptyFolder_Click"
+                                        IsEnabled="{x:Bind CanEmpty}"
+                                        Tag="{x:Bind}"
+                                        Text="Empty folder">
+                                        <MenuFlyoutItem.Icon>
+                                            <FontIcon Glyph="&#xE74D;" />
+                                        </MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                    <MenuFlyoutSeparator />
+                                    <MenuFlyoutItem
+                                        Click="NewFolderBeside_Click"
+                                        IsEnabled="{x:Bind IsReal}"
+                                        Tag="{x:Bind}"
+                                        Text="New folder...">
+                                        <MenuFlyoutItem.Icon>
+                                            <FontIcon Glyph="&#xE8F4;" />
+                                        </MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                    <MenuFlyoutItem
+                                        Click="NewSubfolder_Click"
+                                        IsEnabled="{x:Bind IsReal}"
+                                        Tag="{x:Bind}"
+                                        Text="New subfolder...">
+                                        <MenuFlyoutItem.Icon>
+                                            <FontIcon Glyph="&#xE8F4;" />
+                                        </MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                    <MenuFlyoutItem
+                                        Click="RenameFolder_Click"
+                                        IsEnabled="{x:Bind CanRename}"
+                                        Tag="{x:Bind}"
+                                        Text="Rename...">
+                                        <MenuFlyoutItem.Icon>
+                                            <FontIcon Glyph="&#xE8AC;" />
+                                        </MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                    <MenuFlyoutItem
+                                        Click="MoveFolder_Click"
+                                        IsEnabled="{x:Bind CanMove}"
+                                        Tag="{x:Bind}"
+                                        Text="Move folder to...">
+                                        <MenuFlyoutItem.Icon>
+                                            <FontIcon Glyph="&#xE8DE;" />
+                                        </MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                    <MenuFlyoutItem
+                                        Click="DeleteFolder_Click"
+                                        IsEnabled="{x:Bind CanRename}"
+                                        Tag="{x:Bind}"
+                                        Text="Delete folder">
+                                        <MenuFlyoutItem.Icon>
+                                            <FontIcon Glyph="&#xE74D;" />
+                                        </MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                    <!-- Hidden when Settings > Import and export is off (FolderMenu_Opening). -->
+                                    <MenuFlyoutSeparator AutomationProperties.AutomationId="TransferSeparator" />
+                                    <MenuFlyoutItem
+                                        AutomationProperties.AutomationId="ImportMail"
+                                        Click="ImportMail_Click"
+                                        IsEnabled="{x:Bind IsReal}"
+                                        Tag="{x:Bind}"
+                                        Text="Import mail...">
+                                        <MenuFlyoutItem.Icon>
+                                            <FontIcon Glyph="&#xE8B5;" />
+                                        </MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                    <MenuFlyoutItem
+                                        AutomationProperties.AutomationId="ExportFolder"
+                                        Click="ExportFolder_Click"
+                                        IsEnabled="{x:Bind IsReal}"
+                                        Tag="{x:Bind}"
+                                        Text="Export folder...">
+                                        <MenuFlyoutItem.Icon>
+                                            <FontIcon Glyph="&#xEDE1;" />
+                                        </MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                </MenuFlyout>
+                            </NavigationViewItem.ContextFlyout>
+                            <NavigationViewItem.Icon>
+                                <!-- Tinted with the account's color (Settings > Accounts). -->
+                                <FontIcon Foreground="{x:Bind AccountBrush}" Glyph="{x:Bind Glyph}" />
+                            </NavigationViewItem.Icon>
+                            <NavigationViewItem.InfoBadge>
+                                <InfoBadge Visibility="{x:Bind HasUnread, Mode=OneWay}" Value="{x:Bind UnreadCount, Mode=OneWay}" />
+                            </NavigationViewItem.InfoBadge>
+                        </NavigationViewItem>
+                    </DataTemplate>
+                </views:NavItemTemplateSelector.FolderTemplate>
+            </views:NavItemTemplateSelector>
+        </Grid.Resources>
+
+        <!-- Custom title bar: app icon, title, search, and a toggle for the folder pane. -->
+        <TitleBar
+            x:Name="AppTitleBar"
+            Title="Moth"
+            IsBackButtonVisible="False"
+            IsPaneToggleButtonVisible="True"
+            PaneToggleRequested="AppTitleBar_PaneToggleRequested">
+            <TitleBar.IconSource>
+                <ImageIconSource ImageSource="ms-appx:///Assets/StoreLogo.png" />
+            </TitleBar.IconSource>
+            <TitleBar.Content>
+                <!-- Searches mail, or settings while Settings is open (ShowSearchKind). MinWidth shrinks with the window (RootGrid_SizeChanged). -->
+                <AutoSuggestBox
+                    x:Name="SearchBox"
+                    MinWidth="320"
+                    MaxWidth="560"
+                    VerticalAlignment="Center"
+                    AutomationProperties.Name="Search mail"
+                    PlaceholderText="Search mail"
+                    QueryIcon="Find"
+                    ItemTemplate="{StaticResource SettingsMatchTemplate}"
+                    GotFocus="SearchBox_GotFocus"
+                    QuerySubmitted="SearchBox_QuerySubmitted"
+                    Text="{x:Bind ViewModel.SearchText, Mode=OneWay}"
+                    TextChanged="SearchBox_TextChanged"
+                    UpdateTextOnSelect="False" />
+            </TitleBar.Content>
+        </TitleBar>
+
+        <StackPanel Grid.Row="1">
+            <!-- Every bar is collapsed while closed: a closed InfoBar still keeps its margin. -->
+
+            <!-- Sync problems (wrong password, server unreachable), with Sign in when that is what it takes. -->
+            <InfoBar
+                x:Name="SyncErrorBar"
+                Closed="SyncErrorBar_Closed"
+                Margin="12,0,12,8"
+                IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}"
+                Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
+                Severity="Warning"
+                Visibility="{x:Bind SyncErrorBar.IsOpen, Mode=OneWay}"
+                Title="Couldn't check mail">
+                <InfoBar.ActionButton>
+                    <Button
+                        HorizontalAlignment="Right"
+                        Click="SignInAgain_Click"
+                        Content="Sign in"
+                        Visibility="{x:Bind ViewModel.NeedsSignIn, Mode=OneWay}" />
+                </InfoBar.ActionButton>
+            </InfoBar>
+
+            <!-- Just sent: Undo stops it while it waits its undo-send seconds (Settings > Writing). -->
+            <InfoBar
+                x:Name="UndoBar"
+                Margin="12,0,12,8"
+                IsClosable="False"
+                IsOpen="{x:Bind Outbox.HasUndo, Mode=OneWay}"
+                Visibility="{x:Bind UndoBar.IsOpen, Mode=OneWay}"
+                Message="{x:Bind Outbox.UndoText, Mode=OneWay}"
+                Severity="Informational">
+                <InfoBar.ActionButton>
+                    <Button HorizontalAlignment="Right" Click="UndoSend_Click" Content="Undo" />
+                </InfoBar.ActionButton>
+            </InfoBar>
+
+            <!-- Mail waiting for a Send later time or for a connection. -->
+            <InfoBar
+                x:Name="OutboxBar"
+                Margin="12,0,12,8"
+                IsClosable="False"
+                IsOpen="{x:Bind Outbox.HasWaiting, Mode=OneWay}"
+                Visibility="{x:Bind OutboxBar.IsOpen, Mode=OneWay}"
+                Message="{x:Bind Outbox.WaitingText, Mode=OneWay}"
+                Severity="Informational"
+                Title="Outbox">
+                <InfoBar.ActionButton>
+                    <Button HorizontalAlignment="Right" Content="Show">
+                        <Button.Flyout>
+                            <Flyout Placement="Bottom">
+                                <ListView
+                                    MaxWidth="460"
+                                    MaxHeight="420"
+                                    ItemsSource="{x:Bind Outbox.Items}"
+                                    SelectionMode="None">
+                                    <ListView.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:OutboxEntry">
+                                            <Grid Padding="0,8" ColumnSpacing="8">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel>
+                                                    <TextBlock FontWeight="SemiBold" Text="{x:Bind Subject}" TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{x:Bind To}" TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock
+                                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                        Style="{StaticResource CaptionTextBlockStyle}"
+                                                        Text="{x:Bind Status}"
+                                                        TextWrapping="Wrap" />
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                                    <Button Click="OutboxSendNow_Click" Content="Send now" Tag="{x:Bind}" />
+                                                    <Button Click="OutboxEdit_Click" Content="Edit" Tag="{x:Bind}" ToolTipService.ToolTip="Take it out of the Outbox and open it again" />
+                                                </StackPanel>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ListView.ItemTemplate>
+                                </ListView>
+                            </Flyout>
+                        </Button.Flyout>
+                    </Button>
+                </InfoBar.ActionButton>
+            </InfoBar>
+
+            <!-- After sending: it went, but no copy could be kept in Sent. -->
+            <InfoBar
+                x:Name="SendNoteBar"
+                Margin="12,0,12,8"
+                Severity="Warning"
+                Visibility="{x:Bind SendNoteBar.IsOpen, Mode=OneWay}" />
+        </StackPanel>
+
+        <!--
+            Pane 1: folders. The content frame hosts the message list and reading pane, settings, or the welcome page.
+            In narrow windows the pane tucks away and opens over the page from the title bar button
+            (PaneDisplayMode is switched between Left and LeftMinimal in RootGrid_SizeChanged).
+        -->
+        <NavigationView
+            x:Name="NavView"
+            Grid.Row="2"
+            IsBackButtonVisible="Collapsed"
+            IsPaneToggleButtonVisible="False"
+            IsSettingsVisible="True"
+            MenuItemTemplateSelector="{StaticResource NavItemTemplateSelector}"
+            MenuItemsSource="{x:Bind ViewModel.NavItems}"
+            OpenPaneLength="260"
+            PaneClosed="NavView_PaneChanged"
+            PaneDisplayMode="Left"
+            PaneOpened="NavView_PaneChanged"
+            SelectionChanged="NavView_SelectionChanged">
+
+            <NavigationView.PaneHeader>
+                <Button
+                    Margin="4,0,12,8"
+                    HorizontalAlignment="Stretch"
+                    AutomationProperties.Name="New mail"
+                    Click="NewMail_Click"
+                    IsEnabled="{x:Bind ViewModel.HasAccounts, Mode=OneWay}"
+                    Style="{StaticResource AccentButtonStyle}"
+                    ToolTipService.ToolTip="Write a new message (Ctrl+N)">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon FontSize="14" Glyph="&#xE710;" />
+                        <TextBlock Text="New mail" />
+                    </StackPanel>
+                </Button>
+            </NavigationView.PaneHeader>
+
+            <!--
+                A plain button, not a footer menu item: NavigationView runs MenuItemTemplateSelector on
+                footer items too, and the folder template's x:Bind code crashes on anything that isn't a folder.
+            -->
+            <NavigationView.PaneFooter>
+                <!-- The mark behind each button shows which page is open (ShowOpenPage in the code). -->
+                <StackPanel Margin="4,4,4,4" Spacing="4">
+                    <Grid>
+                        <Border x:Name="CalendarMark" Style="{StaticResource PageMarkStyle}">
+                            <Rectangle Style="{StaticResource PageMarkBarStyle}" />
+                        </Border>
+                        <Button
+                            x:Name="CalendarButton"
+                            HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Left"
+                            AutomationProperties.Name="Calendar"
+                            Click="Calendar_Click"
+                            Style="{StaticResource SubtleButtonStyle}">
+                            <StackPanel Orientation="Horizontal" Spacing="16">
+                                <FontIcon FontSize="16" Glyph="&#xE787;" />
+                                <TextBlock Text="Calendar" />
+                            </StackPanel>
+                        </Button>
+                    </Grid>
+                    <!-- People: hidden when the People page is off in Settings. -->
+                    <Grid Visibility="{x:Bind ViewModel.People.IsEnabled, Mode=OneWay}">
+                        <Border x:Name="PeopleMark" Style="{StaticResource PageMarkStyle}">
+                            <Rectangle Style="{StaticResource PageMarkBarStyle}" />
+                        </Border>
+                        <Button
+                            x:Name="PeopleButton"
+                            HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Left"
+                            AutomationProperties.Name="People"
+                            Click="People_Click"
+                            Style="{StaticResource SubtleButtonStyle}">
+                            <StackPanel Orientation="Horizontal" Spacing="16">
+                                <FontIcon FontSize="16" Glyph="&#xE77B;" />
+                                <TextBlock Text="People" />
+                            </StackPanel>
+                        </Button>
+                    </Grid>
+                    <!-- Tasks: hidden when the Tasks page is off in Settings. -->
+                    <Grid Visibility="{x:Bind ViewModel.Tasks.IsEnabled, Mode=OneWay}">
+                        <Border x:Name="TasksMark" Style="{StaticResource PageMarkStyle}">
+                            <Rectangle Style="{StaticResource PageMarkBarStyle}" />
+                        </Border>
+                        <Button
+                            x:Name="TasksButton"
+                            HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Left"
+                            AutomationProperties.Name="Tasks"
+                            Click="Tasks_Click"
+                            Style="{StaticResource SubtleButtonStyle}">
+                            <StackPanel Orientation="Horizontal" Spacing="16">
+                                <FontIcon FontSize="16" Glyph="&#xE73A;" />
+                                <TextBlock Text="Tasks" />
+                            </StackPanel>
+                        </Button>
+                    </Grid>
+                    <!-- Packages: hidden when package tracking is off in Settings. The badge counts packages on the way. -->
+                    <Grid Visibility="{x:Bind ViewModel.Packages.IsEnabled, Mode=OneWay}">
+                        <Border x:Name="PackagesMark" Style="{StaticResource PageMarkStyle}">
+                            <Rectangle Style="{StaticResource PageMarkBarStyle}" />
+                        </Border>
+                        <Button
+                            x:Name="PackagesButton"
+                            HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Stretch"
+                            AutomationProperties.Name="Packages"
+                            Click="Packages_Click"
+                            Style="{StaticResource SubtleButtonStyle}">
+                            <Grid ColumnSpacing="16">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <FontIcon FontSize="16" Glyph="&#xE7B8;" />
+                                <TextBlock Grid.Column="1" Text="Packages" />
+                                <InfoBadge
+                                    Grid.Column="2"
+                                    Margin="0,0,2,0"
+                                    Style="{ThemeResource AttentionValueInfoBadgeStyle}"
+                                    Value="{x:Bind ViewModel.Packages.ActiveCount, Mode=OneWay}"
+                                    Visibility="{x:Bind ViewModel.Packages.HasActiveCount, Mode=OneWay}" />
+                            </Grid>
+                        </Button>
+                    </Grid>
+                </StackPanel>
+            </NavigationView.PaneFooter>
+
+            <Frame x:Name="ContentFrame" />
+        </NavigationView>
+    </Grid>
+</Window>

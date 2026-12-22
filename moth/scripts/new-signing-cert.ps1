@@ -41,7 +41,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-# Must match Publisher in src/WinUIMail/Package.appxmanifest. Changing it changes the app's
+# Must match Publisher in src/Moth/Package.appxmanifest. Changing it changes the app's
 # identity, and Windows would treat Moth as a new app without your accounts.
 $subject = 'CN=WinUIMail Dev'
 $friendlyName = 'Moth signing'

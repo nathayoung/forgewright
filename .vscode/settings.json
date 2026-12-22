@@ -1,6 +1,6 @@
 {
   // Open this solution automatically in C# Dev Kit's Solution Explorer.
-  "dotnet.defaultSolution": "moth/WinUIMail.slnx",
+  "dotnet.defaultSolution": "moth/Moth.slnx",
   "files.exclude": {
     "**/bin": true,
     "**/obj": true

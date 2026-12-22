@@ -9,7 +9,7 @@
       "name": "Moth",
       "type": "coreclr",
       "request": "attach",
-      "processName": "WinUIMail.exe",
+      "processName": "Moth.exe",
       "preLaunchTask": "Run Moth"
     },
     {

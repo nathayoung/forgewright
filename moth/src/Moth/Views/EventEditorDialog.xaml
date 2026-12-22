@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ContentDialog
+    x:Class="Moth.Views.EventEditorDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    CloseButtonText="Cancel"
+    DefaultButton="Primary"
+    PrimaryButtonClick="OnSaveClick"
+    PrimaryButtonText="Save"
+    Style="{StaticResource DefaultContentDialogStyle}">
+
+    <ScrollViewer MaxHeight="600" VerticalScrollBarVisibility="Auto">
+        <StackPanel Width="440" Spacing="12">
+            <TextBox x:Name="TitleBox" Header="Title" PlaceholderText="Add a title" />
+
+            <!-- Which calendar a new event goes in (hidden when editing: an event stays in its calendar). -->
+            <ComboBox
+                x:Name="CalendarBox"
+                HorizontalAlignment="Stretch"
+                DisplayMemberPath="Label"
+                Header="Calendar" />
+
+            <ToggleSwitch
+                x:Name="AllDaySwitch"
+                Header="All day"
+                Toggled="AllDaySwitch_Toggled" />
+
+            <Grid ColumnSpacing="8" RowSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <CalendarDatePicker
+                    x:Name="StartDatePicker"
+                    HorizontalAlignment="Stretch"
+                    DateChanged="StartDatePicker_DateChanged"
+                    Header="Starts" />
+                <TimePicker
+                    x:Name="StartTimePicker"
+                    Grid.Column="1"
+                    VerticalAlignment="Bottom"
+                    MinuteIncrement="5"
+                    TimeChanged="StartTimePicker_TimeChanged" />
+                <CalendarDatePicker
+                    x:Name="EndDatePicker"
+                    Grid.Row="1"
+                    HorizontalAlignment="Stretch"
+                    Header="Ends" />
+                <TimePicker
+                    x:Name="EndTimePicker"
+                    Grid.Row="1"
+                    Grid.Column="1"
+                    VerticalAlignment="Bottom"
+                    MinuteIncrement="5" />
+            </Grid>
+
+            <ComboBox
+                x:Name="ReminderBox"
+                HorizontalAlignment="Stretch"
+                DisplayMemberPath="Label"
+                Header="Reminder" />
+
+            <TextBox x:Name="LocationBox" Header="Location" PlaceholderText="Add a place or a link" />
+
+            <TextBox
+                x:Name="NotesBox"
+                MinHeight="96"
+                AcceptsReturn="True"
+                Header="Notes"
+                TextWrapping="Wrap" />
+
+            <TextBlock
+                x:Name="RecurringNote"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                Style="{StaticResource CaptionTextBlockStyle}"
+                Text="This event repeats. Changes apply to this occurrence only."
+                TextWrapping="Wrap"
+                Visibility="Collapsed" />
+
+            <InfoBar
+                x:Name="ErrorBar"
+                IsClosable="False"
+                Severity="Error" />
+        </StackPanel>
+    </ScrollViewer>
+</ContentDialog>
