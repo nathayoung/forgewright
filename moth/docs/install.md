@@ -46,7 +46,7 @@ powershell -ExecutionPolicy Bypass -File .\build-installer.ps1 -Install
 one run and changes no settings. Typing `.\build-installer.ps1` on its own gives the error
 "running scripts is disabled on this system".)
 
-The script builds Moth for your PC's processor (ARM64 on yours), packs and signs it, and
+The script builds Moth for your PC's processor (x64 or ARM64), packs and signs it, and
 installs it. The package file is kept in `moth\artifacts\installer\<version>\` if you want it
 again.
 
