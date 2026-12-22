@@ -1,8 +1,9 @@
 # Moth.Core
 
-The mail engine behind Moth: accounts, a local SQLite cache, and IMAP/SMTP through
-[MailKit](https://github.com/jstedfast/MailKit). It targets plain `net10.0` and has no UI or
-Windows dependencies.
+Everything behind Moth that has no UI: the mail engine (accounts, a local SQLite cache, and
+IMAP/SMTP through [MailKit](https://github.com/jstedfast/MailKit)), plus calendar, contacts, tasks,
+package tracking and the AI-agent rules. It targets plain `net10.0` and has no UI or Windows
+dependencies.
 
 Accounts sign in one of two ways (`MailAccount.Auth`):
 
@@ -29,6 +30,12 @@ Accounts sign in one of two ways (`MailAccount.Auth`):
 | `Storage/MailStore` | SQLite cache (`Microsoft.Data.Sqlite`, WAL). Schema versioned with `PRAGMA user_version`; add new scripts to `SchemaMigrations`, never edit shipped ones. |
 | `Sync/MailSyncEngine` | UID-based sync that works on every IMAP server (see below). |
 | `Sync/IImapSession`, `MailKitImapSession` | The IMAP operations sync needs, and their MailKit implementation. |
+| `Search/MailSearch` | Reads what was typed in the search box (`from:`, `to:`, `subject:`, "phrases"). |
+| `Mail/` | Conversations, rules, Moth's own marks (pin, snooze), unsubscribe links, invitations, mbox import and export. |
+| `Calendar/`, `Contacts/`, `Todo/` | Each has a store (its own SQLite file), a service the app calls, and the Microsoft Graph and Google APIs it syncs with. |
+| `Shipping/` | Finds tracking numbers in shipping emails and keeps the packages in `packages.db`. |
+| `Agents/` | What a connected AI agent may read, and the log of what it did, in `agents.db`. |
+| `Appearance/`, `Widgets/` | Plain settings types and rules the app's UI uses (layout sizes, colors, the widget's content). |
 | `Sending/OutgoingMessage`, `SmtpMailSender` | Compose a MIME message and send it over SMTP. Bcc is never written into the sent message. |
 
 ## How sync works
@@ -38,15 +45,18 @@ Per folder, over one IMAP connection:
 1. The folder list is replaced with what the server lists (roles from SPECIAL-USE, falling back to common names).
 2. If `UIDVALIDITY` changed, the folder's cache is dropped and rebuilt.
 3. UIDs above the highest cached UID are fetched as new. On the first sync only the newest
-   `SyncOptions.InitialMessageWindow` (500) messages are fetched.
+   `SyncOptions.InitialMessageWindow` messages are fetched (500 unless changed in Settings).
 4. Cached UIDs the server no longer has are removed.
 5. Flags of the remaining messages are refreshed.
 
 Bodies are downloaded the first time they are opened and cached, which also fills in the preview
 line and attachment list.
 
-Later improvements: CONDSTORE/QRESYNC for cheaper flag sync, IDLE for push, connection reuse,
-paging older mail beyond the first window, and full-text search (SQLite FTS5).
+Between syncs, `MailService.WatchInboxAsync` keeps the Inbox open with IMAP IDLE (or asks again
+every so often on servers without it), so new mail shows up straight away. Search asks the mail
+servers (`MailService.Search`).
+
+Later improvement: CONDSTORE/QRESYNC for cheaper flag sync.
 
 ## Using it
 
