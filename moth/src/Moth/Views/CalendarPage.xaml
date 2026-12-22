@@ -9,7 +9,7 @@
     <!--
         The calendar (month grid, week columns or agenda list) with the selected day's events and
         details in a panel on the right, on a layer over Mica like the mail page.
-        Sizes are handled in code (CalendarPage.xaml.cs):
+        Sizes are handled in code (CalendarPage.Views.cs and CalendarPage.Month.cs):
         - the view is the person's choice (View menu) unless it doesn't fit, then a smaller one;
         - month cells list as many events as their height allows, or coloured dots when tiny;
         - below 900 px the day panel slides in over the calendar when a day or event is picked.
