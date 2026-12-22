@@ -55,18 +55,22 @@ jobs:
           "found=true" >> $env:GITHUB_OUTPUT
           "path=$rel" >> $env:GITHUB_OUTPUT
 
+          # global.json sits next to the solution (moth/global.json), not necessarily at the repo root.
+          $globalJson = Join-Path $sln.DirectoryName 'global.json'
+          if (Test-Path $globalJson) { "globaljson=$(Resolve-Path -Relative $globalJson)" >> $env:GITHUB_OUTPUT }
+
           # Microsoft.Testing.Platform mode changes the dotnet test command line.
-          $mtp = (Test-Path global.json) -and ((Get-Content global.json -Raw) -match 'Microsoft\.Testing\.Platform')
+          $mtp = (Test-Path $globalJson) -and ((Get-Content $globalJson -Raw) -match 'Microsoft\.Testing\.Platform')
           "mtp=$($mtp.ToString().ToLower())" >> $env:GITHUB_OUTPUT
 
       - name: Set up .NET (from global.json)
-        if: steps.sln.outputs.found == 'true' && hashFiles('global.json') != ''
+        if: steps.sln.outputs.found == 'true' && steps.sln.outputs.globaljson != ''
         uses: actions/setup-dotnet@v6
         with:
-          global-json-file: global.json
+          global-json-file: ${{ steps.sln.outputs.globaljson }}
 
       - name: Set up .NET (default version)
-        if: steps.sln.outputs.found == 'true' && hashFiles('global.json') == ''
+        if: steps.sln.outputs.found == 'true' && steps.sln.outputs.globaljson == ''
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: ${{ env.DEFAULT_DOTNET_VERSION }}

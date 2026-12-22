@@ -12,7 +12,7 @@
       "args": [
         "-NoProfile",
         "-ExecutionPolicy", "Bypass",
-        "-File", "${workspaceFolder}/scripts/run-app.ps1"
+        "-File", "${workspaceFolder}/moth/scripts/run-app.ps1"
       ],
       "problemMatcher": "$msCompile",
       "presentation": { "reveal": "always", "panel": "dedicated", "clear": true }
@@ -23,7 +23,7 @@
       "command": "dotnet",
       "args": [
         "build",
-        "${workspaceFolder}/WinUIMail.slnx",
+        "${workspaceFolder}/moth/Moth.slnx",
         "-p:Platform=x64",
         "-nologo"
       ],
@@ -37,7 +37,7 @@
       "command": "dotnet",
       "args": [
         "test",
-        "${workspaceFolder}/tests/WinUIMail.Core.Tests",
+        "${workspaceFolder}/moth/tests/Moth.Core.Tests",
         "-nologo"
       ],
       "problemMatcher": "$msCompile",

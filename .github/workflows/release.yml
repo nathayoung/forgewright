@@ -1,0 +1,156 @@
+name: Installer
+
+# Builds Moth's signed installer (.msix) for x64 and ARM64.
+#  - On a release tag (v1.2.3.4): signs with your certificate (secrets MOTH_SIGNING_PFX and
+#    MOTH_SIGNING_PASSWORD, see moth/docs/install.md) and attaches the installers to a GitHub release.
+#  - On pull requests that change packaging: builds with a throwaway certificate, only to check
+#    that packaging still works. Those files can't be installed on your PC.
+
+on:
+  push:
+    tags: ['v*']
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - moth/scripts/build-installer.ps1
+      - moth/src/Moth/Moth.csproj
+      - moth/src/Moth/Package.appxmanifest
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+
+jobs:
+  package:
+    name: Installer (${{ matrix.platform }})
+    runs-on: windows-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [x64, ARM64]
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: moth/global.json
+
+      - name: Work out the version
+        id: version
+        shell: pwsh
+        run: |
+          if ('${{ github.ref_type }}' -eq 'tag') { $v = '${{ github.ref_name }}'.TrimStart('v') }
+          else { $v = '0.0.0.${{ github.run_number }}' }
+          if ($v -match '^\d+\.\d+\.\d+$') { $v = "$v.0" }
+          if ($v -notmatch '^\d+\.\d+\.\d+\.\d+$') {
+            Write-Output "::error::Release tags must look like v1.2.3.4 (got '${{ github.ref_name }}')."
+            exit 1
+          }
+          "version=$v" >> $env:GITHUB_OUTPUT
+
+      - name: Get the signing certificate
+        shell: pwsh
+        env:
+          PFX: ${{ secrets.MOTH_SIGNING_PFX }}
+          PFX_PASSWORD: ${{ secrets.MOTH_SIGNING_PASSWORD }}
+        run: |
+          $pfx = Join-Path $env:RUNNER_TEMP 'signing.pfx'
+          if ($env:PFX) {
+            [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:PFX))
+            $password = $env:PFX_PASSWORD
+          }
+          elseif ('${{ github.ref_type }}' -eq 'tag') {
+            Write-Output "::error::The MOTH_SIGNING_PFX secret isn't set, so this release can't be signed. See moth/docs/install.md."
+            exit 1
+          }
+          else {
+            # Checking only: a throwaway certificate with the same publisher name.
+            $password = [guid]::NewGuid().ToString()
+            $cert = New-SelfSignedCertificate -Type Custom -Subject 'CN=WinUIMail Dev' -KeyUsage DigitalSignature `
+              -CertStoreLocation Cert:\CurrentUser\My -KeyExportPolicy Exportable `
+              -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}')
+            Export-PfxCertificate -Cert $cert -FilePath $pfx -Password (ConvertTo-SecureString $password -AsPlainText -Force) | Out-Null
+            Write-Output "::notice::No MOTH_SIGNING_PFX secret here; signed with a throwaway certificate to check packaging."
+          }
+          Write-Output "::add-mask::$password"
+          "SIGNING_PFX=$pfx" >> $env:GITHUB_ENV
+          "SIGNING_PASSWORD=$password" >> $env:GITHUB_ENV
+
+      - name: Add sign-in app IDs
+        shell: pwsh
+        env:
+          OAUTH_CLIENTS: ${{ secrets.MOTH_OAUTH_CLIENTS }}
+        run: |
+          if ($env:OAUTH_CLIENTS) {
+            Set-Content -Path moth/src/Moth/oauth-clients.json -Value $env:OAUTH_CLIENTS -Encoding utf8
+          }
+          else {
+            Write-Output "::warning::No MOTH_OAUTH_CLIENTS secret, so 'Sign in with Microsoft/Google' will be greyed out in this build. See moth/docs/install.md."
+          }
+
+      - name: Build the installer
+        shell: powershell
+        run: >
+          ./moth/scripts/build-installer.ps1
+          -Platform ${{ matrix.platform }}
+          -Version ${{ steps.version.outputs.version }}
+          -PfxPath $env:SIGNING_PFX
+          -PfxPassword $env:SIGNING_PASSWORD
+
+      - name: Collect the files
+        shell: pwsh
+        run: |
+          $version = '${{ steps.version.outputs.version }}'
+          $platform = '${{ matrix.platform }}'
+          $built = "moth/artifacts/installer/$version"
+          New-Item -ItemType Directory -Force dist | Out-Null
+          $msix = Get-ChildItem $built -Recurse -File -Filter 'Moth_*.msix' | Where-Object FullName -notmatch '[\\/]Dependencies[\\/]' | Select-Object -First 1
+          Copy-Item $msix.FullName "dist/Moth_${version}_$platform.msix"
+          # The Windows App SDK runtime Moth needs, for PCs that don't have it yet.
+          $arch = @{ x64 = 'x64'; ARM64 = 'arm64' }[$platform]
+          Get-ChildItem $built -Recurse -File -Filter '*.msix' | Where-Object FullName -match "[\\/]Dependencies[\\/]$arch[\\/]" |
+            ForEach-Object { Copy-Item $_.FullName "dist/$($_.BaseName)_$platform.msix" }
+          # The certificate's public half: what another PC must trust before installing.
+          $cert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2($env:SIGNING_PFX, $env:SIGNING_PASSWORD)
+          [IO.File]::WriteAllBytes((Join-Path (Resolve-Path dist) 'Moth-signing.cer'), $cert.Export('Cert'))
+          Get-ChildItem dist | Format-Table Name, Length
+
+      - name: Upload
+        uses: actions/upload-artifact@v7
+        with:
+          name: installer-${{ matrix.platform }}
+          path: dist
+          retention-days: 30
+
+  release:
+    name: Publish the release
+    if: github.ref_type == 'tag'
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download the installers
+        uses: actions/download-artifact@v7
+        with:
+          pattern: installer-*
+          merge-multiple: true
+          path: dist
+
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "${{ github.ref_name }}" dist/*
+          --repo "${{ github.repository }}"
+          --title "Moth ${{ github.ref_name }}"
+          --generate-notes

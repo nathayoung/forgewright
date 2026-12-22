@@ -1,0 +1,158 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <!-- Windows 11 (21H2) and later. -->
+    <TargetPlatformMinVersion>10.0.22000.0</TargetPlatformMinVersion>
+    <SupportedOSPlatformVersion>10.0.22000.0</SupportedOSPlatformVersion>
+    <RootNamespace>Moth</RootNamespace>
+    <AssemblyName>Moth</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- The Moth logo on Moth.exe (window, Alt+Tab). Start and taskbar use the PNGs in Assets. -->
+    <ApplicationIcon>Assets\Moth.ico</ApplicationIcon>
+    <Platforms>x64;ARM64</Platforms>
+    <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
+    <PublishProfile>win-$(Platform).pubxml</PublishProfile>
+    <UseWinUI>true</UseWinUI>
+    <EnableMsixTooling>true</EnableMsixTooling>
+    <!-- Packaged (MSIX) app. -->
+    <WindowsPackageType>MSIX</WindowsPackageType>
+    <!-- Program.cs has Main: one Moth at a time, the widget provider, and starting hidden. -->
+    <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
+    <!-- Source-generated COM (the Windows widget provider) needs it; it also works in trimmed builds. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Copied to the build folder too: scripts/run-app.ps1 installs Moth Dev from there. -->
+    <Content Include="Assets\**\*.png" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Sign-in app IDs (not in git; see docs/sign-in-setup.md). Packaged with the app when present. -->
+    <Content Include="oauth-clients.json" Condition="Exists('oauth-clients.json')" CopyToOutputDirectory="PreserveNewest" />
+    <Manifest Include="$(ApplicationManifest)" />
+  </ItemGroup>
+
+  <!-- Lets Visual Studio's "Package and Publish" menu and MSIX tooling light up for this single-project app. -->
+  <ItemGroup Condition="'$(DisableMsixProjectCapabilityAddedByProject)'!='true' and '$(EnableMsixTooling)'=='true'">
+    <ProjectCapability Include="Msix" />
+  </ItemGroup>
+  <PropertyGroup Condition="'$(DisableHasPackageAndPublishMenuAddedByProject)'!='true' and '$(EnableMsixTooling)'=='true'">
+    <HasPackageAndPublishMenu>true</HasPackageAndPublishMenu>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Moth.Core\Moth.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <PackageReference Include="CommunityToolkit.WinUI.Controls.SettingsControls" Version="8.3.261208" />
+    <!-- For the person's own AI agents (Settings > Agents). Only loaded when one connects. -->
+    <PackageReference Include="ModelContextProtocol.Core" Version="2.5.0" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.16" />
+    <PackageReference Include="Microsoft.Identity.Client" Version="4.94.0" />
+    <PackageReference Include="Microsoft.Identity.Client.Broker" Version="4.94.0" />
+    <PackageReference Include="Microsoft.Identity.Client.Extensions.Msal" Version="4.94.0" />
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.3231" />
+    <!-- Only the parts of the Windows App SDK that Moth uses. The full Microsoft.WindowsAppSDK package also puts
+         its AI, machine learning and search parts (over 40 MB) in the installer. Keep these versions the same. -->
+    <PackageReference Include="Microsoft.WindowsAppSDK.Foundation" Version="2.7.2" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.Runtime" Version="2.7.2" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.Widgets" Version="2.7.2" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" Version="2.7.2" />
+  </ItemGroup>
+
+  <!--
+    MSIX package version. Follows $(Version) (see Directory.Build.props), so -p:Version=1.2.3.0
+    sets the assembly and package versions together. MSIX needs four numeric parts; a
+    three-part version gets ".0" appended. Override just the package with -p:MsixPackageVersion=...
+  -->
+  <PropertyGroup>
+    <MsixPackageVersion Condition="'$(MsixPackageVersion)' == '' and $(Version.Split('.').Length) == 3">$(Version).0</MsixPackageVersion>
+    <MsixPackageVersion Condition="'$(MsixPackageVersion)' == ''">$(Version)</MsixPackageVersion>
+  </PropertyGroup>
+
+  <!-- Package file names use the version read from the source manifest; point them at ours. -->
+  <Target Name="UseMsixPackageVersionForNaming" AfterTargets="_ValidatePresenceOfAppxManifestItems">
+    <PropertyGroup>
+      <AppxManifestIdentityVersion>$(MsixPackageVersion)</AppxManifestIdentityVersion>
+    </PropertyGroup>
+  </Target>
+
+  <!-- Write the version into the generated AppxManifest.xml (the checked-in Package.appxmanifest stays at 0.0.0.0). -->
+  <Target Name="StampMsixPackageVersion"
+          AfterTargets="_GenerateCurrentProjectAppxManifest"
+          Condition="'$(WindowsPackageType)' == 'MSIX' and Exists('$(FinalAppxManifestName)')">
+    <XmlPoke XmlInputPath="$(FinalAppxManifestName)"
+             Query="/m:Package/m:Identity/@Version"
+             Value="$(MsixPackageVersion)"
+             Namespaces="&lt;Namespace Prefix='m' Uri='http://schemas.microsoft.com/appx/manifest/foundation/windows10' /&gt;" />
+    <Message Importance="normal" Text="MSIX package version: $(MsixPackageVersion)" />
+  </Target>
+
+  <!--
+    "Moth Dev": Debug builds (Visual Studio's Run button, scripts/run-app.ps1) install as a separate app
+    named "Moth Dev", so debugging never replaces or breaks the Moth installed from a Release package
+    (see docs/install.md). Moth Dev has its own data folder, so it starts without accounts.
+    Release builds use Package.appxmanifest as it is. Force either way with -p:MothDevBuild=true/false.
+  -->
+  <PropertyGroup>
+    <MothDevBuild Condition="'$(MothDevBuild)' == '' and '$(Configuration)' == 'Debug'">true</MothDevBuild>
+    <DefineConstants Condition="'$(MothDevBuild)' == 'true'">$(DefineConstants);MOTH_DEV</DefineConstants>
+  </PropertyGroup>
+
+  <!-- Writes obj\...\Package.Dev.appxmanifest (another name, display name and COM class IDs) and builds the package from it. -->
+  <Target Name="UseMothDevManifest"
+          BeforeTargets="_ValidatePresenceOfAppxManifestItems"
+          Condition="'$(MothDevBuild)' == 'true' and '$(WindowsPackageType)' == 'MSIX'">
+    <PropertyGroup>
+      <_MothDevManifest>$(MSBuildProjectDirectory)\$(IntermediateOutputPath)Package.Dev.appxmanifest</_MothDevManifest>
+      <_MothManifestNamespaces>&lt;Namespace Prefix='m' Uri='http://schemas.microsoft.com/appx/manifest/foundation/windows10' /&gt;</_MothManifestNamespaces>
+    </PropertyGroup>
+    <Copy SourceFiles="$(MSBuildProjectDirectory)\Package.appxmanifest" DestinationFiles="$(_MothDevManifest)" />
+    <XmlPoke XmlInputPath="$(_MothDevManifest)" Query="/m:Package/m:Identity/@Name" Value="WinUIMail.Dev" Namespaces="$(_MothManifestNamespaces)" />
+    <XmlPoke XmlInputPath="$(_MothDevManifest)" Query="/m:Package/m:Properties/m:DisplayName" Value="Moth Dev" Namespaces="$(_MothManifestNamespaces)" />
+    <XmlPoke XmlInputPath="$(_MothDevManifest)" Query="//@DisplayName[. = 'Moth']" Value="Moth Dev" />
+    <!-- Notification activator: must not clash with the installed Moth's. -->
+    <XmlPoke XmlInputPath="$(_MothDevManifest)" Query="//@*[. = '6F1B2E4A-8C3D-4E7F-9A15-2B6C7D8E9F01']" Value="9D4E2B6A-7F1C-4A35-B8E2-5C3D1F0A6B79" />
+    <!-- Widget provider: must match WidgetComServer's MOTH_DEV class ID. -->
+    <XmlPoke XmlInputPath="$(_MothDevManifest)" Query="//@*[. = 'B7D3E1A2-5C4F-4A8B-9E21-7F6D3C2B1A90']" Value="3C9A5E71-2B4D-4F86-A1D3-8E6F0B7C2D45" />
+    <!-- What agents start: must match AgentConnector's MOTH_DEV alias. -->
+    <XmlPoke XmlInputPath="$(_MothDevManifest)" Query="//@Alias[. = 'moth-agent.exe']" Value="moth-dev-agent.exe" />
+    <ItemGroup>
+      <AppxManifest Remove="@(AppxManifest)" />
+      <AppxManifest Include="$(_MothDevManifest)" />
+    </ItemGroup>
+  </Target>
+
+  <!--
+    Records which branch and commit this build came from; Settings > About shows it. Left out when git or the
+    branch name isn't available (GitHub builds check out a commit, not a branch).
+  -->
+  <Target Name="RecordBuildSource" BeforeTargets="GetAssemblyAttributes">
+    <Exec Command="git rev-parse --abbrev-ref HEAD" WorkingDirectory="$(MSBuildProjectDirectory)" ConsoleToMSBuild="true"
+          StandardOutputImportance="low" StandardErrorImportance="low" IgnoreExitCode="true" IgnoreStandardErrorWarningFormat="true">
+      <Output TaskParameter="ConsoleOutput" PropertyName="_MothBranch" />
+      <Output TaskParameter="ExitCode" PropertyName="_MothBranchExit" />
+    </Exec>
+    <Exec Command="git describe --always --dirty --exclude=*" WorkingDirectory="$(MSBuildProjectDirectory)" ConsoleToMSBuild="true"
+          StandardOutputImportance="low" StandardErrorImportance="low" IgnoreExitCode="true" IgnoreStandardErrorWarningFormat="true">
+      <Output TaskParameter="ConsoleOutput" PropertyName="_MothCommit" />
+      <Output TaskParameter="ExitCode" PropertyName="_MothCommitExit" />
+    </Exec>
+    <ItemGroup Condition="'$(_MothBranchExit)' == '0' and '$(_MothCommitExit)' == '0' and '$(_MothBranch)' != 'HEAD'">
+      <AssemblyMetadata Include="MothBranch" Value="$(_MothBranch)" />
+      <AssemblyMetadata Include="MothCommit" Value="$(_MothCommit)" />
+    </ItemGroup>
+  </Target>
+
+  <!--
+    No trimming. Turning trimming on (PublishTrimmed) also switches off parts of .NET at run time
+    in every Release build, not just trimmed ones: JSON reading and writing by reflection (used for
+    contacts, tasks, calendar and settings) then fails with "Reflection-based serialization has
+    been disabled". Moth's installer isn't trimmed anyway, so keep it off.
+  -->
+  <PropertyGroup Condition="'$(Configuration)' != 'Debug'">
+    <PublishReadyToRun>true</PublishReadyToRun>
+    <PublishTrimmed>false</PublishTrimmed>
+  </PropertyGroup>
+</Project>

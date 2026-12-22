@@ -1,0 +1,155 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ContentDialog
+    x:Class="Moth.Views.AddAccountDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:vm="using:Moth.ViewModels"
+    Title="{x:Bind ViewModel.Title}"
+    CloseButtonText="Cancel"
+    DefaultButton="Primary"
+    IsPrimaryButtonEnabled="{x:Bind ViewModel.IsNotBusy, Mode=OneWay}"
+    PrimaryButtonClick="OnSignInClick"
+    PrimaryButtonText="{x:Bind ViewModel.PasswordButtonText}"
+    Style="{StaticResource DefaultContentDialogStyle}">
+
+    <ScrollViewer MaxHeight="560" VerticalScrollBarVisibility="Auto">
+        <StackPanel Width="420" Spacing="12">
+            <!--  The quick way: sign in with the provider. Nothing to type here.  -->
+            <Button
+                HorizontalAlignment="Stretch"
+                HorizontalContentAlignment="Left"
+                AutomationProperties.Name="Sign in with Microsoft"
+                Click="OnMicrosoftClick"
+                IsEnabled="{x:Bind ViewModel.MicrosoftButtonEnabled, Mode=OneWay}"
+                Visibility="{x:Bind ViewModel.ShowMicrosoft}">
+                <StackPanel Padding="4,6" Spacing="2">
+                    <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="Sign in with Microsoft" />
+                    <TextBlock
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Style="{StaticResource CaptionTextBlockStyle}"
+                        Text="Outlook.com, Hotmail, MSN, Live and Microsoft 365" />
+                </StackPanel>
+            </Button>
+            <Button
+                HorizontalAlignment="Stretch"
+                HorizontalContentAlignment="Left"
+                AutomationProperties.Name="Sign in with Google"
+                Click="OnGoogleClick"
+                IsEnabled="{x:Bind ViewModel.GoogleButtonEnabled, Mode=OneWay}"
+                Visibility="{x:Bind ViewModel.ShowGoogle}">
+                <StackPanel Padding="4,6" Spacing="2">
+                    <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="Sign in with Google" />
+                    <TextBlock
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Style="{StaticResource CaptionTextBlockStyle}"
+                        Text="Gmail and Google Workspace. Opens your browser." />
+                </StackPanel>
+            </Button>
+            <InfoBar
+                IsClosable="False"
+                IsOpen="{x:Bind ViewModel.SignInNeedsSetup}"
+                Message="A sign-in button is off because this copy of Moth doesn't have its Microsoft or Google app ID yet. See docs/sign-in-setup.md."
+                Severity="Informational" />
+
+            <!--  The password way, for any other IMAP provider.  -->
+            <TextBlock
+                Margin="0,12,0,0"
+                Style="{StaticResource BodyStrongTextBlockStyle}"
+                Text="Or add with a password"
+                Visibility="{x:Bind ViewModel.IsAdding}" />
+            <TextBlock
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                Text="Works with any provider that offers IMAP, such as iCloud, Yahoo and Fastmail. Your password is kept in Windows Credential Manager."
+                TextWrapping="Wrap"
+                Visibility="{x:Bind ViewModel.IsAdding}" />
+
+            <TextBox
+                Header="Your name"
+                PlaceholderText="Shown to people you email"
+                Text="{x:Bind ViewModel.DisplayName, Mode=TwoWay}"
+                Visibility="{x:Bind ViewModel.IsAdding}" />
+            <TextBox
+                Header="Email address"
+                InputScope="EmailSmtpAddress"
+                PlaceholderText="you@example.com"
+                Text="{x:Bind ViewModel.Email, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                Visibility="{x:Bind ViewModel.IsAdding}" />
+            <PasswordBox
+                Header="Password or app password"
+                Password="{x:Bind ViewModel.Password, Mode=TwoWay}"
+                Visibility="{x:Bind ViewModel.ShowPassword}" />
+
+            <InfoBar
+                IsClosable="False"
+                IsOpen="{x:Bind ViewModel.HasHelpText, Mode=OneWay}"
+                Message="{x:Bind ViewModel.HelpText, Mode=OneWay}"
+                Severity="Informational" />
+
+            <Expander
+                HorizontalAlignment="Stretch"
+                HorizontalContentAlignment="Stretch"
+                Header="Server settings"
+                IsExpanded="{x:Bind ViewModel.ShowServerSettings, Mode=TwoWay}"
+                Visibility="{x:Bind ViewModel.ShowPassword}">
+                <StackPanel Spacing="12">
+                    <TextBox Header="User name" Text="{x:Bind ViewModel.UserName, Mode=TwoWay}" />
+
+                    <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="Incoming mail (IMAP)" />
+                    <Grid ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="96" />
+                        </Grid.ColumnDefinitions>
+                        <TextBox Header="Server" Text="{x:Bind ViewModel.ImapHost, Mode=TwoWay}" />
+                        <NumberBox
+                            Grid.Column="1"
+                            Header="Port"
+                            Maximum="65535"
+                            Minimum="1"
+                            Value="{x:Bind ViewModel.ImapPort, Mode=TwoWay}" />
+                    </Grid>
+                    <ComboBox
+                        HorizontalAlignment="Stretch"
+                        Header="Security"
+                        ItemsSource="{x:Bind vm:AccountSetupViewModel.SecurityOptions}"
+                        SelectedIndex="{x:Bind ViewModel.ImapSecurityIndex, Mode=TwoWay}" />
+
+                    <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="Outgoing mail (SMTP)" />
+                    <Grid ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="96" />
+                        </Grid.ColumnDefinitions>
+                        <TextBox Header="Server" Text="{x:Bind ViewModel.SmtpHost, Mode=TwoWay}" />
+                        <NumberBox
+                            Grid.Column="1"
+                            Header="Port"
+                            Maximum="65535"
+                            Minimum="1"
+                            Value="{x:Bind ViewModel.SmtpPort, Mode=TwoWay}" />
+                    </Grid>
+                    <ComboBox
+                        HorizontalAlignment="Stretch"
+                        Header="Security"
+                        ItemsSource="{x:Bind vm:AccountSetupViewModel.SecurityOptions}"
+                        SelectedIndex="{x:Bind ViewModel.SmtpSecurityIndex, Mode=TwoWay}" />
+                </StackPanel>
+            </Expander>
+
+            <InfoBar
+                IsClosable="False"
+                IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}"
+                Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
+                Severity="Error"
+                Title="Couldn't sign in" />
+
+            <StackPanel
+                Orientation="Horizontal"
+                Spacing="8"
+                Visibility="{x:Bind ViewModel.IsBusy, Mode=OneWay}">
+                <ProgressRing Width="16" Height="16" IsActive="{x:Bind ViewModel.IsBusy, Mode=OneWay}" />
+                <TextBlock Text="{x:Bind ViewModel.BusyText, Mode=OneWay}" TextWrapping="Wrap" />
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</ContentDialog>
