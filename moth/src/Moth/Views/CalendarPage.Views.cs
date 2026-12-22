@@ -129,6 +129,7 @@ public sealed partial class CalendarPage
         if (DaySplit.DisplayMode == SplitViewDisplayMode.Overlay) DaySplit.IsPaneOpen = true;
     }
 
+    /// <summary>Redraws the view on screen from the view model's <see cref="CalendarViewModel.Days"/>.</summary>
     private void RenderDays()
     {
         _drawnTheme = ActualTheme;
@@ -146,7 +147,6 @@ public sealed partial class CalendarPage
         }
     }
 
-    /// <summary>Redraws the view on screen from the view model's <see cref="CalendarViewModel.Days"/>.</summary>
     /// <summary>A color for the theme the calendar is shown in, which can differ from Windows' own.</summary>
     private Brush ThemeBrush(string key) => ThemeBrushes.Get(key, ActualTheme);
 
