@@ -2,16 +2,32 @@
 
 Named after the moth Gandalf sends as his messenger. A native Windows 11 mail app built with **WinUI 3** on the **Windows App SDK**, written in C# with MVVM.
 
-> Status: reads real mail. Sign in with Microsoft or Google, or add any IMAP account with a password, and the app shows its folders and messages. Writing and sending mail comes next.
+> Status: version 1.
 
-## What's here
+## What Moth does
 
-- **Mica** window backdrop (or stronger Mica, see-through Acrylic, or solid) and accent color of your choice (Settings > Appearance), with a custom **TitleBar** (app icon, search box, pane toggle).
-- **NavigationView** shell whose pane is the folder list (with unread badges) plus Settings.
-- **Three-pane mail layout**: folders, message list, reading pane.
-- **Buttons above a message** in your own order: right-click them, or Settings > Reading.
-- **MVVM** with [CommunityToolkit.Mvvm](https://learn.microsoft.com/dotnet/communitytoolkit/mvvm/) (source-generated observable properties and commands) and `Microsoft.Extensions.DependencyInjection`.
-- Packaged as **MSIX** (single-project packaging).
+**Mail**
+- Microsoft (Outlook.com, Hotmail, Microsoft 365) and Google (Gmail, Workspace) accounts by signing in, and any other IMAP account with a password.
+- Folders, message list and reading pane, with the reading pane on the right, below, or off. Conversations, pinning, snoozing, flags, swipes, and buttons above a message in the order you choose.
+- New Inbox mail arrives straight away (IMAP IDLE where the server has it), with notifications you can act on, quiet hours, and the unread count on the taskbar.
+- Writing: replies, forwards, signatures, templates and quick replies, contact suggestions, a forgotten-attachment reminder, **Send later** and **Undo send**.
+- Search across accounts with words such as `from:`, `to:` and `subject:`.
+- HTML mail drawn by Moth itself, or by the Edge engine if you prefer; scripts and remote pictures are blocked until you allow them.
+- Rules that run on new mail, one-click unsubscribe, meeting invitations you can answer, and import and export as mbox.
+
+**Beyond mail**
+- **Calendar** (Microsoft and Google accounts): month, week and agenda views, reminders, and new events.
+- **People**: contacts synced with Outlook and Google, plus an address book on this PC.
+- **Tasks**: Microsoft To Do and Google Tasks, a list on this PC, and flagged mail as tasks.
+- **Packages**: tracking numbers found in shipping emails, with delivery updates.
+
+**Windows**
+- Mica, Acrylic or solid window backgrounds, your accent color, and light or dark themes.
+- Keeps running in the tray when closed if you like, starts with Windows, a taskbar jump list, a "Coming up" widget, and Share to Moth.
+- Keyboard shortcuts (listed in Settings > Keyboard), and a search box for Settings.
+- **AI agents are optional and off by default.** Settings > Agents lets an agent such as Claude Code use only the accounts you choose, at the level you choose: read, also save drafts, or also organize mail. Every action is logged.
+
+Built with **WinUI 3** on the **Windows App SDK**, in C# with MVVM ([CommunityToolkit.Mvvm](https://learn.microsoft.com/dotnet/communitytoolkit/mvvm/) and `Microsoft.Extensions.DependencyInjection`), and packaged as **MSIX**.
 
 ## Adding an account
 
@@ -21,7 +37,7 @@ Open the app and choose **Add account** (on the welcome screen, or in Settings u
 - **Sign in with Google**: Gmail and Google Workspace. Opens Google's sign-in page in your browser; works with your passkey.
 - **Add with a password**: any other IMAP provider. Server settings fill in by themselves for known providers and are guessed for others (open **Server settings** to change them). iCloud, Yahoo and Fastmail need an **app password** from the provider's security settings, not your normal password.
 
-The two sign-in buttons need a one-time setup: registering Moth with Microsoft and Google and putting the IDs in `src/Moth/oauth-clients.json`. Steps: [docs/sign-in-setup.md](docs/sign-in-setup.md). Until then the buttons are greyed out.
+The two sign-in buttons need a one-time setup: registering Moth with Microsoft and Google and putting the IDs in `src/Moth/oauth-clients.json`. Steps: [docs/sign-in-setup.md](docs/sign-in-setup.md). Until then the buttons are greyed out. Installers from the Releases page already have them.
 
 If an account's access runs out (for example, Google asks again every 7 days while the Google app is in Testing mode), sync shows a message; open **Settings**, choose **Add account** and sign in with the same account again to renew it.
 
@@ -48,7 +64,7 @@ Developer Mode must be on (Settings > System > For developers) to deploy the MSI
 
 ## Install Moth as a normal app
 
-No Store needed: make a signing certificate once, then build and install with one script. Steps: [docs/install.md](docs/install.md). Release tags (`v1.2.3.4`) also get ready-made installers on GitHub's Releases page.
+Ready-made installers for x64 and ARM64 are on the repo's **Releases** page; another PC has to trust the included certificate first ([docs/install.md](docs/install.md) explains how). To build and install it yourself instead: make a signing certificate once, then run one script. Steps: [docs/install.md](docs/install.md).
 
 ## Build and run
 
@@ -91,11 +107,13 @@ dotnet build src/Moth/Moth.csproj -c Debug -p:Platform=x64   # build only
 
 If PowerShell refuses to run the script, use `powershell -ExecutionPolicy Bypass -File .\scripts\run-app.ps1`.
 
-To make an installable package to give to someone else, use Visual Studio's **Package and Publish > Create App Packages**.
+To make an installer, use `scripts/build-installer.ps1` (see [docs/install.md](docs/install.md)), or push a release tag and GitHub builds one.
 
 ## Versioning
 
-Everything builds as version `0.0.0.0` unless you pass one in. `-p:Version` sets the assembly version and the MSIX package version together:
+A release is a tag such as `v1.0.0.0` (four numbers) on `master`: GitHub then builds, signs and publishes its installers. Installers built on your PC with `build-installer.ps1` take the newest tag's first three numbers and add a fourth that grows every 10 minutes, so each one is an update to the last.
+
+Plain builds are version `0.0.0.0` unless you pass one in. `-p:Version` sets the assembly version and the MSIX package version together:
 
 ```powershell
 dotnet build src/Moth/Moth.csproj -c Release -p:Platform=x64 -p:Version=1.2.3.0
@@ -113,23 +131,23 @@ MSIX versions need four numeric parts (`1.2.3` becomes `1.2.3.0`). To set only t
 ```
 Moth.slnx
 .vscode/                     VS Code tasks (build, test, run) and F5 debug setup
-scripts/run-app.ps1          build, install and start the app outside Visual Studio
+scripts/                     run-app.ps1 (build, install and start Moth Dev), build-installer.ps1, new-signing-cert.ps1
+docs/                        install.md, sign-in-setup.md
 global.json
 Directory.Build.props        shared C# settings (nullable, implicit usings, latest C#)
-src/Moth/
-  App.xaml(.cs)              startup and service registration
-  MainWindow.xaml(.cs)       Mica, TitleBar, NavigationView (folder pane)
-  Views/MailPage             message list + reading pane (HTML mail drawn natively by MailBodyRenderer)
-  Views/AddAccountDialog     add-account form
-  Views/WelcomePage          shown until the first account is added
-  Views/SettingsPage         theme, accounts (add/remove), about
-  ViewModels/                ShellViewModel (accounts, folders, sync), MailListViewModel, AccountSetupViewModel
-  Models/                    FolderItem, MessageItem (what the lists show)
-  Services/                  PasswordVaultCredentialStore (passwords in Credential Manager)
+.editorconfig                code style
+src/Moth/                    the app (WinUI 3)
+  App.xaml(.cs), Program.cs  startup, one running copy, service registration
+  MainWindow.*.cs            the window: title bar search, folder pane, page navigation, shortcuts
+  Views/                     Mail, Calendar, People, Tasks, Packages, Settings and Welcome pages; the new mail
+                             window; dialogs. Big pages are split by feature (MailPage.WebView.cs, ...)
+  ViewModels/                what the pages show and do (MailListViewModel.*.cs, ShellViewModel, ...)
+  Services/                  settings, notifications, tray, taskbar, sign-in, Windows integration
+  Agents/                    the connection AI agents use (Settings > Agents)
+  Widgets/                   the "Coming up" widget
   Package.appxmanifest       MSIX identity and capabilities
-  Assets/                    placeholder logos
-src/Moth.Core/          mail core library (net10.0, no UI): accounts, SQLite cache, IMAP/SMTP via MailKit
-tests/Moth.Core.Tests/  xUnit tests for the core; run on any OS
+src/Moth.Core/               everything without UI (net10.0): mail, calendar, contacts, tasks, packages, storage
+tests/Moth.Core.Tests/       xUnit tests for the core; run on any OS
 ```
 
 ## Mail core
