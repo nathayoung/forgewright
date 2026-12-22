@@ -324,6 +324,12 @@
                         </toolkit:SettingsCard.HeaderIcon>
                         <ComboBox x:Name="AfterRemovingCombo" />
                     </toolkit:SettingsCard>
+                    <toolkit:SettingsCard Description="In wide windows, the open message can fill the reading pane or stop at an easy width to read." Header="Reading width">
+                        <toolkit:SettingsCard.HeaderIcon>
+                            <FontIcon Glyph="&#xE9A6;" />
+                        </toolkit:SettingsCard.HeaderIcon>
+                        <ComboBox x:Name="ReadingWidthCombo" />
+                    </toolkit:SettingsCard>
                     <toolkit:SettingsCard Description="Shows after you delete, archive, move or snooze mail. Ctrl+Z works without it too." Header="Undo bar">
                         <toolkit:SettingsCard.HeaderIcon>
                             <FontIcon Glyph="&#xE7A7;" />

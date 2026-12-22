@@ -915,7 +915,7 @@
                     Severity="Error"
                     Visibility="{x:Bind ReadingErrorBar.IsOpen, Mode=OneWay}" />
 
-                <!-- Header and body stop at a comfortable reading width in wide windows (MaxWidth). -->
+                <!-- Header and body fill the pane, or stop at a comfortable width: Settings > Reading (MailPage.Everyday.cs, ApplyReadingWidth). -->
                 <StackPanel
                     x:Name="MessageHeader"
                     Grid.Row="2"
