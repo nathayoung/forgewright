@@ -2,6 +2,8 @@ using System.Data.Common;
 using System.Globalization;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
+using WinUIMail.Core.Storage;
+using static WinUIMail.Core.Storage.SqliteDatabase;
 
 namespace WinUIMail.Core.Contacts;
 
@@ -43,15 +45,11 @@ public sealed class ContactStore
 
     public ContactStore(string databasePath)
     {
-        _connectionString = new SqliteConnectionStringBuilder
-        {
-            DataSource = databasePath,
-            Mode = SqliteOpenMode.ReadWriteCreate,
-        }.ToString();
+        _connectionString = SqliteDatabase.ConnectionString(databasePath);
     }
 
     private Task<SqliteConnection> OpenAsync(CancellationToken ct) =>
-        Storage.BackgroundConnection.OpenAsync(_connectionString, ct);
+        SqliteDatabase.OpenAsync(_connectionString, ct);
 
     /// <summary>Raised after anything in the store changed.</summary>
     public event EventHandler? Changed;
@@ -60,22 +58,7 @@ public sealed class ContactStore
     public async Task InitializeAsync(CancellationToken ct = default)
     {
         await using var db = await OpenAsync(ct).ConfigureAwait(false);
-        await Exec(db, "PRAGMA journal_mode=WAL;", ct).ConfigureAwait(false);
-
-        await using var get = db.CreateCommand();
-        get.CommandText = "PRAGMA user_version;";
-        var version = Convert.ToInt32(await get.ExecuteScalarAsync(ct).ConfigureAwait(false));
-        if (version > Migrations.Length)
-            throw new InvalidOperationException(
-                $"Contacts database schema version {version} is newer than this app supports ({Migrations.Length}).");
-
-        for (var i = version; i < Migrations.Length; i++)
-        {
-            await using var tx = (SqliteTransaction)await db.BeginTransactionAsync(ct).ConfigureAwait(false);
-            await Exec(db, Migrations[i], ct, tx).ConfigureAwait(false);
-            await Exec(db, $"PRAGMA user_version = {i + 1};", ct, tx).ConfigureAwait(false);
-            await tx.CommitAsync(ct).ConfigureAwait(false);
-        }
+        await SqliteDatabase.UpgradeAsync(db, Migrations, "Contacts", ct).ConfigureAwait(false);
     }
 
     /// <summary>Every contact, or one account's (<see cref="Contact.LocalBook"/> for On this PC).</summary>
@@ -272,13 +255,5 @@ public sealed class ContactStore
             Addresses = L(S("addresses")),
             IsFavorite = Convert.ToInt64(r["favorite"]) != 0,
         };
-    }
-
-    private static async Task Exec(SqliteConnection db, string sql, CancellationToken ct, SqliteTransaction? tx = null)
-    {
-        await using var cmd = db.CreateCommand();
-        cmd.Transaction = tx;
-        cmd.CommandText = sql;
-        await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
     }
 }

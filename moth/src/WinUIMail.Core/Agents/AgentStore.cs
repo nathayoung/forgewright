@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Data.Sqlite;
+using WinUIMail.Core.Storage;
 
 namespace WinUIMail.Core.Agents;
 
@@ -38,7 +39,7 @@ public sealed class AgentStore
     private bool _ready;
 
     public AgentStore(string databasePath) =>
-        _connectionString = new SqliteConnectionStringBuilder { DataSource = databasePath, Mode = SqliteOpenMode.ReadWriteCreate }.ToString();
+        _connectionString = SqliteDatabase.ConnectionString(databasePath);
 
     public async Task<IReadOnlyList<AgentConnection>> GetAgentsAsync(CancellationToken ct = default)
     {
@@ -150,26 +151,12 @@ public sealed class AgentStore
             _gate.Release();
         }
 
-        return await Storage.BackgroundConnection.OpenAsync(_connectionString, ct).ConfigureAwait(false);
+        return await SqliteDatabase.OpenAsync(_connectionString, ct).ConfigureAwait(false);
     }
 
     private async Task UpgradeAsync(CancellationToken ct)
     {
-        await using var db = await Storage.BackgroundConnection.OpenAsync(_connectionString, ct).ConfigureAwait(false);
-        await using var wal = Command(db, "PRAGMA journal_mode=WAL;");
-        await wal.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
-        await using var get = Command(db, "PRAGMA user_version;");
-        var version = Convert.ToInt32(await get.ExecuteScalarAsync(ct).ConfigureAwait(false));
-        if (version > Migrations.Length)
-            throw new InvalidOperationException($"Agent database schema version {version} is newer than this app supports ({Migrations.Length}).");
-
-        for (var i = version; i < Migrations.Length; i++)
-        {
-            await using var tx = (SqliteTransaction)await db.BeginTransactionAsync(ct).ConfigureAwait(false);
-            await using var up = Command(db, $"{Migrations[i]} PRAGMA user_version = {i + 1};");
-            up.Transaction = tx;
-            await up.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
-            await tx.CommitAsync(ct).ConfigureAwait(false);
-        }
+        await using var db = await SqliteDatabase.OpenAsync(_connectionString, ct).ConfigureAwait(false);
+        await SqliteDatabase.UpgradeAsync(db, Migrations, "Agent", ct).ConfigureAwait(false);
     }
 }

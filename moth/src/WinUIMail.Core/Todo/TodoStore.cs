@@ -1,6 +1,8 @@
 using System.Data.Common;
 using System.Globalization;
 using Microsoft.Data.Sqlite;
+using WinUIMail.Core.Storage;
+using static WinUIMail.Core.Storage.SqliteDatabase;
 
 namespace WinUIMail.Core.Todo;
 
@@ -45,16 +47,11 @@ public sealed class TodoStore
 
     public TodoStore(string databasePath)
     {
-        _connectionString = new SqliteConnectionStringBuilder
-        {
-            DataSource = databasePath,
-            ForeignKeys = true,
-            Mode = SqliteOpenMode.ReadWriteCreate,
-        }.ToString();
+        _connectionString = SqliteDatabase.ConnectionString(databasePath, foreignKeys: true);
     }
 
     private Task<SqliteConnection> OpenAsync(CancellationToken ct) =>
-        Storage.BackgroundConnection.OpenAsync(_connectionString, ct);
+        SqliteDatabase.OpenAsync(_connectionString, ct);
 
     /// <summary>Raised after anything in the store changed.</summary>
     public event EventHandler? Changed;
@@ -63,22 +60,7 @@ public sealed class TodoStore
     public async Task InitializeAsync(CancellationToken ct = default)
     {
         await using var db = await OpenAsync(ct).ConfigureAwait(false);
-        await Exec(db, "PRAGMA journal_mode=WAL;", ct).ConfigureAwait(false);
-
-        await using var get = db.CreateCommand();
-        get.CommandText = "PRAGMA user_version;";
-        var version = Convert.ToInt32(await get.ExecuteScalarAsync(ct).ConfigureAwait(false));
-        if (version > Migrations.Length)
-            throw new InvalidOperationException(
-                $"Tasks database schema version {version} is newer than this app supports ({Migrations.Length}).");
-
-        for (var i = version; i < Migrations.Length; i++)
-        {
-            await using var tx = (SqliteTransaction)await db.BeginTransactionAsync(ct).ConfigureAwait(false);
-            await Exec(db, Migrations[i], ct, tx).ConfigureAwait(false);
-            await Exec(db, $"PRAGMA user_version = {i + 1};", ct, tx).ConfigureAwait(false);
-            await tx.CommitAsync(ct).ConfigureAwait(false);
-        }
+        await SqliteDatabase.UpgradeAsync(db, Migrations, "Tasks", ct).ConfigureAwait(false);
 
         await using var local = db.CreateCommand();
         local.CommandText = """
@@ -326,13 +308,5 @@ public sealed class TodoStore
         await using var r = await get.ExecuteReaderAsync(ct).ConfigureAwait(false);
         while (await r.ReadAsync(ct).ConfigureAwait(false)) map[r.GetString(1)] = r.GetInt64(0);
         return map;
-    }
-
-    private static async Task Exec(SqliteConnection db, string sql, CancellationToken ct, SqliteTransaction? tx = null)
-    {
-        await using var cmd = db.CreateCommand();
-        cmd.Transaction = tx;
-        cmd.CommandText = sql;
-        await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
     }
 }

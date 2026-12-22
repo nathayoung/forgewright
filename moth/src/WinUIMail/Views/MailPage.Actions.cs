@@ -1,84 +1,18 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
 using WinUIMail.Core;
-using WinUIMail.Core.Mail;
 using WinUIMail.Core.Rendering;
 using WinUIMail.Models;
-using WinUIMail.Services;
 
 namespace WinUIMail.Views;
 
-// Everyday list actions: several rows selected at once, swipes (Settings > Reading), Move to / Copy to,
-// Junk, Block sender and Print.
+// Menu actions on list rows and on the open message: several rows at once, Move to / Copy to, Junk, Block sender,
+// Print and Pin, and opening the sender's card.
 public sealed partial class MailPage
 {
     private void MessageList_SelectionChanged(object sender, SelectionChangedEventArgs e) =>
         ViewModel.SelectedRows = [.. MessageList.SelectedItems.OfType<MessageItem>()];
-
-    // ------------------------------------------------------------ swipes
-
-    private void Settings_SwipeChanged(object? sender, EventArgs e)
-    {
-        // A new template object re-creates the rows, so they pick up the new swipes.
-        MessageList.ItemTemplate = null;
-        ApplyDensity();
-    }
-
-    /// <summary>Gives each row the swipes chosen in Settings: swiping right shows the left items, and the other way round.</summary>
-    private void Swipe_Loaded(object sender, RoutedEventArgs e)
-    {
-        if (sender is not SwipeControl swipe) return;
-        var on = _settings.SwipeEnabled;
-        swipe.LeftItems = on ? SwipeItemsFor(_settings.SwipeRight) : null;
-        swipe.RightItems = on ? SwipeItemsFor(_settings.SwipeLeft) : null;
-    }
-
-    private SwipeItems? SwipeItemsFor(SwipeAction action)
-    {
-        if (action == SwipeAction.None) return null;
-        var (text, glyph, brush) = action switch
-        {
-            SwipeAction.Archive => ("Archive", "\uE7B8", "SystemFillColorSuccessBrush"),
-            SwipeAction.Delete => ("Delete", "\uE74D", "SystemFillColorCriticalBrush"),
-            SwipeAction.ReadUnread => ("Read / unread", "\uE8C3", "AccentFillColorDefaultBrush"),
-            SwipeAction.Flag => ("Flag", "\uE7C1", "SystemFillColorCautionBrush"),
-            SwipeAction.Pin => ("Pin", "\uE718", "AccentFillColorDefaultBrush"),
-            SwipeAction.SnoozeTomorrow => ("Snooze", "\uE823", "AccentFillColorDefaultBrush"),
-            SwipeAction.Junk => ("Junk", "\uE7BA", "SystemFillColorCautionBrush"),
-            _ => ("Move to", "\uE8DE", "AccentFillColorDefaultBrush"),
-        };
-        var item = new SwipeItem
-        {
-            Text = text,
-            IconSource = new FontIconSource { Glyph = glyph },
-            Background = ThemeBrushes.Get(brush, ActualTheme),
-            Foreground = ThemeBrushes.Get("TextOnAccentFillColorPrimaryBrush", ActualTheme),
-        };
-        item.Invoked += async (_, args) =>
-        {
-            if (args.SwipeControl.DataContext is MessageItem message) await RunSwipeAsync(action, message);
-        };
-        var items = new SwipeItems { Mode = SwipeMode.Execute };
-        items.Add(item);
-        return items;
-    }
-
-    private Task RunSwipeAsync(SwipeAction action, MessageItem message) => action switch
-    {
-        SwipeAction.Archive => ViewModel.ArchiveAsync(message),
-        SwipeAction.Delete => ViewModel.DeleteAsync(message),
-        SwipeAction.ReadUnread => ViewModel.MarkByHandAsync(message, !message.IsRead),
-        SwipeAction.Flag => ViewModel.ToggleFlagAsync(message),
-        SwipeAction.Pin => ViewModel.TogglePinAsync(message),
-        SwipeAction.SnoozeTomorrow => ViewModel.SnoozeAsync(message, new DateTimeOffset(SnoozeTimes.Tomorrow(DateTime.Now))),
-        SwipeAction.Junk => ViewModel.JunkAsync(message),
-        SwipeAction.MoveTo => MoveRowsAsync(message, copy: false),
-        _ => Task.CompletedTask,
-    };
-
-    // ------------------------------------------------------------ menus
 
     /// <summary>The row menu says "Not junk" for mail already in Junk.</summary>
     private void RowMenu_Opening(object? sender, object e)
@@ -98,6 +32,8 @@ public sealed partial class MailPage
     private async void BlockRow_Click(object sender, RoutedEventArgs e) => await BlockAsync(RowMessage(sender));
 
     private async void PrintRow_Click(object sender, RoutedEventArgs e) => await PrintAsync(RowMessage(sender));
+
+    private async void PinRow_Click(object sender, RoutedEventArgs e) => await ViewModel.TogglePinRowsAsync(RowMessage(sender));
 
     private async void MoveOpen_Click(object sender, RoutedEventArgs e) => await MoveRowsAsync(ViewModel.SelectedMessage, copy: false);
 
@@ -184,5 +120,16 @@ public sealed partial class MailPage
         {
             ViewModel.ErrorMessage = $"Couldn't print this message: {ex.Message}";
         }
+    }
+
+    private void Sender_Click(object sender, RoutedEventArgs e) => ShowSender();
+
+    private void SenderName_Click(Microsoft.UI.Xaml.Documents.Hyperlink sender, Microsoft.UI.Xaml.Documents.HyperlinkClickEventArgs args) => ShowSender();
+
+    /// <summary>Opens the sender on the People page, saved or not. Does nothing when that page is turned off.</summary>
+    private async void ShowSender()
+    {
+        if (Shell.People.IsEnabled && ViewModel.ReadingMessage?.Summary.From is { } from && App.MainWindow is { } window)
+            await window.ShowPersonAsync(from);
     }
 }
