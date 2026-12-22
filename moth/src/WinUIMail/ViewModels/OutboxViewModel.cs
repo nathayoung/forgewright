@@ -134,9 +134,10 @@ public sealed partial class OutboxViewModel(MailService mail, AppSettings settin
         {
             await mail.SendDueAsync(DateTimeOffset.UtcNow + within);
         }
-        catch (Exception)
+        catch (Exception ex)
         {
             // Whatever couldn't go stays in the Outbox for next time.
+            CrashReporter.Report(ex, "Sending the Outbox before closing");
         }
     }
 
@@ -157,9 +158,14 @@ public sealed partial class OutboxViewModel(MailService mail, AppSettings settin
 
             if (results.Count > 0 || Items.Any(i => i.Item.SendAtUtc <= DateTimeOffset.UtcNow)) await RefreshAsync();
         }
-        catch (Exception)
+        catch (Microsoft.Data.Sqlite.SqliteException)
         {
-            // The database is busy or gone for a moment; the next tick tries again.
+            // The database is busy for a moment; the next tick tries again.
+        }
+        catch (Exception ex)
+        {
+            // Anything else is a bug: log it. The next tick still tries again.
+            CrashReporter.Report(ex, "Sending from the Outbox");
         }
         finally
         {
