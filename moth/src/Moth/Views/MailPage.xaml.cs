@@ -62,6 +62,7 @@ public sealed partial class MailPage : Page
             ApplyDensity();
             ApplyReadingWidth();
             ApplyPaneTheme(); // draws the message too
+            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, WarmUpWebView); // after the list has drawn
         };
         Unloaded += (_, _) =>
         {
