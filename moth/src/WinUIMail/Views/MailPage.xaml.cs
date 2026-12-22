@@ -29,6 +29,7 @@ public sealed partial class MailPage : Page
         InitializeComponent();
         ApplyLayout();
         ApplyDensity();
+        ApplyReadingWidth();
         SizeChanged += Page_SizeChanged;
         PaneDivider.Dragging += Divider_Dragging;
         PaneDivider.DragCompleted += Divider_DragCompleted;
@@ -45,6 +46,7 @@ public sealed partial class MailPage : Page
             _settings.ConversationViewChanged += Settings_ConversationViewChanged;
             _settings.SwipeChanged += Settings_SwipeChanged;
             _settings.ListLookChanged += Settings_ListLookChanged;
+            _settings.ReadingWidthChanged += Settings_ReadingWidthChanged;
             ConversationItem.IsChecked = _settings.ConversationView;
             QuickReplyButton.Visibility = _settings.QuickReplies ? Visibility.Visible : Visibility.Collapsed;
             ActualThemeChanged += Page_ActualThemeChanged;
@@ -58,6 +60,7 @@ public sealed partial class MailPage : Page
             _readAloud.SpeakingChanged += ReadAloud_SpeakingChanged;
             ApplyLayout();
             ApplyDensity();
+            ApplyReadingWidth();
             ApplyPaneTheme(); // draws the message too
         };
         Unloaded += (_, _) =>
@@ -68,6 +71,7 @@ public sealed partial class MailPage : Page
             _settings.ConversationViewChanged -= Settings_ConversationViewChanged;
             _settings.SwipeChanged -= Settings_SwipeChanged;
             _settings.ListLookChanged -= Settings_ListLookChanged;
+            _settings.ReadingWidthChanged -= Settings_ReadingWidthChanged;
             ActualThemeChanged -= Page_ActualThemeChanged;
             _settings.LookChanged -= Settings_LookChanged;
             _settings.ReadingButtonsChanged -= Settings_ReadingButtonsChanged;

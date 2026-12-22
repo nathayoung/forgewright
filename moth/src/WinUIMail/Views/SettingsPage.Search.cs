@@ -26,6 +26,7 @@ public sealed partial class SettingsPage
         ["Open Moth on"] = "start page first startup home",
         ["After deleting or archiving"] = "next previous move on",
         ["Undo bar"] = "restore bring back ctrl+z",
+        ["Reading width"] = "wide full stretch narrow column max maximum reading pane message width",
         ["Remind me about forgotten attachments"] = "file attach forgot",
         ["Quiet hours"] = "do not disturb silent night sleep weekend mute",
         ["Message text size"] = "font zoom bigger smaller",

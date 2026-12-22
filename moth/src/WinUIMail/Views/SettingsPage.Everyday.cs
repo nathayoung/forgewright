@@ -26,6 +26,8 @@ public sealed partial class SettingsPage
             AfterRemoving.Previous => "Open the previous message",
             _ => "Go back to the list",
         }, (int)_settings.AfterRemoving, v => _settings.AfterRemoving = (AfterRemoving)v);
+        Bind(ReadingWidthCombo, [0, 1], n => n == 0 ? "Fit the window" : "Comfortable width",
+            _settings.ReadingComfortableWidth ? 1 : 0, v => _settings.ReadingComfortableWidth = v == 1);
         Bind(UndoBarCombo, AppSettings.UndoBarChoices, n => n == 0 ? "Don't show it" : $"{n} seconds",
             _settings.UndoBarSeconds, v => _settings.UndoBarSeconds = v);
         Bind(QuietFromCombo, AppSettings.QuietTimeChoices, TimeText, _settings.QuietFrom, v => _settings.QuietFrom = v);

@@ -50,6 +50,19 @@ public sealed partial class AppSettings
         set => SetChoice("AfterRemoving", [0, 1, 2], 0, (int)value);
     }
 
+    /// <summary>The reading pane's width changed (Settings > Reading).</summary>
+    public event EventHandler? ReadingWidthChanged;
+
+    /// <summary>
+    /// Whether the open message's header and body fill the reading pane, or stop at a comfortable width
+    /// (about 900 pixels) in wide windows. Fills the pane unless changed.
+    /// </summary>
+    public bool ReadingComfortableWidth
+    {
+        get => Choice("ReadingWidth", [0, 1], 0) == 1;
+        set { if (SetChoice("ReadingWidth", [0, 1], 0, value ? 1 : 0)) ReadingWidthChanged?.Invoke(this, EventArgs.Empty); }
+    }
+
     public static IReadOnlyList<int> UndoBarChoices { get; } = [0, 4, 8, 15, 30];
 
     /// <summary>Seconds the Undo bar shows after deleting, archiving, moving or snoozing; 0 = never. 8 unless changed.</summary>
