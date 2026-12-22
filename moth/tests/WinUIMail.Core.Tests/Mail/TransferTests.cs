@@ -1,9 +1,8 @@
 using System.Text;
-using MimeKit;
 using WinUIMail.Core.Accounts;
 using WinUIMail.Core.Mail;
-using WinUIMail.Core.Security;
 using WinUIMail.Core.Model;
+using WinUIMail.Core.Security;
 using WinUIMail.Core.Tests.Fakes;
 
 namespace WinUIMail.Core.Tests.Mail;
@@ -54,8 +53,10 @@ public class TransferTests : IAsyncLifetime
         Assert.Equal(2, imported.Succeeded);
         var projects = _server.Folders["Projects"].Messages;
         Assert.Equal(["First", "Second"], projects.Select(m => m.Mime.Subject));
-        Assert.Contains("\nFrom the start of a line", projects[0].Mime.TextBody.Replace("\r\n", "\n"));
-        Assert.DoesNotContain(">From", projects[0].Mime.TextBody);
+        var body = projects[0].Mime.TextBody;
+        Assert.NotNull(body);
+        Assert.Contains("\nFrom the start of a line", body.Replace("\r\n", "\n"));
+        Assert.DoesNotContain(">From", body);
         Assert.Equal(2, (await _service.GetMessagesAsync((await Folder("Projects")).Id)).Count);
     }
 

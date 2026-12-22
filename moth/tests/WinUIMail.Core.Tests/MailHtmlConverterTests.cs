@@ -229,4 +229,19 @@ public class InlineImagesTests
         const string html = "<p>Hi</p>";
         Assert.Same(html, InlineImages.Embed(html, []));
     }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(127)]
+    [InlineData(128)]
+    [InlineData(300)]
+    [InlineData(1500)]
+    public void Mail_in_deeply_nested_tables_still_shows(int levels)
+    {
+        var html = string.Concat(Enumerable.Repeat("<table><tr><td>", levels)) + "The middle" +
+                   string.Concat(Enumerable.Repeat("</td></tr></table>", levels)) + "<p>The end</p>";
+        var text = SpokenText.FromDocument(MailHtmlConverter.Convert(html));
+        Assert.Contains("The middle", text);
+        Assert.Contains("The end", text);
+    }
 }

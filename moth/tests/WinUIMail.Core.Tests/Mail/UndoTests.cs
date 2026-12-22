@@ -38,7 +38,7 @@ public sealed class UndoTests : IAsyncLifetime
 
     private async Task<IReadOnlyList<MessageSummary>> Inbox() => await _service.GetMessagesAsync((await Folder("INBOX")).Id);
 
-    private IEnumerable<string> OnServer(string folder) => _server.Folders[folder].Messages.Select(m => m.Mime.Subject).Order();
+    private IEnumerable<string> OnServer(string folder) => _server.Folders[folder].Messages.Select(m => m.Mime.Subject ?? "").Order();
 
     [Fact]
     public async Task Deleted_mail_comes_back_to_the_server_and_the_list_and_nothing_else_moves()

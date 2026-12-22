@@ -106,12 +106,12 @@ public class MailServiceFeatureTests : IAsyncLifetime
         _server.Add("INBOX", original);
         var reply = FakeMailServer.Message("Re: Plans", from: "user@example.com", date: new DateTimeOffset(2026, 12, 2, 9, 0, 0, TimeSpan.Zero));
         reply.InReplyTo = original.MessageId;
-        reply.References.Add(original.MessageId);
+        reply.References.Add(original.MessageId!);
         _server.Add("Sent", reply);
         var answer = FakeMailServer.Message("Re: Plans", date: new DateTimeOffset(2026, 12, 3, 9, 0, 0, TimeSpan.Zero));
         answer.InReplyTo = reply.MessageId;
-        answer.References.Add(original.MessageId);
-        answer.References.Add(reply.MessageId);
+        answer.References.Add(original.MessageId!);
+        answer.References.Add(reply.MessageId!);
         _server.Add("INBOX", answer);
         await _service.SyncAccountAsync(_account.Id);
 
