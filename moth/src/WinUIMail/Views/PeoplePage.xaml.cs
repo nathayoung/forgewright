@@ -4,7 +4,6 @@ using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Windows.ApplicationModel.DataTransfer;
-using WinUIMail.Core.Contacts;
 using WinUIMail.Core.Model;
 using WinUIMail.Core.Sending;
 using WinUIMail.Models;

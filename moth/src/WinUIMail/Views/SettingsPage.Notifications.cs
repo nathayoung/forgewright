@@ -9,20 +9,25 @@ namespace WinUIMail.Views;
 // Settings > Notifications and background.
 public sealed partial class SettingsPage
 {
-    private bool _settingStartup;
-
-    private void NewMailAlertsSwitch_Toggled(object sender, RoutedEventArgs e)
+    /// <summary>Shows the saved Notifications and background settings. Called once from the constructor.</summary>
+    private void ShowNotificationSettings()
     {
-        _settings.NewMailAlerts = NewMailAlertsSwitch.IsOn;
-        _ = ShowGlanceAsync();
+        Bind(QuietFromCombo, AppSettings.QuietTimeChoices, TimeText, _settings.QuietFrom, v => _settings.QuietFrom = v);
+        Bind(QuietUntilCombo, AppSettings.QuietTimeChoices, TimeText, _settings.QuietUntil, v => _settings.QuietUntil = v);
+        ShowNotificationButtons();
+        RunInBackgroundSwitch.IsOn = _settings.RunInBackground;
+        Choose(SyncIntervalCombo, AppSettings.SyncIntervalChoices.ToList().IndexOf(_settings.SyncIntervalMinutes),
+            i => _settings.SyncIntervalMinutes = AppSettings.SyncIntervalChoices[i]);
+        Bind(MailDownloadCombo, AppSettings.MailDownloadChoices, n => $"Newest {n:N0}", _settings.MailDownloadCount, v => _settings.MailDownloadCount = v);
     }
+
+    private bool _settingStartup;
 
     private void RunInBackgroundSwitch_Toggled(object sender, RoutedEventArgs e)
     {
         if (_settings.RunInBackground == RunInBackgroundSwitch.IsOn) return;
         _settings.RunInBackground = RunInBackgroundSwitch.IsOn;
         App.RunInBackgroundChanged(RunInBackgroundSwitch.IsOn);
-        _ = ShowGlanceAsync();
     }
 
     private async Task ShowStartupStateAsync(StartupState? known = null)
@@ -47,24 +52,6 @@ public sealed partial class SettingsPage
         var state = await WindowsShell.SetStartWithWindowsAsync(StartupSwitch.IsOn);
         await ShowStartupStateAsync(state);
         await ShowGlanceAsync();
-    }
-
-    private void TaskbarBadgeSwitch_Toggled(object sender, RoutedEventArgs e) =>
-        _settings.TaskbarBadge = TaskbarBadgeSwitch.IsOn;
-
-    private void LiveInboxSwitch_Toggled(object sender, RoutedEventArgs e)
-    {
-        _settings.LiveInbox = LiveInboxSwitch.IsOn;
-        _ = ShowGlanceAsync();
-    }
-
-    private void SyncIntervalCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (SyncIntervalCombo.SelectedIndex >= 0)
-        {
-            _settings.SyncIntervalMinutes = AppSettings.SyncIntervalChoices[SyncIntervalCombo.SelectedIndex];
-            _ = ShowGlanceAsync();
-        }
     }
 
     private void ShowNotificationButtons()
@@ -103,17 +90,4 @@ public sealed partial class SettingsPage
             filling = false;
         }
     }
-
-    private void EnableQuietCards() =>
-        QuietFromCard.IsEnabled = QuietUntilCard.IsEnabled = QuietWeekendsCard.IsEnabled = _settings.QuietHoursOn;
-
-    private void QuietHoursSwitch_Toggled(object sender, RoutedEventArgs e)
-    {
-        _settings.QuietHoursOn = QuietHoursSwitch.IsOn;
-        EnableQuietCards();
-        _ = ShowGlanceAsync();
-    }
-
-    private void QuietWeekendsSwitch_Toggled(object sender, RoutedEventArgs e) =>
-        _settings.QuietWeekends = QuietWeekendsSwitch.IsOn;
 }

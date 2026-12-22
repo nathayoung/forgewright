@@ -1,7 +1,6 @@
 using System.Data.Common;
 using Microsoft.Data.Sqlite;
 using WinUIMail.Core.Storage;
-using static WinUIMail.Core.Storage.SqliteDatabase;
 
 namespace WinUIMail.Core.Shipping;
 

@@ -2,7 +2,6 @@ using System.Reflection;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using WinUIMail.Core.Appearance;
 using WinUIMail.Services;
 using WinUIMail.ViewModels;
 
@@ -23,48 +22,17 @@ public sealed partial class SettingsPage : Page
         InitializeComponent();
         SetUpSections();
 
-        ThemeCombo.SelectedIndex = _settings.Theme switch
-        {
-            ElementTheme.Light => 1,
-            ElementTheme.Dark => 2,
-            _ => 0,
-        };
-        ShowAccent();
-        ShowReadingButtons();
-        ShowNotificationButtons();
-        ReadingButtonRows.CollectionChanged += (_, _) => SaveReadingButtons();
-        BackdropCombo.SelectedIndex = (int)_settings.Backdrop;
-        ReadingPaneCombo.SelectedIndex = (int)_settings.ReadingPane;
-        DensityCombo.SelectedIndex = (int)_settings.ListDensity;
-        MarkReadCombo.SelectedIndex = (int)_settings.MarkRead;
-        RendererCombo.SelectedIndex = (int)_settings.MessageRenderer;
-        WebViewMaxCard.IsEnabled = _settings.MessageRenderer == MessageRenderer.WebView;
-        SignatureOnRepliesSwitch.IsOn = _settings.SignatureOnReplies;
-        UndoSendCombo.SelectedIndex = AppSettings.UndoSendChoices.ToList().IndexOf(_settings.UndoSendSeconds);
-        TextSizeCombo.SelectedIndex = (int)_settings.ReadingTextSize;
-        PackageTrackingSwitch.IsOn = _settings.PackageTracking;
-        PackageAutoFindSwitch.IsOn = _settings.PackageAutoFind;
-        PackageNotificationsSwitch.IsOn = _settings.PackageNotifications;
-        PackageAutoFindCard.IsEnabled = PackageNotificationsCard.IsEnabled = _settings.PackageTracking;
-        PackageLookBackCard.IsEnabled = PackageStaleCard.IsEnabled = _settings.PackageTracking;
-        ConversationSwitch.IsOn = _settings.ConversationView;
-        NewMailAlertsSwitch.IsOn = _settings.NewMailAlerts;
-        RunInBackgroundSwitch.IsOn = _settings.RunInBackground;
-        TaskbarBadgeSwitch.IsOn = _settings.TaskbarBadge;
-        SwipeSwitch.IsOn = _settings.SwipeEnabled;
-        LiveInboxSwitch.IsOn = _settings.LiveInbox;
-        MatchCalendarColorsSwitch.IsOn = _settings.MatchCalendarColors;
-        AgentsSwitch.IsOn = _settings.AgentsEnabled;
-        FillNumberChoices();
+        // Each section shows its saved values (SettingsPage.<Section>.cs). On/off switches are bound in the XAML.
+        ShowAppearanceSettings();
+        ShowReadingSettings();
+        ShowWritingSettings();
+        ShowNotificationSettings();
+        ShowCalendarSettings();
+        ShowPackageSettings();
         ShowPeopleSettings();
-        ShowSavedChoices();
         ShowTaskSettings();
-        ShowTemplateSettings();
         ShowTransferSettings();
-        SyncIntervalCombo.SelectedIndex = AppSettings.SyncIntervalChoices.ToList().IndexOf(_settings.SyncIntervalMinutes);
-        SwipeRightCombo.SelectedIndex = (int)_settings.SwipeRight;
-        SwipeLeftCombo.SelectedIndex = (int)_settings.SwipeLeft;
-        SwipeRightCard.IsEnabled = SwipeLeftCard.IsEnabled = _settings.SwipeEnabled;
+        AgentsSwitch.IsOn = _settings.AgentsEnabled;
 
         VersionText.Text = VersionLine();
 
@@ -72,6 +40,7 @@ public sealed partial class SettingsPage : Page
         {
             Shell.Accounts.CollectionChanged += Accounts_CollectionChanged;
             _settings.AccountColorChanged += Settings_AccountColorChanged;
+            _settings.SettingChanged += Settings_SettingChanged;
             RebuildAccountRows();
             _ = ShowStartupStateAsync();
             _ = ShowGlanceAsync();
@@ -83,6 +52,7 @@ public sealed partial class SettingsPage : Page
         {
             Shell.Accounts.CollectionChanged -= Accounts_CollectionChanged;
             _settings.AccountColorChanged -= Settings_AccountColorChanged;
+            _settings.SettingChanged -= Settings_SettingChanged;
             WatchAgents(false);
         };
     }

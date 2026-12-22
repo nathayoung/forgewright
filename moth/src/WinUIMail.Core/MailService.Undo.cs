@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using WinUIMail.Core.Model;
 
 namespace WinUIMail.Core;
 
