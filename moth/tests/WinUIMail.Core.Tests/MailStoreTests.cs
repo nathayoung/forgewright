@@ -65,7 +65,7 @@ public class MailStoreTests
         await using (var db = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={t.Path}"))
         {
             await db.OpenAsync();
-            await MailStore.Exec(db, $"PRAGMA user_version = {SchemaMigrations.LatestVersion + 1};", default);
+            await SqliteDatabase.Exec(db, $"PRAGMA user_version = {SchemaMigrations.LatestVersion + 1};", default);
         }
         await Assert.ThrowsAsync<InvalidOperationException>(() => t.Store.InitializeAsync());
     }

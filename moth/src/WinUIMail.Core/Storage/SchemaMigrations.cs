@@ -3,7 +3,7 @@ using Microsoft.Data.Sqlite;
 namespace WinUIMail.Core.Storage;
 
 /// <summary>
-/// Ordered schema scripts. The database's PRAGMA user_version records how many have run.
+/// The mail database's schema scripts, in order (run by <see cref="SqliteDatabase.UpgradeAsync"/>).
 /// Never edit a shipped script; append a new one.
 /// </summary>
 internal static class SchemaMigrations
@@ -142,27 +142,4 @@ internal static class SchemaMigrations
     ];
 
     public static int LatestVersion => Scripts.Length;
-
-    public static async Task<int> GetVersionAsync(SqliteConnection db, CancellationToken ct)
-    {
-        await using var cmd = db.CreateCommand();
-        cmd.CommandText = "PRAGMA user_version;";
-        return Convert.ToInt32(await cmd.ExecuteScalarAsync(ct).ConfigureAwait(false));
-    }
-
-    public static async Task ApplyAsync(SqliteConnection db, CancellationToken ct)
-    {
-        var version = await GetVersionAsync(db, ct).ConfigureAwait(false);
-        if (version > LatestVersion)
-            throw new InvalidOperationException(
-                $"Mail database schema version {version} is newer than this app supports ({LatestVersion}).");
-
-        for (var i = version; i < Scripts.Length; i++)
-        {
-            await using var tx = (SqliteTransaction)await db.BeginTransactionAsync(ct).ConfigureAwait(false);
-            await MailStore.Exec(db, Scripts[i], ct, tx).ConfigureAwait(false);
-            await MailStore.Exec(db, $"PRAGMA user_version = {i + 1};", ct, tx).ConfigureAwait(false);
-            await tx.CommitAsync(ct).ConfigureAwait(false);
-        }
-    }
 }

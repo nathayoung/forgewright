@@ -3,6 +3,7 @@ using Microsoft.Data.Sqlite;
 using WinUIMail.Core.Accounts;
 using WinUIMail.Core.Model;
 using WinUIMail.Core.Sending;
+using static WinUIMail.Core.Storage.SqliteDatabase;
 
 namespace WinUIMail.Core.Storage;
 
@@ -16,31 +17,24 @@ public sealed partial class MailStore
 
     public MailStore(string databasePath)
     {
-        _connectionString = new SqliteConnectionStringBuilder
-        {
-            DataSource = databasePath,
-            ForeignKeys = true,
-            Mode = SqliteOpenMode.ReadWriteCreate,
-            Cache = SqliteCacheMode.Default,
-        }.ToString();
+        _connectionString = SqliteDatabase.ConnectionString(databasePath, foreignKeys: true);
     }
 
     private Task<SqliteConnection> OpenAsync(CancellationToken ct) =>
-        BackgroundConnection.OpenAsync(_connectionString, ct);
+        SqliteDatabase.OpenAsync(_connectionString, ct);
 
     /// <summary>Creates or upgrades the schema. Call once at startup.</summary>
     public async Task InitializeAsync(CancellationToken ct = default)
     {
         await using var db = await OpenAsync(ct).ConfigureAwait(false);
-        await Exec(db, "PRAGMA journal_mode=WAL;", ct).ConfigureAwait(false);
-        await SchemaMigrations.ApplyAsync(db, ct).ConfigureAwait(false);
+        await SqliteDatabase.UpgradeAsync(db, SchemaMigrations.Scripts, "Mail", ct).ConfigureAwait(false);
     }
 
     /// <summary>Current schema version (PRAGMA user_version).</summary>
     public async Task<int> GetSchemaVersionAsync(CancellationToken ct = default)
     {
         await using var db = await OpenAsync(ct).ConfigureAwait(false);
-        return await SchemaMigrations.GetVersionAsync(db, ct).ConfigureAwait(false);
+        return await SqliteDatabase.GetVersionAsync(db, ct).ConfigureAwait(false);
     }
 
     // ---------------------------------------------------------------- accounts
@@ -693,14 +687,6 @@ public sealed partial class MailStore
             });
         }
         return list;
-    }
-
-    internal static async Task Exec(SqliteConnection db, string sql, CancellationToken ct, SqliteTransaction? tx = null)
-    {
-        await using var cmd = db.CreateCommand();
-        cmd.Transaction = tx;
-        cmd.CommandText = sql;
-        await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
     }
 
     // ------------------------------------------------------------------ outbox
