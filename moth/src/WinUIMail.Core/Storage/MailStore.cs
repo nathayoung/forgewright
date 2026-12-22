@@ -3,7 +3,6 @@ using Microsoft.Data.Sqlite;
 using WinUIMail.Core.Accounts;
 using WinUIMail.Core.Model;
 using WinUIMail.Core.Sending;
-using static WinUIMail.Core.Storage.SqliteDatabase;
 
 namespace WinUIMail.Core.Storage;
 

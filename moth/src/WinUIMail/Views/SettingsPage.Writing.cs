@@ -10,6 +10,14 @@ namespace WinUIMail.Views;
 // Settings > Writing: signatures, Undo send, the attachment reminder, and templates and quick replies.
 public sealed partial class SettingsPage
 {
+    /// <summary>Shows the saved Writing settings. Called once from the constructor.</summary>
+    private void ShowWritingSettings()
+    {
+        Choose(UndoSendCombo, AppSettings.UndoSendChoices.ToList().IndexOf(_settings.UndoSendSeconds),
+            i => _settings.UndoSendSeconds = AppSettings.UndoSendChoices[i]);
+        _ = LoadTemplatesAsync();
+    }
+
     private void Signature_LostFocus(object sender, RoutedEventArgs e)
     {
         if (sender is TextBox { Tag: AccountSettingsItem row } box && box.Text != row.Signature)
@@ -19,29 +27,7 @@ public sealed partial class SettingsPage
         }
     }
 
-    private void SignatureOnRepliesSwitch_Toggled(object sender, RoutedEventArgs e) =>
-        _settings.SignatureOnReplies = SignatureOnRepliesSwitch.IsOn;
-
-    private void UndoSendCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (UndoSendCombo.SelectedIndex >= 0) _settings.UndoSendSeconds = AppSettings.UndoSendChoices[UndoSendCombo.SelectedIndex];
-    }
-
-    private void AttachmentReminderSwitch_Toggled(object sender, RoutedEventArgs e) =>
-        _settings.AttachmentReminder = AttachmentReminderSwitch.IsOn;
-
     private TemplateStore Templates => App.Services.GetRequiredService<TemplateStore>();
-
-    private void ShowTemplateSettings()
-    {
-        TemplatesInComposeSwitch.IsOn = _settings.TemplatesInCompose;
-        QuickRepliesSwitch.IsOn = _settings.QuickReplies;
-        _ = LoadTemplatesAsync();
-    }
-
-    private void TemplatesInComposeSwitch_Toggled(object sender, RoutedEventArgs e) => _settings.TemplatesInCompose = TemplatesInComposeSwitch.IsOn;
-
-    private void QuickRepliesSwitch_Toggled(object sender, RoutedEventArgs e) => _settings.QuickReplies = QuickRepliesSwitch.IsOn;
 
     private async void AddTemplate_Click(object sender, RoutedEventArgs e) =>
         await EditTemplateAsync(new MessageTemplate { Kind = TemplateKind.Template });

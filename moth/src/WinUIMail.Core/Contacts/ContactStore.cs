@@ -3,7 +3,6 @@ using System.Globalization;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using WinUIMail.Core.Storage;
-using static WinUIMail.Core.Storage.SqliteDatabase;
 
 namespace WinUIMail.Core.Contacts;
 

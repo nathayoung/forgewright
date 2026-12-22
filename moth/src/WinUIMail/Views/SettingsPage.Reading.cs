@@ -1,6 +1,5 @@
 using System.Collections.ObjectModel;
 using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
 using WinUIMail.Core.Appearance;
 using WinUIMail.Models;
 using WinUIMail.Services;
@@ -10,41 +9,30 @@ namespace WinUIMail.Views;
 // Settings > Reading, including the reading pane buttons: drag to reorder, switch off to keep one in the "..." menu only.
 public sealed partial class SettingsPage
 {
-    private void TextSizeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    /// <summary>Shows the saved Reading settings. Called once from the constructor.</summary>
+    private void ShowReadingSettings()
     {
-        if (TextSizeCombo.SelectedIndex >= 0)
-            _settings.ReadingTextSize = (ReadingTextSize)TextSizeCombo.SelectedIndex;
-    }
-
-    private void RendererCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (RendererCombo.SelectedIndex >= 0)
+        Choose(TextSizeCombo, (int)_settings.ReadingTextSize, i => _settings.ReadingTextSize = (ReadingTextSize)i);
+        Choose(RendererCombo, (int)_settings.MessageRenderer, i => _settings.MessageRenderer = (MessageRenderer)i);
+        Bind(WebViewMaxCombo, AppSettings.WebViewMaxKbChoices, WebViewSize, _settings.WebViewMaxKb, v => _settings.WebViewMaxKb = v);
+        Choose(MarkReadCombo, (int)_settings.MarkRead, i => _settings.MarkRead = (MarkReadMode)i);
+        Bind(AfterRemovingCombo, [0, 1, 2], n => (AfterRemoving)n switch
         {
-            _settings.MessageRenderer = (MessageRenderer)RendererCombo.SelectedIndex;
-            WebViewMaxCard.IsEnabled = _settings.MessageRenderer == MessageRenderer.WebView;
-            if (IsLoaded) _ = ShowGlanceAsync();
-        }
-    }
-
-    private void MarkReadCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (MarkReadCombo.SelectedIndex >= 0)
-            _settings.MarkRead = (MarkReadMode)MarkReadCombo.SelectedIndex;
-    }
-
-    private void ConversationSwitch_Toggled(object sender, RoutedEventArgs e) =>
-        _settings.ConversationView = ConversationSwitch.IsOn;
-
-    private void SwipeSwitch_Toggled(object sender, RoutedEventArgs e)
-    {
-        _settings.SwipeEnabled = SwipeSwitch.IsOn;
-        SwipeRightCard.IsEnabled = SwipeLeftCard.IsEnabled = SwipeSwitch.IsOn;
-    }
-
-    private void SwipeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (SwipeRightCombo.SelectedIndex >= 0) _settings.SwipeRight = (SwipeAction)SwipeRightCombo.SelectedIndex;
-        if (SwipeLeftCombo.SelectedIndex >= 0) _settings.SwipeLeft = (SwipeAction)SwipeLeftCombo.SelectedIndex;
+            AfterRemoving.Next => "Open the next message",
+            AfterRemoving.Previous => "Open the previous message",
+            _ => "Go back to the list",
+        }, (int)_settings.AfterRemoving, v => _settings.AfterRemoving = (AfterRemoving)v);
+        Bind(ReadingWidthCombo, [0, 1], n => n == 0 ? "Fit the window" : "Comfortable width",
+            _settings.ReadingComfortableWidth ? 1 : 0, v => _settings.ReadingComfortableWidth = v == 1);
+        Bind(UndoBarCombo, AppSettings.UndoBarChoices, n => n == 0 ? "Don't show it" : $"{n} seconds",
+            _settings.UndoBarSeconds, v => _settings.UndoBarSeconds = v);
+        Choose(SwipeRightCombo, (int)_settings.SwipeRight, i => _settings.SwipeRight = (SwipeAction)i);
+        Choose(SwipeLeftCombo, (int)_settings.SwipeLeft, i => _settings.SwipeLeft = (SwipeAction)i);
+        Bind(SnoozeLaterCombo, AppSettings.SnoozeLaterChoices, h => h == 1 ? "1 hour" : $"{h} hours", _settings.SnoozeLaterHours, v => _settings.SnoozeLaterHours = v);
+        Bind(SnoozeMorningCombo, AppSettings.SnoozeMorningChoices, Hour, _settings.SnoozeMorningHour, v => _settings.SnoozeMorningHour = v);
+        Bind(SnoozeWeekendCombo, AppSettings.SnoozeWeekendChoices, Hour, _settings.SnoozeWeekendHour, v => _settings.SnoozeWeekendHour = v);
+        ShowReadingButtons();
+        ReadingButtonRows.CollectionChanged += (_, _) => SaveReadingButtons();
     }
 
     private bool _fillingButtons;

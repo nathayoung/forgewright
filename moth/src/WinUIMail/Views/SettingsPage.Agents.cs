@@ -4,7 +4,6 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using WinUIMail.Agents;
-using WinUIMail.Core.Accounts;
 using WinUIMail.Core.Agents;
 using WinUIMail.Services;
 

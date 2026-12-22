@@ -1,6 +1,6 @@
+using WinUIMail.Services;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
-using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using WinUIMail.Core.Appearance;
 using WinUIMail.Models;
@@ -10,14 +10,24 @@ namespace WinUIMail.Views;
 // Settings > Appearance.
 public sealed partial class SettingsPage
 {
-    private void ThemeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    /// <summary>Shows the saved Appearance settings. Called once from the constructor.</summary>
+    private void ShowAppearanceSettings()
     {
-        _settings.Theme = ThemeCombo.SelectedIndex switch
+        Choose(ThemeCombo, _settings.Theme switch { ElementTheme.Light => 1, ElementTheme.Dark => 2, _ => 0 },
+            i => _settings.Theme = i switch { 1 => ElementTheme.Light, 2 => ElementTheme.Dark, _ => ElementTheme.Default });
+        ShowAccent();
+        Choose(BackdropCombo, (int)_settings.Backdrop, i => _settings.Backdrop = (WindowBackdrop)i);
+        Choose(ReadingPaneCombo, (int)_settings.ReadingPane, i => _settings.ReadingPane = (ReadingPanePosition)i);
+        Choose(DensityCombo, (int)_settings.ListDensity, i => _settings.ListDensity = (MessageListDensity)i);
+        Bind(PreviewLinesCombo, AppSettings.PreviewLineChoices, n => n switch { 0 => "None", 1 => "1 line", _ => $"{n} lines" },
+            _settings.PreviewLines, v => _settings.PreviewLines = v);
+        Bind(SenderPicturesCombo, [0, 1, 2], n => (SenderPictures)n switch
         {
-            1 => ElementTheme.Light,
-            2 => ElementTheme.Dark,
-            _ => ElementTheme.Default,
-        };
+            SenderPictures.Colored => "A color for each person",
+            SenderPictures.Plain => "Gray",
+            _ => "None",
+        }, (int)_settings.SenderPictures, v => _settings.SenderPictures = (SenderPictures)v);
+        Bind(StartPageCombo, [0, 1, 2, 3, 4], n => ((StartPage)n).ToString(), (int)_settings.StartPage, v => _settings.StartPage = (StartPage)v);
     }
 
     private void ShowAccent()
@@ -33,30 +43,4 @@ public sealed partial class SettingsPage
             _settings.Accent = hex;
             ShowAccent();
         }, resetText: "Same as Windows");
-
-    private void BackdropCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (BackdropCombo.SelectedIndex >= 0) _settings.Backdrop = (WindowBackdrop)BackdropCombo.SelectedIndex;
-    }
-
-    private void ReadingPaneCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (ReadingPaneCombo.SelectedIndex >= 0)
-        {
-            _settings.ReadingPane = (ReadingPanePosition)ReadingPaneCombo.SelectedIndex;
-        }
-    }
-
-    private void DensityCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (DensityCombo.SelectedIndex >= 0)
-        {
-            _settings.ListDensity = (MessageListDensity)DensityCombo.SelectedIndex;
-            EnableListCards();
-        }
-    }
-
-    /// <summary>The compact list has no pictures or preview.</summary>
-    private void EnableListCards() =>
-        PreviewLinesCard.IsEnabled = _settings.ListDensity == MessageListDensity.Comfortable;
 }

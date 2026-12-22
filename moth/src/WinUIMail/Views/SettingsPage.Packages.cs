@@ -1,21 +1,14 @@
-using Microsoft.UI.Xaml;
+using WinUIMail.Services;
 
 namespace WinUIMail.Views;
 
 // Settings > Packages.
 public sealed partial class SettingsPage
 {
-    private void PackageTrackingSwitch_Toggled(object sender, RoutedEventArgs e)
+    /// <summary>Shows the saved Packages settings. Called once from the constructor.</summary>
+    private void ShowPackageSettings()
     {
-        _settings.PackageTracking = PackageTrackingSwitch.IsOn;
-        PackageAutoFindCard.IsEnabled = PackageNotificationsCard.IsEnabled = PackageTrackingSwitch.IsOn;
-        PackageLookBackCard.IsEnabled = PackageStaleCard.IsEnabled = PackageTrackingSwitch.IsOn;
-        _ = ShowGlanceAsync();
+        Bind(PackageLookBackCombo, AppSettings.PackageLookBackChoices, d => $"{d} days", _settings.PackageLookBackDays, v => _settings.PackageLookBackDays = v);
+        Bind(PackageStaleCombo, AppSettings.PackageStaleChoices, d => $"{d} days", _settings.PackageStaleDays, v => _settings.PackageStaleDays = v);
     }
-
-    private void PackageAutoFindSwitch_Toggled(object sender, RoutedEventArgs e) =>
-        _settings.PackageAutoFind = PackageAutoFindSwitch.IsOn;
-
-    private void PackageNotificationsSwitch_Toggled(object sender, RoutedEventArgs e) =>
-        _settings.PackageNotifications = PackageNotificationsSwitch.IsOn;
 }

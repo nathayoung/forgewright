@@ -13,7 +13,15 @@ namespace WinUIMail.Services;
 /// </summary>
 public sealed partial class AppSettings
 {
-    private readonly IPropertySet _values = ApplicationData.Current.LocalSettings.Values;
+    private readonly SavedValues _values;
+
+    public AppSettings() => _values = new(ApplicationData.Current.LocalSettings.Values, key => SettingChanged?.Invoke(this, key));
+
+    /// <summary>
+    /// Raised after any saved value really changes, with its key. The specific events (<see cref="ReadingPaneChanged"/>
+    /// and the rest) are for parts of Moth that react to one setting; this one is for showing them all, as Settings does.
+    /// </summary>
+    public event EventHandler<string>? SettingChanged;
 
     // Numbers chosen in Settings from a list (snooze hours, sync minutes...). Each has its choices, in Settings order,
     // and a default; an unknown saved value falls back to the default.
@@ -106,5 +114,25 @@ public sealed partial class AppSettings
     {
         get => _values["SettingsSection"] as string;
         set => _values["SettingsSection"] = value;
+    }
+
+    /// <summary>The Windows settings store, telling <see cref="SettingChanged"/> when a value really changes.</summary>
+    private sealed class SavedValues(IPropertySet values, Action<string> changed)
+    {
+        public object? this[string key]
+        {
+            get => values.TryGetValue(key, out var value) ? value : null;
+            set
+            {
+                if (Equals(this[key], value)) return;
+                values[key] = value;
+                changed(key);
+            }
+        }
+
+        public void Remove(string key)
+        {
+            if (values.Remove(key)) changed(key);
+        }
     }
 }
