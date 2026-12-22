@@ -6,15 +6,52 @@ using WinUIMail.Core.Appearance;
 
 namespace WinUIMail.Services;
 
-// How Moth's windows look: light or dark, the accent color, and what they are drawn on. Applied to every open window at once.
+/// <summary>The round pictures with initials in the message list and above an open message.</summary>
+public enum SenderPictures
+{
+    /// <summary>Each person has a color, the same as on the People page.</summary>
+    Colored = 0,
+    Plain = 1,
+    None = 2,
+}
+
+/// <summary>The page Moth opens on.</summary>
+public enum StartPage
+{
+    Mail = 0,
+    Calendar = 1,
+    People = 2,
+    Tasks = 3,
+    Packages = 4,
+}
+
+// Settings > Appearance: light or dark, the accent color and what windows are drawn on (applied to every open
+// window at once), where the reading pane goes, how the message list looks, and the page Moth opens on.
 public sealed partial class AppSettings
 {
+    /// <summary>Sender pictures: colored unless changed.</summary>
+    public SenderPictures SenderPictures
+    {
+        get => (SenderPictures)Choice("SenderPictures", [0, 1, 2], 0);
+        set { if (SetChoice("SenderPictures", [0, 1, 2], 0, (int)value)) ListLookChanged?.Invoke(this, EventArgs.Empty); }
+    }
+
+    /// <summary>The page Moth opens on. Mail unless changed.</summary>
+    public StartPage StartPage
+    {
+        get => (StartPage)Choice("StartPage", [0, 1, 2, 3, 4], 0);
+        set => SetChoice("StartPage", [0, 1, 2, 3, 4], 0, (int)value);
+    }
+
+    private const string ThemeKey = "Theme";
+
     private const string BackdropKey = "WindowBackdrop";
+
     private const string AccentKey = "AccentColor";
-    private const string ReadingButtonsKey = "ReadingButtons";
 
     /// <summary>Windows' own colors; kept, because its change event stops when this is collected.</summary>
     private readonly Windows.UI.ViewManagement.UISettings _windowsColors = new();
+
     private bool _followsWindowsColors;
 
     /// <summary>The open windows that follow these settings.</summary>
@@ -82,23 +119,6 @@ public sealed partial class AppSettings
             Get(Windows.UI.ViewManagement.UIColorType.AccentDark1),
             Get(Windows.UI.ViewManagement.UIColorType.AccentDark2),
             Get(Windows.UI.ViewManagement.UIColorType.AccentDark3));
-    }
-
-    /// <summary>Raised after <see cref="ReadingButtons"/> changes.</summary>
-    public event EventHandler? ReadingButtonsChanged;
-
-    /// <summary>The buttons above an open message, in the person's order.</summary>
-    public IReadOnlyList<ReadingButtonPlace> ReadingButtons
-    {
-        get => Core.Appearance.ReadingButtons.Load(_values[ReadingButtonsKey] as string);
-        set
-        {
-            var text = Core.Appearance.ReadingButtons.Save(value);
-            if (text == _values[ReadingButtonsKey] as string) return;
-            if (text is null) _values.Remove(ReadingButtonsKey);
-            else _values[ReadingButtonsKey] = text;
-            ReadingButtonsChanged?.Invoke(this, EventArgs.Empty);
-        }
     }
 
     /// <summary>Gives a new window the theme and backdrop, and keeps it up to date until it closes.</summary>
@@ -214,5 +234,50 @@ public sealed partial class AppSettings
 
         if (window.Content is Panel root)
             root.Background = backdrop == WindowBackdrop.Solid ? ThemeBrushes.Get("SolidBackgroundFillColorBaseBrush", root.ActualTheme) : null;
+    }
+
+    private const string ReadingPaneKey = "ReadingPane";
+
+    /// <summary>Raised after <see cref="ReadingPane"/> changes.</summary>
+    public event EventHandler? ReadingPaneChanged;
+
+    public ReadingPanePosition ReadingPane
+    {
+        get => _values[ReadingPaneKey] is int i && Enum.IsDefined((ReadingPanePosition)i) ? (ReadingPanePosition)i : ReadingPanePosition.Right;
+        set
+        {
+            if (value == ReadingPane) return;
+            _values[ReadingPaneKey] = (int)value;
+            ReadingPaneChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    private const string ListDensityKey = "MessageListDensity";
+
+    /// <summary>Raised after <see cref="ListDensity"/> changes.</summary>
+    public event EventHandler? ListDensityChanged;
+
+    /// <summary>Comfortable (picture and preview) or compact message list rows.</summary>
+    public MessageListDensity ListDensity
+    {
+        get => _values[ListDensityKey] is int i && Enum.IsDefined((MessageListDensity)i) ? (MessageListDensity)i : MessageListDensity.Comfortable;
+        set
+        {
+            if (value == ListDensity) return;
+            _values[ListDensityKey] = (int)value;
+            ListDensityChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    /// <summary>Raised after <see cref="PreviewLines"/> or <see cref="SenderPictures"/> changes.</summary>
+    public event EventHandler? ListLookChanged;
+
+    public static IReadOnlyList<int> PreviewLineChoices { get; } = [0, 1, 2, 3];
+
+    /// <summary>Lines of text under the subject in a comfortable list. 1 unless changed.</summary>
+    public int PreviewLines
+    {
+        get => Choice("PreviewLines", PreviewLineChoices, 1);
+        set { if (SetChoice("PreviewLines", PreviewLineChoices, 1, value)) ListLookChanged?.Invoke(this, EventArgs.Empty); }
     }
 }

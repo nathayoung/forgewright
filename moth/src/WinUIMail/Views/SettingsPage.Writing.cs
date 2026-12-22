@@ -2,13 +2,34 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using WinUIMail.Core.Sending;
+using WinUIMail.Models;
 using WinUIMail.Services;
 
 namespace WinUIMail.Views;
 
-// Settings > Writing > Templates and quick replies.
+// Settings > Writing: signatures, Undo send, the attachment reminder, and templates and quick replies.
 public sealed partial class SettingsPage
 {
+    private void Signature_LostFocus(object sender, RoutedEventArgs e)
+    {
+        if (sender is TextBox { Tag: AccountSettingsItem row } box && box.Text != row.Signature)
+        {
+            row.Signature = box.Text;
+            _settings.SetSignature(row.Account.Id, box.Text);
+        }
+    }
+
+    private void SignatureOnRepliesSwitch_Toggled(object sender, RoutedEventArgs e) =>
+        _settings.SignatureOnReplies = SignatureOnRepliesSwitch.IsOn;
+
+    private void UndoSendCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (UndoSendCombo.SelectedIndex >= 0) _settings.UndoSendSeconds = AppSettings.UndoSendChoices[UndoSendCombo.SelectedIndex];
+    }
+
+    private void AttachmentReminderSwitch_Toggled(object sender, RoutedEventArgs e) =>
+        _settings.AttachmentReminder = AttachmentReminderSwitch.IsOn;
+
     private TemplateStore Templates => App.Services.GetRequiredService<TemplateStore>();
 
     private void ShowTemplateSettings()

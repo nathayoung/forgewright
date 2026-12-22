@@ -72,13 +72,4 @@ public sealed partial class AppSettings
         get => _values["NewContactBook"] as string;
         set => _values["NewContactBook"] = value;
     }
-
-    /// <summary>Saves an on/off setting and raises <paramref name="changed"/> if it really changed.</summary>
-    private void SetFlag(string key, bool fallback, bool value, EventHandler? changed)
-    {
-        var current = _values[key] is bool b ? b : fallback;
-        if (current == value) return;
-        _values[key] = value;
-        changed?.Invoke(this, EventArgs.Empty);
-    }
 }

@@ -5,7 +5,7 @@ using WinUIMail.Core.Tests.Fakes;
 
 namespace WinUIMail.Core.Tests.Mail;
 
-public class MailServiceBasicsTests : IAsyncLifetime
+public class MailServiceActionsAndFoldersTests : IAsyncLifetime
 {
     private readonly FakeMailServer _server = new();
     private readonly InMemoryCredentialStore _credentials = new();

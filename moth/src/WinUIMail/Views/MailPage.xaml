@@ -741,7 +741,7 @@
                             </MenuFlyoutItem>
                         </MenuFlyout>
                     </CommandBar.ContextFlyout>
-                    <!-- MailPage.Buttons.cs puts these in the person's order, by Tag (Core ReadingButtons). -->
+                    <!-- MailPage.ReadingButtons.cs puts these in the person's order, by Tag (Core ReadingButtons). -->
                     <!-- Back to the list; only shown when the reading pane is off. -->
                     <AppBarButton
                         x:Name="BackButton"
@@ -915,7 +915,7 @@
                     Severity="Error"
                     Visibility="{x:Bind ReadingErrorBar.IsOpen, Mode=OneWay}" />
 
-                <!-- Header and body fill the pane, or stop at a comfortable width: Settings > Reading (MailPage.Everyday.cs, ApplyReadingWidth). -->
+                <!-- Header and body fill the pane, or stop at a comfortable width: Settings > Reading (MailPage.ReadingWidth.cs, ApplyReadingWidth). -->
                 <StackPanel
                     x:Name="MessageHeader"
                     Grid.Row="2"
@@ -1014,7 +1014,7 @@
                         </StackPanel>
                     </Grid>
                     <!--
-                        Filled in code (MailPage.Extras.cs): the conversation's other messages, a meeting invitation
+                        Filled in code (MailPage.MessageCards.cs): the conversation's other messages, a meeting invitation
                         with Accept / Maybe / Decline, the mailing list's Unsubscribe, and the attachments.
                     -->
                     <StackPanel x:Name="MessageExtras" Spacing="12" />

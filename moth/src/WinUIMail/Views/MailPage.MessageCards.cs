@@ -1,25 +1,17 @@
 using System.Globalization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
-using WinUIMail.Core;
 using WinUIMail.Core.Mail;
 using WinUIMail.Core.Model;
 using WinUIMail.Models;
 
 namespace WinUIMail.Views;
 
-// The parts of the reading pane above the text that depend on the message: its conversation, a meeting invitation,
-// Unsubscribe, and the attachments. Also pin, snooze and swipe on list rows.
+// The cards above an open message's text that depend on the message: its conversation, a meeting invitation,
+// Unsubscribe, and the attachments.
 public sealed partial class MailPage
 {
     private void ViewModel_ExtrasChanged(object? sender, EventArgs e) => BuildExtras();
-
-    private void Settings_ConversationViewChanged(object? sender, EventArgs e) =>
-        ConversationItem.IsChecked = _settings.ConversationView;
-
-    private void ConversationItem_Click(object sender, RoutedEventArgs e) =>
-        _settings.ConversationView = ConversationItem.IsChecked;
 
     /// <summary>Redraws everything between the message's header and its text.</summary>
     private void BuildExtras()
@@ -33,7 +25,21 @@ public sealed partial class MailPage
         if (ViewModel.Attachments.Count > 0) MessageExtras.Children.Add(BuildAttachments());
     }
 
-    // ------------------------------------------------------------ conversation
+    private Border Card(UIElement child) => new()
+    {
+        Child = child,
+        Padding = new Thickness(16, 12, 16, 12),
+        CornerRadius = new CornerRadius(8),
+        BorderThickness = new Thickness(1),
+        Background = PaneBrush("CardBackgroundFillColorDefaultBrush"),
+        BorderBrush = PaneBrush("CardStrokeColorDefaultBrush"),
+    };
+
+    private void Settings_ConversationViewChanged(object? sender, EventArgs e) =>
+        ConversationItem.IsChecked = _settings.ConversationView;
+
+    private void ConversationItem_Click(object sender, RoutedEventArgs e) =>
+        _settings.ConversationView = ConversationItem.IsChecked;
 
     /// <summary>The conversation's messages, oldest first; the one shown is highlighted, a click shows another.</summary>
     private FrameworkElement BuildConversation()
@@ -100,8 +106,6 @@ public sealed partial class MailPage
             Children = { header, new ScrollViewer { Content = list, MaxHeight = 180 } },
         };
     }
-
-    // ------------------------------------------------------------ invitation
 
     /// <summary>A card for a meeting invitation: what, when, where, who, and Accept / Maybe / Decline.</summary>
     private FrameworkElement BuildInvite(CalendarInvite invite)
@@ -191,8 +195,6 @@ public sealed partial class MailPage
             : $"{day}, {start:t} \u2013 {end.ToString("ddd, MMM d", culture)}, {end:t}";
     }
 
-    // ------------------------------------------------------------ unsubscribe
-
     private FrameworkElement BuildUnsubscribe(UnsubscribeInfo info)
     {
         var row = new Grid { ColumnSpacing = 8 };
@@ -254,8 +256,6 @@ public sealed partial class MailPage
             }.ShowAsync();
         }
     }
-
-    // ------------------------------------------------------------ attachments
 
     /// <summary>A button per attachment: click to preview; its menu opens or saves it.</summary>
     private FrameworkElement BuildAttachments()
@@ -355,88 +355,5 @@ public sealed partial class MailPage
         WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(window));
         if (await picker.PickSaveFileAsync() is not { } file) return;
         if (await ViewModel.GetAttachmentAsync(index) is { } data) await File.WriteAllBytesAsync(file.Path, data.Content);
-    }
-
-    private Border Card(UIElement child) => new()
-    {
-        Child = child,
-        Padding = new Thickness(16, 12, 16, 12),
-        CornerRadius = new CornerRadius(8),
-        BorderThickness = new Thickness(1),
-        Background = PaneBrush("CardBackgroundFillColorDefaultBrush"),
-        BorderBrush = PaneBrush("CardStrokeColorDefaultBrush"),
-    };
-
-    // ------------------------------------------------------------ pin, snooze, swipe
-
-    private async void PinRow_Click(object sender, RoutedEventArgs e) => await ViewModel.TogglePinRowsAsync(RowMessage(sender));
-
-    private async void UnsnoozeRow_Click(object sender, RoutedEventArgs e) => await ViewModel.ForEachAsync(RowMessage(sender), ViewModel.UnsnoozeAsync);
-
-    private async void SnoozeLaterToday_Click(object sender, RoutedEventArgs e) => await SnoozeAsync(RowMessage(sender), SnoozeTimes.LaterToday(DateTime.Now));
-
-    private async void SnoozeTomorrow_Click(object sender, RoutedEventArgs e) => await SnoozeAsync(RowMessage(sender), SnoozeTimes.Tomorrow(DateTime.Now));
-
-    private async void SnoozeWeekend_Click(object sender, RoutedEventArgs e) => await SnoozeAsync(RowMessage(sender), SnoozeTimes.ThisWeekend(DateTime.Now));
-
-    private async void SnoozeNextWeek_Click(object sender, RoutedEventArgs e) => await SnoozeAsync(RowMessage(sender), SnoozeTimes.NextWeek(DateTime.Now));
-
-    private async void SnoozePick_Click(object sender, RoutedEventArgs e) => await SnoozePickAsync(RowMessage(sender));
-
-    private async void SnoozeOpenLaterToday_Click(object sender, RoutedEventArgs e) => await SnoozeAsync(ViewModel.SelectedMessage, SnoozeTimes.LaterToday(DateTime.Now));
-
-    private async void SnoozeOpenTomorrow_Click(object sender, RoutedEventArgs e) => await SnoozeAsync(ViewModel.SelectedMessage, SnoozeTimes.Tomorrow(DateTime.Now));
-
-    private async void SnoozeOpenWeekend_Click(object sender, RoutedEventArgs e) => await SnoozeAsync(ViewModel.SelectedMessage, SnoozeTimes.ThisWeekend(DateTime.Now));
-
-    private async void SnoozeOpenNextWeek_Click(object sender, RoutedEventArgs e) => await SnoozeAsync(ViewModel.SelectedMessage, SnoozeTimes.NextWeek(DateTime.Now));
-
-    private async void SnoozeOpenPick_Click(object sender, RoutedEventArgs e) => await SnoozePickAsync(ViewModel.SelectedMessage);
-
-    private Task SnoozeAsync(MessageItem? message, DateTime localTime) =>
-        ViewModel.ForEachAsync(message, m => ViewModel.SnoozeAsync(m, new DateTimeOffset(localTime)));
-
-    /// <summary>"Pick a date and time": a small dialog with a date and a time.</summary>
-    private async Task SnoozePickAsync(MessageItem? message)
-    {
-        if (message is null) return;
-        var tomorrow = SnoozeTimes.Tomorrow(DateTime.Now);
-        var date = new CalendarDatePicker
-        {
-            Header = "Date",
-            Date = new DateTimeOffset(tomorrow.Date),
-            MinDate = new DateTimeOffset(DateTime.Today),
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-        };
-        var time = new TimePicker { Header = "Time", SelectedTime = tomorrow.TimeOfDay, MinuteIncrement = 15 };
-        var dialog = new ContentDialog
-        {
-            XamlRoot = XamlRoot,
-            Title = "Snooze until",
-            Content = new StackPanel { Spacing = 12, Children = { date, time } },
-            PrimaryButtonText = "Snooze",
-            CloseButtonText = "Cancel",
-            DefaultButton = ContentDialogButton.Primary,
-        };
-        if (await dialog.ShowAsync() != ContentDialogResult.Primary || date.Date is not { } day) return;
-        var when = day.Date + (time.SelectedTime ?? TimeSpan.FromHours(8));
-        if (when <= DateTime.Now)
-        {
-            ViewModel.ErrorMessage = "Pick a time later than now.";
-            return;
-        }
-
-        await SnoozeAsync(message, when);
-    }
-
-    private void Sender_Click(object sender, RoutedEventArgs e) => ShowSender();
-
-    private void SenderName_Click(Microsoft.UI.Xaml.Documents.Hyperlink sender, Microsoft.UI.Xaml.Documents.HyperlinkClickEventArgs args) => ShowSender();
-
-    /// <summary>Opens the sender on the People page, saved or not. Does nothing when that page is turned off.</summary>
-    private async void ShowSender()
-    {
-        if (Shell.People.IsEnabled && ViewModel.ReadingMessage?.Summary.From is { } from && App.MainWindow is { } window)
-            await window.ShowPersonAsync(from);
     }
 }
