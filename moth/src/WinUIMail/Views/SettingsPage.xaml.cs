@@ -95,7 +95,7 @@ public sealed partial class SettingsPage : Page
 #if MOTH_DEV
         var text = "Moth Dev";
 #else
-        var v = Package.Current.Id.Version;
+        var v = Windows.ApplicationModel.Package.Current.Id.Version;
         // Builds made without the installer script carry version 0.0.0.0.
         var text = v is { Major: 0, Minor: 0, Build: 0, Revision: 0 }
             ? "Moth (development build)"
