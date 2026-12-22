@@ -203,8 +203,10 @@ public sealed partial class ComposeWindow : Window
                 ? MailBodyRenderer.PlainText(original.Text ?? string.Empty)
                 : new MailBodyRenderer(OpenLinkAsync, settings.Theme == ElementTheme.Default ? ((FrameworkElement)Content).ActualTheme : settings.Theme, settings.ReadingTextSize.Scale()).Render(document);
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            // A message Moth can't draw is quoted as plain text; the log says why, so it can be fixed.
+            CrashReporter.Report(ex, "Drawing the message being replied to");
             content = MailBodyRenderer.PlainText(original.Text ?? string.Empty);
         }
 

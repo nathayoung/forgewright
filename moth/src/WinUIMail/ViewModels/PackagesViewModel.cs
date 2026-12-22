@@ -14,9 +14,6 @@ namespace WinUIMail.ViewModels;
 /// </summary>
 public sealed partial class PackagesViewModel : ObservableObject
 {
-    /// <summary>A package with no news for this long moves to "Delivered and older".</summary>
-    public static TimeSpan StaleAfter => TimeSpan.FromDays(new AppSettings().PackageStaleDays);
-
     /// <summary>Only news this fresh gets a notification, so the first look through older mail stays quiet.</summary>
     private static readonly TimeSpan NotifyWithin = TimeSpan.FromHours(24);
 
@@ -34,6 +31,9 @@ public sealed partial class PackagesViewModel : ObservableObject
             if (IsEnabled && settings.PackageAutoFind) _ = ScanAsync(userAsked: false);
         };
     }
+
+    /// <summary>A package with no news for this long moves to "Delivered and older" (Settings > Packages).</summary>
+    private TimeSpan StaleAfter => TimeSpan.FromDays(_settings.PackageStaleDays);
 
     public ObservableCollection<PackageItem> Active { get; } = [];
 
