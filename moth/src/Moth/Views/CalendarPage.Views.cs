@@ -8,7 +8,7 @@ using Moth.ViewModels;
 
 namespace Moth.Views;
 
-// Picking and laying out the view (month, week, agenda) for the page's size, and helpers every view uses.
+// Picking and laying out the view (month, week, agenda) for the page's size, and helpers for the views.
 public sealed partial class CalendarPage
 {
     /// <summary>The view on screen: the person's choice, or a smaller one when it doesn't fit.</summary>

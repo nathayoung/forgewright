@@ -8,11 +8,12 @@ using Moth.Models;
 
 namespace Moth.ViewModels;
 
-// Actions on the open message or the selected rows: flag, read, pin, delete, archive, reply, save to a file. Each goes through RunAsync.
+// Actions on the open message or the selected rows: flag, read, pin, delete, archive, reply, save to a file. RunAsync, Remove and Current here are shared with the other files.
 public sealed partial class MailListViewModel
 {
     // The commands act on the open row; the list's right-click menu, hover buttons, swipes and keyboard shortcuts call
-    // the methods below with any row, without opening it. A conversation row acts on every message in it.
+    // these methods (and those in .Moving.cs and .Snooze.cs) with any row, without opening it. A conversation row
+    // acts on every message in it.
 
     // With several rows selected (Ctrl/Shift+click, Ctrl+A), the commands act on all of them.
 

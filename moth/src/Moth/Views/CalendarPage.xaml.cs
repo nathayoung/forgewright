@@ -9,10 +9,10 @@ using Moth.ViewModels;
 namespace Moth.Views;
 
 /// <summary>
-/// The calendar: a month grid of day cells, week columns, or an agenda list (all built here in
+/// The calendar: a month grid of day cells, week columns, or an agenda list (built in
 /// code, since WinUI has no stretching uniform grid), the selected day's events and the selected
 /// event's details. The view follows the window size; see <see cref="CalendarLayout"/>.
-/// Each view has its own CalendarPage.&lt;View&gt;.cs.
+/// Each view and feature has its own CalendarPage.&lt;Part&gt;.cs.
 /// </summary>
 public sealed partial class CalendarPage : Page
 {
