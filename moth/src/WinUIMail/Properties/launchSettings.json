@@ -1,7 +1,0 @@
-{
-  "profiles": {
-    "WinUIMail (Package)": {
-      "commandName": "MsixPackage"
-    }
-  }
-}

@@ -4,7 +4,7 @@ Microsoft and Google only let an app ask for access to someone's mailbox if the 
 with them. Registering gives you an **ID** for Moth (like a username for the app). You do this once;
 it's free, and it takes about 10 minutes for each.
 
-At the end you put the IDs in a small file, `src/WinUIMail/oauth-clients.json`, and rebuild.
+At the end you put the IDs in a small file, `src/Moth/oauth-clients.json`, and rebuild.
 
 ## Is it OK that these IDs end up inside the app?
 
@@ -95,7 +95,7 @@ Google's full review is only needed if you ever want to offer Moth to the public
 
 ## 3. Put the IDs in Moth
 
-1. In `src/WinUIMail/`, copy `oauth-clients.sample.json` to `oauth-clients.json`.
+1. In `src/Moth/`, copy `oauth-clients.sample.json` to `oauth-clients.json`.
 2. Replace the three `<...>` values with your IDs:
 
    ```json

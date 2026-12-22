@@ -1,0 +1,7 @@
+{
+  "profiles": {
+    "Moth (Package)": {
+      "commandName": "MsixPackage"
+    }
+  }
+}

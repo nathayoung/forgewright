@@ -8,7 +8,7 @@
     app ID. Visual Studio does this for you on F5. This script does the same so the app can
     be run from VS Code or a terminal:
 
-      1. Builds src/WinUIMail for this PC's processor (x64 or ARM64) in Debug.
+      1. Builds src/Moth for this PC's processor (x64 or ARM64) in Debug.
       2. Installs the Windows App SDK runtime if this PC doesn't have it yet, then registers
          the build folder as an installed package (Developer Mode must be on).
       3. Starts the app and waits until its process is running, so a debugger can attach.
@@ -54,8 +54,8 @@ param(
 $ErrorActionPreference = 'Stop'
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
-$project = Join-Path $repoRoot 'src\WinUIMail\WinUIMail.csproj'
-$exeName = 'WinUIMail'
+$project = Join-Path $repoRoot 'src\Moth\Moth.csproj'
+$exeName = 'Moth'
 
 function Write-Step([string]$text) { Write-Host "==> $text" -ForegroundColor Cyan }
 function Stop-WithError([string]$text) { Write-Host "ERROR: $text" -ForegroundColor Red; exit 1 }
@@ -95,7 +95,7 @@ if (-not $NoBuild) {
 }
 
 # --- Find the generated AppxManifest.xml in the build output -------------------------
-$outputRoot = Join-Path $repoRoot "src\WinUIMail\bin\$Platform\$Configuration"
+$outputRoot = Join-Path $repoRoot "src\Moth\bin\$Platform\$Configuration"
 if (-not (Test-Path $outputRoot)) {
     Stop-WithError "No build output at $outputRoot. Run without -NoBuild."
 }
@@ -114,7 +114,7 @@ $layoutDir = Split-Path -Parent $manifest
 [xml]$builtManifest = Get-Content -Raw -Path $manifest
 
 # Package identity (name and app ID) from the built manifest: Debug builds are "Moth Dev"
-# (package WinUIMail.Dev), Release builds are "Moth" (package WinUIMail). See WinUIMail.csproj.
+# (package WinUIMail.Dev), Release builds are "Moth" (package WinUIMail). See Moth.csproj.
 $packageName = $builtManifest.Package.Identity.Name
 $appId = @($builtManifest.Package.Applications.Application)[0].Id
 $archName = @{ 'x64' = 'X64'; 'ARM64' = 'Arm64' }[$Platform]
