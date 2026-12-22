@@ -9,7 +9,7 @@ namespace Moth.Views;
 
 /// <summary>
 /// The optional Edge-engine reading pane (Settings > Reading > "Show formatted email with").
-/// The WebView2 is made only when that choice is on and a formatted message is opened, and closed
+/// The WebView2 is made only when that choice is on, as soon as the mail page has loaded, and closed
 /// again when the choice goes back to Moth's own drawing or the page is left, so with the default
 /// setting no Edge process ever starts.
 /// <para>
@@ -35,6 +35,25 @@ public sealed partial class MailPage
     {
         if (!UseWebView) CloseWebView();
         _ = ShowHtmlAsync(ViewModel.BodyHtml);
+        WarmUpWebView();
+    }
+
+    /// <summary>
+    /// Starts the Edge engine before any message is opened (the page calls this once it has loaded), so the first
+    /// message doesn't wait for the engine to start; it is closed again when the page is left, as before.
+    /// Does nothing unless the Edge choice is on, or when the engine is already starting.
+    /// </summary>
+    private async void WarmUpWebView()
+    {
+        if (!UseWebView || _webViewReady is not null) return;
+        try
+        {
+            await (_webViewReady = SetUpWebViewAsync(EnsureWebView()));
+        }
+        catch (Exception)
+        {
+            // Reported when a message is opened: ShowInWebViewAsync waits for the same start and says what went wrong.
+        }
     }
 
     private void ShowNativeBody()
