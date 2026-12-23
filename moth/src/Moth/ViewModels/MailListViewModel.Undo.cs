@@ -40,15 +40,13 @@ public sealed partial class MailListViewModel
     [ObservableProperty]
     public partial bool IsUndoOffered { get; set; }
 
-    /// <summary>Remembers what was just done to <paramref name="row"/>. Does nothing when there is nothing to bring back.</summary>
-    private void AddUndo(string text, MessageItem row, IReadOnlyCollection<MovedMessage> moves, IReadOnlyCollection<long>? snoozed = null)
+    /// <summary>Remembers that <paramref name="row"/> was just snoozed.</summary>
+    private void AddSnoozeUndo(MessageItem row)
     {
-        if (moves.Count == 0 && snoozed is not { Count: > 0 }) return;
         var step = _batch ?? new UndoStep();
-        step.Text = text;
+        step.Text = "Snoozed {0}";
         step.Subject = row.Subject;
-        step.Moves.AddRange(moves);
-        step.Snoozed.AddRange(snoozed ?? []);
+        step.Snoozed.AddRange(row.Members.Select(m => m.Id));
         if (_batch is null) OfferUndo(step);
     }
 
@@ -86,8 +84,16 @@ public sealed partial class MailListViewModel
     [RelayCommand]
     public async Task UndoAsync()
     {
-        if (_undoing || _undo.Count == 0) return;
+        if (_undoing) return;
         _undoing = true;
+        // A delete or move still on its way to the server is the one to take back, so let it finish first.
+        await Task.WhenAll(_movesUnderWay).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing | ConfigureAwaitOptions.ContinueOnCapturedContext);
+        if (_undo.Count == 0)
+        {
+            _undoing = false;
+            return;
+        }
+
         var step = _undo[^1];
         _undo.RemoveAt(_undo.Count - 1);
         HideUndo();

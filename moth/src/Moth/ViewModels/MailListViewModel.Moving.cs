@@ -1,4 +1,3 @@
-using Moth.Core;
 using Moth.Core.Model;
 using Moth.Models;
 
@@ -18,24 +17,18 @@ public sealed partial class MailListViewModel
         return from.AccountId == target.AccountId && message.Members.Any(m => m.FolderId != target.Id);
     }
 
-    /// <summary>Moves a row (every message of a conversation) to <paramref name="target"/>, such as when dropped on it.</summary>
-    public Task MoveToFolderAsync(MessageItem? message, FolderItem target) => RunAsync(message, async m =>
-    {
-        if (!CanMoveTo(m, target)) return;
-        var undo = new List<MovedMessage>();
-        try
-        {
-            foreach (var member in m.Members.Where(x => x.FolderId != target.Id)) await mail.MoveAsync(member.Id, target.Id, undo);
-            if (Folder?.Id == target.Id) await RefreshAsync();
-            else Remove(m);
-        }
-        finally
-        {
+    /// <summary>Moves rows (every message of a conversation) to <paramref name="target"/>, such as when dropped on it.</summary>
+    public Task MoveToFolderAsync(IReadOnlyList<MessageItem> rows, FolderItem target) =>
+        TakeAwayAsync([.. rows.Where(m => CanMoveTo(m, target))],
             // The folder's name is text, not a format: braces in it are doubled.
-            AddUndo($"Moved {{0}} to {target.Name.Replace("{", "{{").Replace("}", "}}")}", m, undo);
-        }
-        FolderChanged?.Invoke(this, target.Id);
-    });
+            $"Moved {{0}} to {target.Name.Replace("{", "{{").Replace("}", "}}")}",
+            async (ids, undo) =>
+            {
+                await mail.MoveAsync(ids, target.Id, undo);
+                return null;
+            },
+            which: m => m.FolderId != target.Id,
+            stay: Folder?.Id == target.Id);
 
     /// <summary>The folder a row's newest message is in, from the folder pane.</summary>
     public FolderItem? FolderOf(MessageItem message) =>
@@ -63,38 +56,25 @@ public sealed partial class MailListViewModel
         FolderChanged?.Invoke(this, target.Id);
     });
 
-    /// <summary>Moves a row to its account's Junk folder, or out of Junk back to the Inbox.</summary>
-    public Task JunkAsync(MessageItem? message) => RunAsync(message, async m =>
-    {
-        var notJunk = IsInJunk(m);
-        var undo = new List<MovedMessage>();
-        try
-        {
-            foreach (var member in m.Members)
-            {
-                var done = notJunk ? await mail.NotJunkAsync(member.Id, undo) : await mail.MoveToJunkAsync(member.Id, undo);
-                if (!done)
-                {
-                    ErrorMessage = notJunk ? "This account has no Inbox." : "This account has no Junk folder.";
-                    return;
-                }
-            }
-            Remove(m);
-        }
-        finally
-        {
-            AddUndo(notJunk ? "Moved {0} to the Inbox" : "Moved {0} to Junk", m, undo);
-        }
-    });
+    /// <summary>Moves just this row (a swipe) to its account's Junk folder, or out of Junk back to the Inbox.</summary>
+    public Task JunkAsync(MessageItem? message) => JunkAsync(One(message));
+
+    /// <summary>The same for the row, or every selected row when it is one of them.</summary>
+    public Task JunkRowsAsync(MessageItem? row) => JunkAsync(Targets(row));
+
+    // Search results can hold both kinds: those in Junk go to the Inbox, the others to Junk.
+    private Task JunkAsync(IReadOnlyList<MessageItem> rows) => Task.WhenAll(rows.GroupBy(IsInJunk).ToList().Select(group =>
+        TakeAwayAsync([.. group], group.Key ? "Moved {0} to the Inbox" : "Moved {0} to Junk", async (ids, undo) =>
+            await mail.MoveToRoleAsync(ids, [group.Key ? FolderRole.Inbox : FolderRole.Junk], undo) ? null
+                : group.Key ? "This account has no Inbox." : "This account has no Junk folder.")));
 
     /// <summary>Blocks the row's sender: their mail from now on goes to Trash (a rule in Settings > Rules), and so does this.</summary>
     public Task BlockSenderAsync(MessageItem? message) => RunAsync(message, async m =>
     {
         if (m.Summary.From?.Address is not { } address) return;
         await mail.BlockSenderAsync(m.Summary.Id);
-        foreach (var member in m.Members.Where(x => x.Id != m.Summary.Id &&
-                     string.Equals(x.From?.Address, address, StringComparison.OrdinalIgnoreCase)))
-            await mail.DeleteAsync(member.Id);
+        await mail.DeleteAsync([.. m.Members.Where(x => x.Id != m.Summary.Id &&
+            string.Equals(x.From?.Address, address, StringComparison.OrdinalIgnoreCase)).Select(x => x.Id)]);
         if (m.Members.All(x => string.Equals(x.From?.Address, address, StringComparison.OrdinalIgnoreCase))) Remove(m);
         else await RefreshAsync();
     });

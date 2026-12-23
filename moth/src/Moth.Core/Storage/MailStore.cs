@@ -553,6 +553,25 @@ public sealed partial class MailStore
         await tx.CommitAsync(ct).ConfigureAwait(false);
     }
 
+    /// <summary>Turns one flag on or off, leaving the messages' other flags as they are.</summary>
+    public async Task ChangeFlagAsync(long folderId, IEnumerable<uint> uids, MessageFlags flag, bool on, CancellationToken ct = default)
+    {
+        await using var db = await OpenAsync(ct).ConfigureAwait(false);
+        await using var tx = (SqliteTransaction)await db.BeginTransactionAsync(ct).ConfigureAwait(false);
+        await using var cmd = db.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = $"UPDATE messages SET flags = {(on ? "flags | $flag" : "flags & ~$flag")} WHERE folder_id = $f AND uid = $uid;";
+        cmd.Parameters.AddWithValue("$flag", (int)flag);
+        cmd.Parameters.AddWithValue("$f", folderId);
+        var pu = cmd.Parameters.Add("$uid", SqliteType.Integer);
+        foreach (var uid in uids)
+        {
+            pu.Value = (long)uid;
+            await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+        }
+        await tx.CommitAsync(ct).ConfigureAwait(false);
+    }
+
     public async Task DeleteMessagesAsync(long folderId, IEnumerable<uint> uids, CancellationToken ct = default)
     {
         await using var db = await OpenAsync(ct).ConfigureAwait(false);

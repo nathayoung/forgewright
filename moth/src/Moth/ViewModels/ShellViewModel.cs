@@ -361,7 +361,9 @@ public sealed partial class ShellViewModel : ObservableObject
             switch (action)
             {
                 case NotificationButtons.Read: await _mail.SetReadAsync(messageId, true); break;
-                case NotificationButtons.Archive: await MailList.ArchiveOneAsync(messageId, summary.FolderId); break;
+                case NotificationButtons.Archive:
+                    if (!await _mail.MoveToArchiveAsync([messageId])) ErrorMessage = "This account has no Archive folder.";
+                    break;
                 case NotificationButtons.Delete: await _mail.DeleteAsync(messageId); break;
                 case NotificationButtons.Flag: await _mail.SetFlaggedAsync(messageId, true); break;
                 case NotificationButtons.Pin: await _mail.SetPinnedAsync(messageId, true); break;

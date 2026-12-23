@@ -37,6 +37,12 @@ public sealed class FakeImapSession(FakeMailServer server) : IImapSession
         return Task.FromResult(new RemoteFolderStatus(_open.UidValidity, _open.NextUid, _open.Messages.Count));
     }
 
+    /// <summary>When set, the connection is dead: checking it throws.</summary>
+    public bool Dead { get; set; }
+
+    public Task CheckAsync(CancellationToken ct = default) =>
+        Dead ? Task.FromException(new IOException("Connection lost")) : Task.CompletedTask;
+
     public Task<IReadOnlyList<uint>> GetAllUidsAsync(CancellationToken ct = default) =>
         Task.FromResult<IReadOnlyList<uint>>(Open.Messages.Select(m => m.Uid).Order().ToList());
 

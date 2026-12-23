@@ -132,6 +132,8 @@ public sealed class MailKitImapSession : IImapSession
         return new RemoteFolderStatus(folder.UidValidity, folder.UidNext?.Id, folder.Count);
     }
 
+    public Task CheckAsync(CancellationToken ct = default) => _client.NoOpAsync(ct);
+
     public async Task<IReadOnlyList<uint>> GetAllUidsAsync(CancellationToken ct = default)
     {
         var uids = await Open.SearchAsync(SearchQuery.All, ct).ConfigureAwait(false);

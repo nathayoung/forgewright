@@ -18,7 +18,7 @@ public sealed partial class MailListViewModel(MailService mail, Services.AppSett
     /// <summary>Counts list changes (folder opened, search run), so a slow load can tell it is out of date.</summary>
     private int _listVersion;
 
-    /// <summary>Counts finished message actions (read, flag, move, delete), so a refresh never puts back what they changed.</summary>
+    /// <summary>Counts message actions (read, flag, move, delete) as they start and finish, so a refresh never puts back what they changed.</summary>
     private int _actionsDone;
 
     /// <summary>The folders in the pane by id; search uses it for each result's account and color.</summary>
@@ -147,6 +147,19 @@ public sealed partial class MailListViewModel(MailService mail, Services.AppSett
     /// </summary>
     private async Task<IReadOnlyList<Row>> FetchAsync()
     {
+        IReadOnlyList<Row> rows;
+        int actions;
+        do
+        {
+            actions = _actionsDone;
+            rows = await FetchOnceAsync();
+        }
+        while (actions != _actionsDone); // a message was read, moved or deleted during the read: what was read is old
+        return rows;
+    }
+
+    private async Task<IReadOnlyList<Row>> FetchOnceAsync()
+    {
         var now = DateTimeOffset.UtcNow;
         _marks = (await mail.GetMarksAsync()).ToDictionary(m => (m.AccountId, m.Key));
         MessageMark? MarkOf(MessageSummary m, FolderItem f) =>
@@ -159,6 +172,8 @@ public sealed partial class MailListViewModel(MailService mail, Services.AppSett
         }
 
         var raw = (await FetchRawAsync())
+            .Where(r => !_leaving.Contains(r.Summary.Id))
+            .Select(r => (Summary: WithPending(r.Summary), r.Folder))
             .Where(r => MarkOf(r.Summary, r.Folder) is not { } mark || !mark.IsSnoozed(now))
             .ToList();
         var folderOf = raw.GroupBy(r => r.Summary.Id).ToDictionary(g => g.Key, g => g.First().Folder);
@@ -194,10 +209,11 @@ public sealed partial class MailListViewModel(MailService mail, Services.AppSett
         {
             var copies = await mail.Store.FindByMarkKeyAsync(mark.AccountId, mark.Key);
             var copy = copies
-                .Where(c => folders.ContainsKey(c.FolderId))
+                .Where(c => folders.ContainsKey(c.FolderId) && !_leaving.Contains(c.Id))
                 .OrderBy(c => folders[c.FolderId].Role == FolderRole.Inbox ? 0 : 1)
                 .FirstOrDefault();
             if (copy is null || !Filter.Matches(copy)) continue;
+            copy = WithPending(copy);
             rows.Add(new Row(copy, folders[copy.FolderId], [copy], mark.Pinned, mark.SnoozedUntilUtc, copy.Date));
         }
 
@@ -282,15 +298,8 @@ public sealed partial class MailListViewModel(MailService mail, Services.AppSett
     {
         if (Folder is null && !IsSearching) return;
         var version = _listVersion;
-        IReadOnlyList<Row> fresh;
-        int actions;
-        do
-        {
-            actions = _actionsDone;
-            fresh = await FetchAsync();
-            if (version != _listVersion) return; // the user moved to another folder or search meanwhile
-        }
-        while (actions != _actionsDone); // a message was read, moved or deleted during the read: what was read is old
+        var fresh = await FetchAsync();
+        if (version != _listVersion) return; // the user moved to another folder or search meanwhile
 
         // A row is the same row if it shares a message with it (a conversation that got a reply keeps its row).
         var byMember = new Dictionary<long, MessageItem>();

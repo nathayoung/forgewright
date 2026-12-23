@@ -47,7 +47,7 @@ public sealed partial class MainWindow
             (sender as FrameworkElement)?.Tag is FolderItem folder)
         {
             ViewModel.MailList.DraggedMessages = null;
-            foreach (var message in messages) await ViewModel.MailList.MoveToFolderAsync(message, folder);
+            await ViewModel.MailList.MoveToFolderAsync(messages, folder);
             return;
         }
 

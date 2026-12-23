@@ -150,7 +150,7 @@ public sealed partial class MailListViewModel
                 switch (settings.MarkRead)
                 {
                     case MarkReadMode.WhenOpened:
-                        await SetReadAsync(message, true);
+                        _ = SetReadAsync(message, true); // the message is open already: don't wait for the server
                         break;
                     case MarkReadMode.AfterDelay:
                         _ = MarkReadLaterAsync(message, cts.Token);

@@ -33,13 +33,13 @@ public sealed partial class MessageItem : ObservableObject
     /// <summary>True if this row is, or holds, the message.</summary>
     public bool Contains(long messageId) => Members.Any(m => m.Id == messageId);
 
-    /// <summary>A message of this row was marked read or unread (in the reading pane): the row follows.</summary>
-    public void SetMemberRead(long messageId, bool read)
+    /// <summary>A message of this row was marked read or unread, or flagged or unflagged: the row follows.</summary>
+    public void SetMemberFlag(long messageId, MessageFlags flag, bool on)
     {
-        Members = Members.Select(m => m.Id != messageId ? m
-            : m with { Flags = read ? m.Flags | MessageFlags.Seen : m.Flags & ~MessageFlags.Seen }).ToList();
+        Members = Members.Select(m => m.Id != messageId ? m : m with { Flags = on ? m.Flags | flag : m.Flags & ~flag }).ToList();
         if (Summary.Id == messageId) Summary = Members[0];
         IsRead = Members.All(m => m.IsRead);
+        IsFlagged = Members.Any(m => m.IsFlagged);
     }
 
     /// <summary>Pinned to the top of the list (kept on this PC).</summary>

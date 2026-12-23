@@ -1,3 +1,4 @@
+using System.Runtime.ExceptionServices;
 using Moth.Core.Accounts;
 using Moth.Core.Model;
 using Moth.Core.Security;
@@ -10,7 +11,7 @@ namespace Moth.Core;
 /// <summary>
 /// The entry point the app uses: accounts, sync, reading, message actions and sending.
 /// Reads come from the local store; actions are applied on the server first, then locally.
-/// Each server operation opens its own IMAP session.
+/// Actions on messages share a connection per account that stays open a while; everything else opens its own.
 /// </summary>
 public sealed partial class MailService
 {
@@ -20,6 +21,7 @@ public sealed partial class MailService
     private readonly IMailSender _sender;
     private readonly MailSyncEngine _sync;
     private readonly TimeProvider _clock;
+    private readonly WarmConnections _warm;
     private readonly Dictionary<AuthMethod, IOAuthProvider> _oauth;
 
     /// <summary>Set <paramref name="oauthProviders"/> to the "Sign in with ..." services (Microsoft, Google) the app has set up.</summary>
@@ -33,6 +35,7 @@ public sealed partial class MailService
         _sender = sender ?? new SmtpMailSender();
         _sync = new MailSyncEngine(store, syncOptions);
         _clock = syncOptions?.Clock ?? TimeProvider.System;
+        _warm = new WarmConnections(ConnectAsync, _clock);
     }
 
     public MailStore Store => _store;
@@ -97,6 +100,7 @@ public sealed partial class MailService
         var account = await _store.GetAccountAsync(accountId, ct).ConfigureAwait(false);
         await _store.DeleteAccountAsync(accountId, ct).ConfigureAwait(false);
         await _credentials.RemoveAsync(accountId, ct).ConfigureAwait(false);
+        await _warm.CloseAsync(accountId).ConfigureAwait(false);
         if (account is not null && _oauth.TryGetValue(account.Auth, out var provider))
             await provider.SignOutAsync(account, ct).ConfigureAwait(false);
     }
@@ -180,23 +184,60 @@ public sealed partial class MailService
     // ----------------------------------------------------------------- actions
 
     public Task SetReadAsync(long messageId, bool read, CancellationToken ct = default) =>
-        SetFlagAsync(messageId, MessageFlags.Seen, read, ct);
+        SetFlagAsync([messageId], MessageFlags.Seen, read, ct);
+
+    /// <summary>Marks several messages read or unread, with one server command per folder.</summary>
+    public Task SetReadAsync(IReadOnlyCollection<long> messageIds, bool read, CancellationToken ct = default) =>
+        SetFlagAsync(messageIds, MessageFlags.Seen, read, ct);
 
     public Task SetFlaggedAsync(long messageId, bool flagged, CancellationToken ct = default) =>
-        SetFlagAsync(messageId, MessageFlags.Flagged, flagged, ct);
+        SetFlagAsync([messageId], MessageFlags.Flagged, flagged, ct);
 
-    private async Task SetFlagAsync(long messageId, MessageFlags flag, bool on, CancellationToken ct)
-    {
-        var (summary, folder, account) = await ResolveAsync(messageId, ct).ConfigureAwait(false);
-        await using (var session = await ConnectAsync(account, ct).ConfigureAwait(false))
+    /// <summary>Flags or unflags several messages, with one server command per folder.</summary>
+    public Task SetFlaggedAsync(IReadOnlyCollection<long> messageIds, bool flagged, CancellationToken ct = default) =>
+        SetFlagAsync(messageIds, MessageFlags.Flagged, flagged, ct);
+
+    private Task SetFlagAsync(IReadOnlyCollection<long> messageIds, MessageFlags flag, bool on, CancellationToken ct) =>
+        ForEachFolderAsync(messageIds, async (messages, folder, account) =>
         {
-            await session.OpenFolderAsync(folder.FullName, ct).ConfigureAwait(false);
-            if (on) await session.AddFlagsAsync([summary.Uid], flag, ct).ConfigureAwait(false);
-            else await session.RemoveFlagsAsync([summary.Uid], flag, ct).ConfigureAwait(false);
+            var uids = messages.Select(m => m.Uid).ToList();
+            await _warm.RunAsync(account, folder.FullName, async session =>
+            {
+                if (on) await session.AddFlagsAsync(uids, flag, ct).ConfigureAwait(false);
+                else await session.RemoveFlagsAsync(uids, flag, ct).ConfigureAwait(false);
+                await _store.ChangeFlagAsync(folder.Id, uids, flag, on, ct).ConfigureAwait(false);
+            }, ct).ConfigureAwait(false);
+        }, ct);
+
+    /// <summary>
+    /// Runs <paramref name="work"/> once per folder the messages are in. A folder that fails doesn't stop the others;
+    /// the first problem is thrown at the end. Messages gone from this PC meanwhile are skipped, unless all are gone.
+    /// </summary>
+    private async Task ForEachFolderAsync(IReadOnlyCollection<long> messageIds,
+        Func<IReadOnlyList<MessageSummary>, MailFolder, MailAccount, Task> work, CancellationToken ct)
+    {
+        if (messageIds.Count == 0) return;
+        var messages = new List<MessageSummary>();
+        foreach (var id in messageIds.Distinct())
+            if (await _store.GetMessageAsync(id, ct).ConfigureAwait(false) is { } message) messages.Add(message);
+        if (messages.Count == 0) throw new KeyNotFoundException($"Message {messageIds.First()} not found.");
+
+        ExceptionDispatchInfo? problem = null;
+        foreach (var group in messages.GroupBy(m => m.FolderId))
+        {
+            try
+            {
+                var folder = await RequireFolderAsync(group.Key, ct).ConfigureAwait(false);
+                var account = await RequireAccountAsync(folder.AccountId, ct).ConfigureAwait(false);
+                await work([.. group], folder, account).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested)
+            {
+                problem ??= ExceptionDispatchInfo.Capture(ex);
+            }
         }
-        var flags = on ? summary.Flags | flag : summary.Flags & ~flag;
-        await _store.UpdateFlagsAsync(folder.Id, new Dictionary<uint, MessageFlags> { [summary.Uid] = flags }, ct)
-            .ConfigureAwait(false);
+
+        problem?.Throw();
     }
 
     /// <summary>
@@ -225,45 +266,54 @@ public sealed partial class MailService
     /// Moves a message to another folder of the same account. <paramref name="undo"/> gets what
     /// <see cref="UndoMovesAsync"/> needs to bring it back, if it can be.
     /// </summary>
-    public async Task MoveAsync(long messageId, long destinationFolderId, ICollection<MovedMessage>? undo = null, CancellationToken ct = default)
+    public Task MoveAsync(long messageId, long destinationFolderId, ICollection<MovedMessage>? undo = null, CancellationToken ct = default) =>
+        MoveAsync([messageId], destinationFolderId, undo, ct);
+
+    /// <summary>Moves several messages, with one server command per folder they are in.</summary>
+    public async Task MoveAsync(IReadOnlyCollection<long> messageIds, long destinationFolderId, ICollection<MovedMessage>? undo = null,
+        CancellationToken ct = default)
     {
-        var (summary, folder, account) = await ResolveAsync(messageId, ct).ConfigureAwait(false);
         var dest = await RequireFolderAsync(destinationFolderId, ct).ConfigureAwait(false);
+        await ForEachFolderAsync(messageIds, (messages, folder, account) => MoveAsync(messages, folder, account, dest, undo, ct), ct)
+            .ConfigureAwait(false);
+    }
+
+    private async Task MoveAsync(IReadOnlyList<MessageSummary> messages, MailFolder folder, MailAccount account, MailFolder dest,
+        ICollection<MovedMessage>? undo, CancellationToken ct)
+    {
         if (dest.AccountId != account.Id) throw new InvalidOperationException("Cannot move between accounts.");
         if (dest.Id == folder.Id) return;
 
-        await using (var session = await ConnectAsync(account, ct).ConfigureAwait(false))
-        {
-            await session.OpenFolderAsync(folder.FullName, ct).ConfigureAwait(false);
-            await session.MoveAsync([summary.Uid], dest.FullName, ct).ConfigureAwait(false);
-        }
-        // The new UID in the destination is picked up by its next sync.
-        await _store.DeleteMessagesAsync(folder.Id, [summary.Uid], ct).ConfigureAwait(false);
-        if (summary.MessageId is { Length: > 0 } id) undo?.Add(new MovedMessage(folder.Id, dest.Id, id));
+        var uids = messages.Select(m => m.Uid).ToList();
+        await _warm.RunAsync(account, folder.FullName, session => session.MoveAsync(uids, dest.FullName, ct), ct).ConfigureAwait(false);
+        // The new UIDs in the destination are picked up by its next sync.
+        await _store.DeleteMessagesAsync(folder.Id, uids, ct).ConfigureAwait(false);
+        foreach (var message in messages)
+            if (message.MessageId is { Length: > 0 } id) undo?.Add(new MovedMessage(folder.Id, dest.Id, id));
     }
 
     /// <summary>
     /// Moves a message to Trash, or deletes it for good if it is already in Trash or there is none (then
     /// <paramref name="undo"/> gets nothing).
     /// </summary>
-    public async Task DeleteAsync(long messageId, ICollection<MovedMessage>? undo = null, CancellationToken ct = default)
-    {
-        var (summary, folder, account) = await ResolveAsync(messageId, ct).ConfigureAwait(false);
-        var trash = (await _store.GetFoldersAsync(account.Id, ct).ConfigureAwait(false))
-            .FirstOrDefault(f => f.Role == FolderRole.Trash);
-        if (trash is not null && trash.Id != folder.Id)
-        {
-            await MoveAsync(messageId, trash.Id, undo, ct).ConfigureAwait(false);
-            return;
-        }
+    public Task DeleteAsync(long messageId, ICollection<MovedMessage>? undo = null, CancellationToken ct = default) =>
+        DeleteAsync([messageId], undo, ct);
 
-        await using (var session = await ConnectAsync(account, ct).ConfigureAwait(false))
+    /// <summary>Deletes several messages the same way, with one server command per folder they are in.</summary>
+    public Task DeleteAsync(IReadOnlyCollection<long> messageIds, ICollection<MovedMessage>? undo = null, CancellationToken ct = default) =>
+        ForEachFolderAsync(messageIds, async (messages, folder, account) =>
         {
-            await session.OpenFolderAsync(folder.FullName, ct).ConfigureAwait(false);
-            await session.DeleteAsync([summary.Uid], ct).ConfigureAwait(false);
-        }
-        await _store.DeleteMessagesAsync(folder.Id, [summary.Uid], ct).ConfigureAwait(false);
-    }
+            var trash = await FindFolderAsync(account.Id, FolderRole.Trash, ct).ConfigureAwait(false);
+            if (trash is not null && trash.Id != folder.Id)
+            {
+                await MoveAsync(messages, folder, account, trash, undo, ct).ConfigureAwait(false);
+                return;
+            }
+
+            var uids = messages.Select(m => m.Uid).ToList();
+            await _warm.RunAsync(account, folder.FullName, session => session.DeleteAsync(uids, ct), ct).ConfigureAwait(false);
+            await _store.DeleteMessagesAsync(folder.Id, uids, ct).ConfigureAwait(false);
+        }, ct);
 
     // ----------------------------------------------------------------- sending
 
