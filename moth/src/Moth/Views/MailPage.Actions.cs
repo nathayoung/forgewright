@@ -27,7 +27,7 @@ public sealed partial class MailPage
     private async void CopyRow_Click(object sender, RoutedEventArgs e) => await MoveRowsAsync(RowMessage(sender), copy: true);
 
     private async void JunkRow_Click(object sender, RoutedEventArgs e) =>
-        await ViewModel.ForEachAsync(RowMessage(sender), ViewModel.JunkAsync);
+        await ViewModel.JunkRowsAsync(RowMessage(sender));
 
     private async void BlockRow_Click(object sender, RoutedEventArgs e) => await BlockAsync(RowMessage(sender));
 
@@ -38,7 +38,7 @@ public sealed partial class MailPage
     private async void MoveOpen_Click(object sender, RoutedEventArgs e) => await MoveRowsAsync(ViewModel.SelectedMessage, copy: false);
 
     private async void JunkOpen_Click(object sender, RoutedEventArgs e) =>
-        await ViewModel.ForEachAsync(ViewModel.SelectedMessage, ViewModel.JunkAsync);
+        await ViewModel.JunkRowsAsync(ViewModel.SelectedMessage);
 
     private async void BlockOpen_Click(object sender, RoutedEventArgs e) => await BlockAsync(ViewModel.SelectedMessage);
 
@@ -55,11 +55,13 @@ public sealed partial class MailPage
         var target = await FolderPicker.PickAsync(XamlRoot, copy ? $"Copy {what} to" : $"Move {what} to", choices,
             copy ? "Copy" : "Move");
         if (target is null) return;
-        foreach (var m in rows)
+        if (!copy)
         {
-            if (copy) await ViewModel.CopyToFolderAsync(m, target);
-            else await ViewModel.MoveToFolderAsync(m, target);
+            await ViewModel.MoveToFolderAsync(rows, target);
+            return;
         }
+
+        foreach (var m in rows) await ViewModel.CopyToFolderAsync(m, target);
     }
 
     private async Task BlockAsync(MessageItem? row)

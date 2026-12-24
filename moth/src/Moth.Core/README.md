@@ -30,6 +30,7 @@ Accounts sign in one of two ways (`MailAccount.Auth`):
 | `Storage/MailStore` | SQLite cache (`Microsoft.Data.Sqlite`, WAL). Schema versioned with `PRAGMA user_version`; add new scripts to `SchemaMigrations`, never edit shipped ones. |
 | `Sync/MailSyncEngine` | UID-based sync that works on every IMAP server (see below). |
 | `Sync/IImapSession`, `MailKitImapSession` | The IMAP operations sync needs, and their MailKit implementation. |
+| `Sync/WarmConnections` | One connection per account, kept open for a few minutes after an action so the next one is quick. |
 | `Search/MailSearch` | Reads what was typed in the search box (`from:`, `to:`, `subject:`, "phrases"). |
 | `Mail/` | Conversations, rules, Moth's own marks (pin, snooze), unsubscribe links, invitations, mbox import and export. |
 | `Calendar/`, `Contacts/`, `Todo/` | Each has a store (its own SQLite file), a service the app calls, and the Microsoft Graph and Google APIs it syncs with. |
@@ -55,6 +56,10 @@ line and attachment list.
 Between syncs, `MailService.WatchInboxAsync` keeps the Inbox open with IMAP IDLE (or asks again
 every so often on servers without it), so new mail shows up straight away. Search asks the mail
 servers (`MailService.Search`).
+
+Actions (read, flag, move, delete) use a connection of their own, because one that waits with IDLE
+can't do anything else. It stays open for a few minutes, and several messages go in one command per
+folder. The app shows the change at once and takes it back if the server refuses.
 
 Later improvement: CONDSTORE/QRESYNC for cheaper flag sync.
 

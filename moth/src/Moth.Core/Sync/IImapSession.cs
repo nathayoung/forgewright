@@ -36,6 +36,9 @@ public interface IImapSession : IAsyncDisposable
     /// <summary>Selects a folder. Read-write so flags can be changed.</summary>
     Task<RemoteFolderStatus> OpenFolderAsync(string fullName, CancellationToken ct = default);
 
+    /// <summary>Asks the server for a sign of life and any news of the open folder (IMAP NOOP). Throws when the connection is gone.</summary>
+    Task CheckAsync(CancellationToken ct = default);
+
     /// <summary>All UIDs in the open folder, ascending.</summary>
     Task<IReadOnlyList<uint>> GetAllUidsAsync(CancellationToken ct = default);
 
