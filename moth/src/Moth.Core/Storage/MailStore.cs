@@ -261,8 +261,20 @@ public sealed partial class MailStore
         await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
     }
 
+    /// <summary>Remembers what the server said about a folder, for the next sync to compare with.</summary>
+    public async Task SetFolderRemoteStateAsync(long folderId, string? state, CancellationToken ct = default)
+    {
+        await using var db = await OpenAsync(ct).ConfigureAwait(false);
+        await using var cmd = db.CreateCommand();
+        cmd.CommandText = "UPDATE folders SET remote_state = $s WHERE id = $id;";
+        cmd.Parameters.AddWithValue("$s", (object?)state ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$id", folderId);
+        await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+    }
+
     private static MailFolder ReadFolder(DbDataReader r)
     {
+        var stateOrd = r.GetOrdinal("remote_state");
         var delimOrd = r.GetOrdinal("delimiter");
         var uvOrd = r.GetOrdinal("uid_validity");
         var syncOrd = r.GetOrdinal("last_synced_utc");
@@ -277,6 +289,7 @@ public sealed partial class MailStore
             CanSelect = r.GetInt32(r.GetOrdinal("can_select")) != 0,
             UidValidity = r.IsDBNull(uvOrd) ? null : (uint)r.GetInt64(uvOrd),
             LastSyncedUtc = r.IsDBNull(syncOrd) ? null : DateTimeOffset.FromUnixTimeMilliseconds(r.GetInt64(syncOrd)),
+            RemoteState = r.IsDBNull(stateOrd) ? null : r.GetString(stateOrd),
         };
     }
 

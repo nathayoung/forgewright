@@ -10,13 +10,16 @@ namespace Moth.Core.Tests.Fakes;
 public sealed class FakeImapSession(FakeMailServer server, FakeImapSessionFactory? factory = null) : IImapSession
 {
     private FakeFolder? _open;
+
+    /// <summary>The folders opened, in order.</summary>
+    public List<string> Opened { get; } = [];
     public int SummaryFetches { get; private set; }
     public int MessageFetches { get; private set; }
     public bool Disposed { get; private set; }
 
     private FakeFolder Open => _open ?? throw new InvalidOperationException("No folder open");
 
-    public Task<IReadOnlyList<RemoteFolder>> ListFoldersAsync(CancellationToken ct = default) =>
+    public Task<IReadOnlyList<RemoteFolder>> ListFoldersAsync(bool withState = false, CancellationToken ct = default) =>
         Task.FromResult<IReadOnlyList<RemoteFolder>>(server.Folders.Values.Select(f =>
         {
             var name = f.Name.Split(FakeMailServer.Delimiter)[^1];
@@ -28,12 +31,14 @@ public sealed class FakeImapSession(FakeMailServer server, FakeImapSessionFactor
                 @"\Junk" => FolderRole.Junk,
                 _ => FolderRole.Other,
             };
-            return new RemoteFolder(f.Name, role == FolderRole.Inbox ? "Inbox" : name, FakeMailServer.Delimiter, role, true);
+            return new RemoteFolder(f.Name, role == FolderRole.Inbox ? "Inbox" : name, FakeMailServer.Delimiter, role, true,
+                withState ? new RemoteFolderState(f.UidValidity, f.NextUid, f.Messages.Count, f.Unread, server.HasModSeq ? f.ModSeq : null) : null);
         }).ToList());
 
     public Task<RemoteFolderStatus> OpenFolderAsync(string fullName, CancellationToken ct = default)
     {
         _open = server.Folders[fullName];
+        Opened.Add(fullName);
         return Task.FromResult(new RemoteFolderStatus(_open.UidValidity, _open.NextUid, _open.Messages.Count));
     }
 

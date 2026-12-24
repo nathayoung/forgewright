@@ -15,7 +15,16 @@ namespace Moth.Core.Tests.Fakes;
 /// </summary>
 public sealed partial class FakeImapServer : IAsyncDisposable
 {
-    private const string BaseCapabilities = "IMAP4rev1 UIDPLUS MOVE";
+    private string BaseCapabilities => "IMAP4rev1 UIDPLUS MOVE" + (CondStore ? " CONDSTORE" : "") + (ListStatus ? " LIST-EXTENDED LIST-STATUS" : "");
+
+    /// <summary>Folder states include HIGHESTMODSEQ.</summary>
+    public bool CondStore { get; init; }
+
+    /// <summary>LIST can return every folder's state in one go.</summary>
+    public bool ListStatus { get; init; }
+
+    /// <summary>A folder STATUS is refused for.</summary>
+    public string? NoStatusFor { get; init; }
     private string Capabilities => AccessToken is null ? BaseCapabilities : BaseCapabilities + " SASL-IR AUTH=XOAUTH2";
     private readonly FakeMailServer _mail;
     private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
@@ -123,7 +132,15 @@ public sealed partial class FakeImapServer : IAsyncDisposable
                 await c.Line($"{tag} OK LOGOUT completed");
                 return false;
             case "LIST":
-                await ListAsync(c, args[1], args[2]);
+                await ListAsync(c, args[1], args[2], rest.Contains("STATUS", StringComparison.OrdinalIgnoreCase));
+                break;
+            case "STATUS":
+                if (args[1] == NoStatusFor)
+                {
+                    await c.Line($"{tag} NO Not now");
+                    return true;
+                }
+                await StatusAsync(c, NormalizeInbox(args[1]));
                 break;
             case "RENAME":
                 if (!_mail.Rename(NormalizeInbox(args[1]), args[2]))
@@ -191,7 +208,14 @@ public sealed partial class FakeImapServer : IAsyncDisposable
     private static string NormalizeInbox(string name) =>
         name.Equals("INBOX", StringComparison.OrdinalIgnoreCase) ? "INBOX" : name;
 
-    private async Task ListAsync(Connection c, string reference, string pattern)
+    private Task StatusAsync(Connection c, string name)
+    {
+        var f = _mail.Folders[name];
+        var modSeq = CondStore ? $" HIGHESTMODSEQ {f.ModSeq}" : "";
+        return c.Line($"* STATUS {Quote(name)} (MESSAGES {f.Messages.Count} UIDNEXT {f.NextUid} UIDVALIDITY {f.UidValidity} UNSEEN {f.Unread}{modSeq})");
+    }
+
+    private async Task ListAsync(Connection c, string reference, string pattern, bool withStatus)
     {
         const char d = FakeMailServer.Delimiter;
         if (pattern.Length == 0)
@@ -219,6 +243,7 @@ public sealed partial class FakeImapServer : IAsyncDisposable
             attrs.Add(names.Any(o => o.StartsWith(n + d, StringComparison.Ordinal)) ? @"\HasChildren" : @"\HasNoChildren");
             if (f?.SpecialUse is { } use) attrs.Add(use);
             await c.Line($"* LIST ({string.Join(' ', attrs)}) \"{d}\" {Quote(n)}");
+            if (withStatus && exists) await StatusAsync(c, n);
         }
     }
 

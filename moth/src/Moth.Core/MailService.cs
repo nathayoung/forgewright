@@ -111,12 +111,16 @@ public sealed partial class MailService
 
     // -------------------------------------------------------------------- sync
 
+    /// <summary>
+    /// Syncs every folder of an account that changed, the Inbox first. <paramref name="beforeInbox"/> is awaited when the
+    /// Inbox's turn comes; <paramref name="inboxDone"/> runs once it is up to date.
+    /// </summary>
     public async Task<AccountSyncResult> SyncAccountAsync(Guid accountId, IProgress<string>? progress = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default, Func<Task>? beforeInbox = null, Action? inboxDone = null)
     {
         var account = await RequireAccountAsync(accountId, ct).ConfigureAwait(false);
         await using var session = await ConnectAsync(account, ct).ConfigureAwait(false);
-        return await _sync.SyncAccountAsync(account, session, progress, ct).ConfigureAwait(false);
+        return await _sync.SyncAccountAsync(account, session, progress, ct, beforeInbox, inboxDone).ConfigureAwait(false);
     }
 
     public async Task<FolderSyncResult> SyncFolderAsync(long folderId, CancellationToken ct = default)
