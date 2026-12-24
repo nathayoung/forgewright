@@ -180,6 +180,30 @@ public sealed record EventDraft
         ? TimeZone.Id
         : TimeZoneInfo.TryConvertIanaIdToWindowsId(TimeZone.Id, out var win) ? win : "UTC";
 
+    /// <summary>Trims the text fields and gives untitled events a name, the way Outlook and Google do.</summary>
+    public EventDraft Cleaned() => this with
+    {
+        Title = string.IsNullOrWhiteSpace(Title) ? "(No title)" : Title.Trim(),
+        Location = string.IsNullOrWhiteSpace(Location) ? null : Location.Trim(),
+        Description = string.IsNullOrWhiteSpace(Description) ? null : Description.Trim(),
+    };
+
+    /// <summary>A new event as it will look in the calendar, to show before the server has made it.</summary>
+    public CalendarEvent ToNewEvent(long calendarId) =>
+        ApplyTo(new CalendarEvent { RemoteId = "", CalendarId = calendarId, MyResponse = EventResponse.Organizer });
+
+    /// <summary><paramref name="e"/> as it will look with this draft saved.</summary>
+    public CalendarEvent ApplyTo(CalendarEvent e)
+    {
+        var d = Cleaned();
+        return e with
+        {
+            Title = d.Title, Location = d.Location, Description = d.Description, IsAllDay = d.IsAllDay, ReminderMinutes = d.ReminderMinutes,
+            StartUtc = d.IsAllDay ? new DateTimeOffset(d.StartDate.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero) : d.StartUtc,
+            EndUtc = d.IsAllDay ? new DateTimeOffset(d.LastDate.AddDays(1).ToDateTime(TimeOnly.MinValue), TimeSpan.Zero) : d.EndUtc,
+        };
+    }
+
     /// <summary>A draft filled in from an existing event, for editing.</summary>
     public static EventDraft From(CalendarEvent e, TimeZoneInfo? zone = null)
     {

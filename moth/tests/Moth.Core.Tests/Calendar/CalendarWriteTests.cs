@@ -47,6 +47,18 @@ public class CalendarWriteApiTests
     }
 
     [Fact]
+    public void Draft_shows_as_the_event_it_will_become()
+    {
+        var made = (Timed with { Title = "  Dentist ", Location = " " }).ToNewEvent(7);
+        Assert.Equal(("Dentist", null, 7L, EventResponse.Organizer), (made.Title, made.Location, made.CalendarId, made.MyResponse));
+        Assert.Equal((Timed.StartUtc, Timed.EndUtc), (made.StartUtc, made.EndUtc));
+
+        var changed = AllDay.ApplyTo(made with { Id = 3, RemoteId = "r" });
+        Assert.Equal((3L, "r", true), (changed.Id, changed.RemoteId, changed.IsAllDay));
+        Assert.Equal((AllDay.StartDate, AllDay.LastDate), (changed.StartDate, changed.LastDate));
+    }
+
+    [Fact]
     public async Task Graph_create_sends_local_times_with_the_Windows_zone()
     {
         var web = FakeWebApi.ByRequest(_ => (HttpStatusCode.Created, GraphEvent("new1")));
