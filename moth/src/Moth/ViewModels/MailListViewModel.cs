@@ -279,6 +279,7 @@ public sealed partial class MailListViewModel(MailService mail, Services.AppSett
                 rows.AddRange((await mail.GetMessagesAsync(inbox.Id, Filter, limit)).Select(s => (s, inbox)));
 
             _hasMore = rows.Count >= limit;
+            AddReturning(rows, inboxes);
             return rows.OrderByDescending(r => r.Item1.Date).Take(limit).ToList();
         }
 
@@ -287,10 +288,22 @@ public sealed partial class MailListViewModel(MailService mail, Services.AppSett
             var limit = _limit;
             var messages = await mail.GetMessagesAsync(open.Id, Filter, limit);
             _hasMore = messages.Count == limit;
-            return messages.Select(s => (s, open)).ToList();
+            var rows = messages.Select(s => (s, open)).ToList();
+            AddReturning(rows, [open]);
+            return rows;
         }
 
         return [];
+    }
+
+    /// <summary>Adds the messages Undo is bringing back to these folders, unless the cache has them again already.</summary>
+    private void AddReturning(List<(MessageSummary Summary, FolderItem Folder)> rows, IReadOnlyList<FolderItem> folders)
+    {
+        foreach (var message in _returning)
+        {
+            if (folders.FirstOrDefault(f => f.Id == message.FolderId) is not { } folder || !Filter.Matches(message)) continue;
+            if (!rows.Any(r => r.Folder.Id == folder.Id && r.Summary.MessageId == message.MessageId)) rows.Add((message, folder));
+        }
     }
 
     /// <summary>Re-reads the open folder or search after a sync, keeping the selection and scroll position.</summary>
@@ -302,14 +315,25 @@ public sealed partial class MailListViewModel(MailService mail, Services.AppSett
         if (version != _listVersion) return; // the user moved to another folder or search meanwhile
 
         // A row is the same row if it shares a message with it (a conversation that got a reply keeps its row).
+        // Mail that Undo brought back has a new id, so its Message-ID says which row it was.
         var byMember = new Dictionary<long, MessageItem>();
+        var byMessageId = new Dictionary<(long, string), MessageItem>();
         foreach (var item in Messages)
-            foreach (var m in item.Members) byMember.TryAdd(m.Id, item);
+        {
+            foreach (var m in item.Members)
+            {
+                byMember.TryAdd(m.Id, item);
+                if (m.MessageId is { Length: > 0 } mid) byMessageId.TryAdd((m.FolderId, mid), item);
+            }
+        }
+
+        MessageItem? RowOf(MessageSummary m) => byMember.GetValueOrDefault(m.Id)
+            ?? (m.MessageId is { Length: > 0 } mid ? byMessageId.GetValueOrDefault((m.FolderId, mid)) : null);
         var matched = new Dictionary<Row, MessageItem>();
         var used = new HashSet<MessageItem>();
         foreach (var row in fresh)
         {
-            var existing = row.Members.Select(m => byMember.GetValueOrDefault(m.Id)).FirstOrDefault(i => i is not null && !used.Contains(i));
+            var existing = row.Members.Select(RowOf).FirstOrDefault(i => i is not null && !used.Contains(i));
             if (existing is null) continue;
             matched[row] = existing;
             used.Add(existing);

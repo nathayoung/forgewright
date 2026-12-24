@@ -4,9 +4,9 @@ using Moth.Core.Accounts;
 namespace Moth.Core.Sync;
 
 /// <summary>
-/// One signed-in connection per account, kept open for a few minutes after an action (mark read, move, delete...) so
-/// the next one doesn't have to connect and sign in again, which takes far longer than the action itself.
-/// Actions on the same account run one at a time.
+/// One signed-in connection per account, kept open for a few minutes after use (mark read, move, open a message...) so
+/// the next use doesn't have to connect and sign in again, which takes far longer than the action itself.
+/// Work on the same account runs one at a time.
 /// </summary>
 internal sealed class WarmConnections(Func<MailAccount, CancellationToken, Task<IImapSession>> connect, TimeProvider clock)
 {
@@ -26,11 +26,14 @@ internal sealed class WarmConnections(Func<MailAccount, CancellationToken, Task<
 
     private readonly ConcurrentDictionary<Guid, Slot> _slots = new();
 
-    /// <summary>Opens <paramref name="folderFullName"/> on the account's connection and runs <paramref name="work"/> there.</summary>
-    public async Task RunAsync(MailAccount account, string folderFullName, Func<IImapSession, Task> work, CancellationToken ct)
+    /// <summary>Opens <paramref name="folderFullName"/> on the account's connection and runs <paramref name="work"/> there.
+    /// Cancelling <paramref name="turn"/> only counts while waiting for earlier work on this account to finish.</summary>
+    public async Task RunAsync(MailAccount account, string folderFullName, Func<IImapSession, Task> work, CancellationToken ct,
+        CancellationToken turn = default)
     {
         var slot = _slots.GetOrAdd(account.Id, _ => new Slot());
-        await slot.Gate.WaitAsync(ct).ConfigureAwait(false);
+        using (var wait = CancellationTokenSource.CreateLinkedTokenSource(ct, turn))
+            await slot.Gate.WaitAsync(wait.Token).ConfigureAwait(false);
         try
         {
             slot.Close?.Dispose();

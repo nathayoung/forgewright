@@ -123,7 +123,17 @@ public sealed partial class MailListViewModel
         IsLoadingBody = true;
         try
         {
-            // Downloads the body the first time; after that it comes from the cache.
+            if (WhenBackAsync([message]) is { IsCompleted: false } back)
+            {
+                // Undo is still bringing it back, under a new id.
+                await back;
+                if (cts.IsCancellationRequested) return;
+                if (Messages.SelectMany(m => m.Members).FirstOrDefault(m => m.FolderId == message.FolderId &&
+                        m.MessageId == message.Summary.MessageId) is { } current && current.Id != message.Id)
+                    message.Update(current);
+            }
+
+            // Downloads the body if that wasn't done ahead; after that it comes from the cache.
             var body = await mail.GetBodyAsync(message.Id, cts.Token);
             var imagesAllowed = body.HtmlBody is not null && await mail.GetImagesAllowedAsync(message.Id, cts.Token);
             var theme = await mail.GetMessageThemeAsync(message.Id, cts.Token);

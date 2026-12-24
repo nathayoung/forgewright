@@ -11,7 +11,7 @@ namespace Moth.Core;
 /// <summary>
 /// The entry point the app uses: accounts, sync, reading, message actions and sending.
 /// Reads come from the local store; actions are applied on the server first, then locally.
-/// Actions on messages share a connection per account that stays open a while; everything else opens its own.
+/// Actions on messages share a connection per account that stays open a while, and so does reading; everything else opens its own.
 /// </summary>
 public sealed partial class MailService
 {
@@ -36,6 +36,7 @@ public sealed partial class MailService
         _sync = new MailSyncEngine(store, syncOptions);
         _clock = syncOptions?.Clock ?? TimeProvider.System;
         _warm = new WarmConnections(ConnectAsync, _clock);
+        _reading = new WarmConnections(ConnectAsync, _clock);
     }
 
     public MailStore Store => _store;
@@ -101,6 +102,7 @@ public sealed partial class MailService
         await _store.DeleteAccountAsync(accountId, ct).ConfigureAwait(false);
         await _credentials.RemoveAsync(accountId, ct).ConfigureAwait(false);
         await _warm.CloseAsync(accountId).ConfigureAwait(false);
+        await _reading.CloseAsync(accountId).ConfigureAwait(false);
         if (account is not null && _oauth.TryGetValue(account.Auth, out var provider))
             await provider.SignOutAsync(account, ct).ConfigureAwait(false);
     }
@@ -136,33 +138,6 @@ public sealed partial class MailService
     /// <summary>The newest <paramref name="limit"/> messages of a folder that pass <paramref name="filter"/>, however old they are.</summary>
     public Task<IReadOnlyList<MessageSummary>> GetMessagesAsync(long folderId, MessageFilter filter, int limit,
         CancellationToken ct = default) => _store.GetMessagesAsync(folderId, 0, limit, ct, filter);
-
-    /// <summary>Returns the cached body, downloading and caching it first if needed.</summary>
-    public async Task<MessageBody> GetBodyAsync(long messageId, CancellationToken ct = default)
-    {
-        if (await _store.GetBodyAsync(messageId, ct).ConfigureAwait(false) is { } cached) return cached;
-
-        var (summary, folder, account) = await ResolveAsync(messageId, ct).ConfigureAwait(false);
-        await using var session = await ConnectAsync(account, ct).ConfigureAwait(false);
-        await session.OpenFolderAsync(folder.FullName, ct).ConfigureAwait(false);
-        var mime = await session.FetchMessageAsync(summary.Uid, ct).ConfigureAwait(false);
-        var (body, preview) = MailSyncEngine.ToBody(messageId, mime);
-        await _store.SaveBodyAsync(body, preview, ct).ConfigureAwait(false);
-        return body;
-    }
-
-    /// <summary>
-    /// Writes the whole message, exactly as the server has it (headers, body, attachments), to
-    /// <paramref name="destination"/> as an .eml file that Windows, Outlook and other mail apps can open.
-    /// </summary>
-    public async Task SaveMessageAsync(long messageId, Stream destination, CancellationToken ct = default)
-    {
-        var (summary, folder, account) = await ResolveAsync(messageId, ct).ConfigureAwait(false);
-        await using var session = await ConnectAsync(account, ct).ConfigureAwait(false);
-        await session.OpenFolderAsync(folder.FullName, ct).ConfigureAwait(false);
-        var mime = await session.FetchMessageAsync(summary.Uid, ct).ConfigureAwait(false);
-        await mime.WriteToAsync(destination, ct).ConfigureAwait(false);
-    }
 
     /// <summary>A file name for <see cref="SaveMessageAsync"/>: the subject, made safe for Windows, plus ".eml".</summary>
     public static string SuggestedFileName(string? subject)
@@ -528,10 +503,8 @@ public sealed partial class MailService
     /// <summary>Reads a message in a Drafts folder back into a new mail window's starting point.</summary>
     public async Task<ComposeStart> OpenDraftAsync(long messageId, CancellationToken ct = default)
     {
-        var (summary, folder, account) = await ResolveAsync(messageId, ct).ConfigureAwait(false);
-        await using var session = await ConnectAsync(account, ct).ConfigureAwait(false);
-        await session.OpenFolderAsync(folder.FullName, ct).ConfigureAwait(false);
-        var mime = await session.FetchMessageAsync(summary.Uid, ct).ConfigureAwait(false);
+        var (_, _, account) = await ResolveAsync(messageId, ct).ConfigureAwait(false);
+        var mime = await DownloadMessageAsync(messageId, ct).ConfigureAwait(false);
         return Drafts.Read(mime, account.Id);
     }
 
@@ -541,10 +514,7 @@ public sealed partial class MailService
     /// <summary>The files attached to a message (not its inline pictures), to attach again when forwarding it.</summary>
     public async Task<IReadOnlyList<OutgoingAttachment>> GetAttachmentsAsync(long messageId, CancellationToken ct = default)
     {
-        var (summary, folder, account) = await ResolveAsync(messageId, ct).ConfigureAwait(false);
-        await using var session = await ConnectAsync(account, ct).ConfigureAwait(false);
-        await session.OpenFolderAsync(folder.FullName, ct).ConfigureAwait(false);
-        var mime = await session.FetchMessageAsync(summary.Uid, ct).ConfigureAwait(false);
+        var mime = await DownloadMessageAsync(messageId, ct).ConfigureAwait(false);
         var list = new List<OutgoingAttachment>();
         foreach (var part in mime.Attachments.OfType<MimeKit.MimePart>())
         {

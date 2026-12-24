@@ -16,10 +16,11 @@ public sealed partial class MailService
     public async Task<AttachmentData> GetAttachmentAsync(long messageId, int index, CancellationToken ct = default)
     {
         var (summary, folder, account) = await ResolveAsync(messageId, ct).ConfigureAwait(false);
-        await using var session = await ConnectAsync(account, ct).ConfigureAwait(false);
-        await session.OpenFolderAsync(folder.FullName, ct).ConfigureAwait(false);
-        var mime = await session.FetchMessageAsync(summary.Uid, ct).ConfigureAwait(false);
-        var part = mime.Attachments.ElementAtOrDefault(index)
+        var known = (await _store.GetBodyAsync(messageId, ct).ConfigureAwait(false))?.Attachments ?? [];
+        var part = await ReadAsync(account, folder, summary.Size, async (session, stop) =>
+                       (index < known.Count ? await session.FetchAttachmentAsync(summary.Uid, index, known, stop).ConfigureAwait(false) : null)
+                       ?? (await session.FetchMessageAsync(summary.Uid, stop).ConfigureAwait(false)).Attachments.ElementAtOrDefault(index), ct)
+                       .ConfigureAwait(false)
                    ?? throw new InvalidOperationException("That attachment is no longer in the message.");
         using var data = new MemoryStream();
         string name;
