@@ -49,6 +49,13 @@ public interface IImapSession : IAsyncDisposable
     /// <summary>Downloads the full RFC 822 message.</summary>
     Task<MimeKit.MimeMessage> FetchMessageAsync(uint uid, CancellationToken ct = default);
 
+    /// <summary>
+    /// Downloads just one attachment, the one at <paramref name="index"/> of <paramref name="expected"/> (the message's
+    /// attachments as found when it was downloaded). Null when the server's description of the message doesn't match
+    /// that list, so it isn't certain which part is meant: download the whole message instead.
+    /// </summary>
+    Task<MimeKit.MimeEntity?> FetchAttachmentAsync(uint uid, int index, IReadOnlyList<AttachmentInfo> expected, CancellationToken ct = default);
+
     Task AddFlagsAsync(IReadOnlyList<uint> uids, MessageFlags flags, CancellationToken ct = default);
     Task RemoveFlagsAsync(IReadOnlyList<uint> uids, MessageFlags flags, CancellationToken ct = default);
 

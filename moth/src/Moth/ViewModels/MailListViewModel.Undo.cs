@@ -2,6 +2,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Moth.Core;
 using Moth.Core.Accounts;
+using Moth.Core.Model;
 using Moth.Models;
 
 namespace Moth.ViewModels;
@@ -19,6 +20,8 @@ public sealed partial class MailListViewModel
         public string Text { get; set; } = "{0}";
         public string Subject { get; set; } = string.Empty;
         public List<MovedMessage> Moves { get; } = [];
+        /// <summary>The moved messages as they were, to show again as soon as Undo is pressed.</summary>
+        public List<MessageSummary> Messages { get; } = [];
         public List<long> Snoozed { get; } = [];
         public int Count => Moves.Count + Snoozed.Count;
     }
@@ -82,9 +85,10 @@ public sealed partial class MailListViewModel
 
     /// <summary>Takes back the last delete, archive, junk, move or snooze; again for the one before it.</summary>
     [RelayCommand]
-    public async Task UndoAsync()
+    public Task UndoAsync() => _undoing ? Task.CompletedTask : _undoUnderWay = UndoLastAsync();
+
+    private async Task UndoLastAsync()
     {
-        if (_undoing) return;
         _undoing = true;
         // A delete or move still on its way to the server is the one to take back, so let it finish first.
         await Task.WhenAll(_movesUnderWay).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing | ConfigureAwaitOptions.ContinueOnCapturedContext);
@@ -101,6 +105,15 @@ public sealed partial class MailListViewModel
         string? problem = null;
         try
         {
+            if (step.Messages.Count > 0)
+            {
+                // Back in the list at once; the server follows.
+                _returning = step.Messages;
+                _returningIds.UnionWith(step.Messages.Select(m => m.Id));
+                _actionsDone++;
+                await RefreshAsync();
+            }
+
             foreach (var id in step.Snoozed) await mail.UnsnoozeAsync(id);
             var back = step.Moves.Count == 0 ? 0 : await mail.UndoMovesAsync(step.Moves);
             if (back < step.Moves.Count)
@@ -117,11 +130,20 @@ public sealed partial class MailListViewModel
         }
         finally
         {
+            _returning = [];
             _actionsDone++;
             _undoing = false;
         }
 
-        await RefreshAsync();
+        try
+        {
+            await RefreshAsync();
+        }
+        finally
+        {
+            _returningIds.Clear();
+        }
+
         foreach (var folder in step.Moves.SelectMany(m => new[] { m.FromFolderId, m.ToFolderId }).Distinct())
             FolderChanged?.Invoke(this, folder);
         if (step.Snoozed.Count > 0) MarksChanged?.Invoke(this, EventArgs.Empty);

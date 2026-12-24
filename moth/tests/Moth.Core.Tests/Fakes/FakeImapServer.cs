@@ -38,6 +38,9 @@ public sealed partial class FakeImapServer : IAsyncDisposable
     /// </summary>
     public bool OmitImpliedParents { get; init; }
 
+    /// <summary>How long each command takes, like the trip to a real server and back.</summary>
+    public TimeSpan Latency { get; set; }
+
     /// <summary>When set, the server also offers XOAUTH2 and accepts this access token.</summary>
     public string? AccessToken { get; init; }
 
@@ -67,6 +70,7 @@ public sealed partial class FakeImapServer : IAsyncDisposable
             while (await reader.ReadLineAsync(_stop.Token) is { } line)
             {
                 lock (Commands) Commands.Add(line);
+                if (Latency > TimeSpan.Zero) await Task.Delay(Latency, _stop.Token);
                 if (!await HandleAsync(conn, line)) break;
             }
         }
@@ -249,11 +253,37 @@ public sealed partial class FakeImapServer : IAsyncDisposable
                 var head = Encoding.UTF8.GetBytes($"* {i + 1} FETCH ({string.Join(' ', parts)} BODY[] {{{raw.Length}}}\r\n");
                 await c.Write([.. head, .. raw, .. ")\r\n"u8.ToArray()]);
             }
+            else if (PartsPattern().Matches(items) is { Count: > 0 } wanted)
+            {
+                // Single parts of the message: "BODY.PEEK[2.MIME] BODY.PEEK[2]".
+                var data = new List<byte>(Encoding.UTF8.GetBytes($"* {i + 1} FETCH ({string.Join(' ', parts)}"));
+                foreach (Match part in wanted)
+                {
+                    var bytes = PartBytes(m.Mime.Body!, part.Groups[1].Value, part.Groups[2].Success);
+                    data.AddRange(Encoding.UTF8.GetBytes($" BODY[{part.Groups[1].Value}{part.Groups[2].Value}] {{{bytes.Length}}}\r\n"));
+                    data.AddRange(bytes);
+                }
+                data.AddRange(")\r\n"u8.ToArray());
+                await c.Write([.. data]);
+            }
             else
             {
                 await c.Line($"* {i + 1} FETCH ({string.Join(' ', parts)})");
             }
         }
+    }
+
+    [GeneratedRegex(@"BODY\.PEEK\[([0-9.]*[0-9])(\.MIME)?\]")]
+    private static partial Regex PartsPattern();
+
+    /// <summary>The headers or the content of part "2" or "2.1", still encoded.</summary>
+    private static byte[] PartBytes(MimeEntity body, string number, bool headers)
+    {
+        foreach (var n in number.Split('.')) body = ((Multipart)body)[int.Parse(n, CultureInfo.InvariantCulture) - 1];
+        using var ms = new MemoryStream();
+        if (headers) body.Headers.WriteTo(ms);
+        else body.WriteTo(ms, contentOnly: true);
+        return ms.ToArray();
     }
 
     // ------------------------------------------------------------- formatting

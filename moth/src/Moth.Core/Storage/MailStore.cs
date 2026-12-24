@@ -640,6 +640,25 @@ public sealed partial class MailStore
         await tx.CommitAsync(ct).ConfigureAwait(false);
     }
 
+    /// <summary>Of the folder's <paramref name="newest"/> messages, those up to <paramref name="maxSize"/> bytes whose text isn't here yet, newest first.</summary>
+    public async Task<IReadOnlyList<long>> GetIdsWithoutBodyAsync(long folderId, int newest, long maxSize, CancellationToken ct = default)
+    {
+        await using var db = await OpenAsync(ct).ConfigureAwait(false);
+        await using var cmd = db.CreateCommand();
+        cmd.CommandText = """
+            SELECT id FROM (SELECT id, size, date_utc, uid FROM messages WHERE folder_id = $f ORDER BY date_utc DESC, uid DESC LIMIT $n)
+            WHERE size <= $max AND NOT EXISTS (SELECT 1 FROM message_bodies WHERE message_id = id)
+            ORDER BY date_utc DESC, uid DESC;
+            """;
+        cmd.Parameters.AddWithValue("$f", folderId);
+        cmd.Parameters.AddWithValue("$n", newest);
+        cmd.Parameters.AddWithValue("$max", maxSize);
+        var ids = new List<long>();
+        await using var r = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        while (await r.ReadAsync(ct).ConfigureAwait(false)) ids.Add(r.GetInt64(0));
+        return ids;
+    }
+
     public async Task<MessageBody?> GetBodyAsync(long messageId, CancellationToken ct = default)
     {
         await using var db = await OpenAsync(ct).ConfigureAwait(false);

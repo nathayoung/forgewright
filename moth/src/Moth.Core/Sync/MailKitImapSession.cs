@@ -158,6 +158,22 @@ public sealed class MailKitImapSession : IImapSession
     public Task<MimeMessage> FetchMessageAsync(uint uid, CancellationToken ct = default) =>
         Open.GetMessageAsync(new UniqueId(uid), ct);
 
+    public async Task<MimeEntity?> FetchAttachmentAsync(uint uid, int index, IReadOnlyList<AttachmentInfo> expected, CancellationToken ct = default)
+    {
+        var id = new UniqueId(uid);
+        var summary = (await Open.FetchAsync([id], MessageSummaryItems.UniqueId | MessageSummaryItems.BodyStructure, ct).ConfigureAwait(false))
+            .FirstOrDefault(s => s.UniqueId == id);
+        if (summary?.Body is not BodyPartMultipart) return null;
+        var parts = summary.Attachments.ToList();
+        if (parts.Count != expected.Count || parts.Any(p => p is BodyPartMessage)) return null;
+        for (var i = 0; i < parts.Count; i++)
+        {
+            if (!parts[i].ContentType.MimeType.Equals(expected[i].ContentType, StringComparison.OrdinalIgnoreCase) || (parts[i].FileName ?? "attachment") != expected[i].FileName) return null;
+        }
+
+        return await Open.GetBodyPartAsync(id, parts[index], ct).ConfigureAwait(false);
+    }
+
     public Task AddFlagsAsync(IReadOnlyList<uint> uids, Model.MessageFlags flags, CancellationToken ct = default) =>
         uids.Count == 0 ? Task.CompletedTask
             : Open.AddFlagsAsync(ToUids(uids), MailKitMapping.ToMailKit(flags), silent: true, ct);

@@ -20,6 +20,25 @@ public sealed partial class MailListViewModel
     /// <summary>Moves and deletes still on their way to the server; Undo waits for them.</summary>
     private readonly List<Task> _movesUnderWay = [];
 
+    /// <summary>
+    /// Messages Undo is bringing back right now: the list shows them although the cache doesn't have them yet. They
+    /// still have their old ids; the refresh at the end of the undo gives their rows the new ones.
+    /// </summary>
+    private IReadOnlyList<MessageSummary> _returning = [];
+
+    /// <summary>Their old ids, until that refresh is done.</summary>
+    private readonly HashSet<long> _returningIds = [];
+
+    /// <summary>The undo under way, up to and including that refresh.</summary>
+    private Task _undoUnderWay = Task.CompletedTask;
+
+    /// <summary>Waits until messages Undo is still bringing back can be opened and changed. At once for any other message.</summary>
+    private async Task WhenBackAsync(IEnumerable<MessageItem> rows)
+    {
+        if (_returningIds.Count > 0 && rows.Any(r => r.Members.Any(m => _returningIds.Contains(m.Id))))
+            await _undoUnderWay.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing | ConfigureAwaitOptions.ContinueOnCapturedContext);
+    }
+
     /// <summary>The message as it will be once the server has confirmed what is under way.</summary>
     private MessageSummary WithPending(MessageSummary message)
     {
@@ -33,6 +52,7 @@ public sealed partial class MailListViewModel
     /// <summary>Marks messages read or unread, or flags or unflags them. <paramref name="rows"/> are the rows they were picked from.</summary>
     private async Task ChangeFlagAsync(IReadOnlyList<MessageItem> rows, IEnumerable<MessageSummary> messages, MessageFlags flag, bool on)
     {
+        await WhenBackAsync(rows); // before reading messages, which come from the rows
         var targets = messages.Where(m => m.Flags.HasFlag(flag) != on).DistinctBy(m => m.Id).ToList();
         if (targets.Count == 0) return;
         ErrorMessage = null;
@@ -101,6 +121,7 @@ public sealed partial class MailListViewModel
     private async Task TakeAwayNowAsync(IReadOnlyList<MessageItem> rows, string undoText,
         Func<IReadOnlyList<long>, List<MovedMessage>, Task<string?>> work, Func<MessageSummary, bool>? which, bool stay)
     {
+        await WhenBackAsync(rows);
         var messages = rows.SelectMany(r => r.Members).Where(m => which is null || which(m)).DistinctBy(m => m.Id).ToList();
         if (messages.Count == 0) return;
         var ids = messages.Select(m => m.Id).ToList();
@@ -130,6 +151,7 @@ public sealed partial class MailListViewModel
         {
             var step = new UndoStep { Text = undoText, Subject = rows[0].Subject };
             step.Moves.AddRange(moved);
+            step.Messages.AddRange(messages.Where(m => moved.Any(x => x.FromFolderId == m.FolderId && x.MessageId == m.MessageId)));
             OfferUndo(step);
         }
 

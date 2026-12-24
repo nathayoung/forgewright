@@ -238,6 +238,7 @@ public sealed partial class ShellViewModel : ObservableObject
                 try
                 {
                     await SyncOneAsync(account);
+                    _ = DownloadAheadAsync(account.Id);
                 }
                 catch (Exception ex)
                 {
@@ -349,6 +350,22 @@ public sealed partial class ShellViewModel : ObservableObject
         var news = await _mail.ProcessNewMailAsync(account.Id);
         if (news.RuleProblems.Count > 0) throw new InvalidOperationException(string.Join(" ", news.RuleProblems));
         if (_settings.NewMailAlerts && !_settings.IsQuietNow) MailNotifier.ShowNewMail(news.Arrived, account.EmailAddress, _settings.MailNotificationButtons);
+    }
+
+    /// <summary>Downloads the newest Inbox mail in the background, so it opens at once (Settings > Notifications and background).</summary>
+    private async Task DownloadAheadAsync(Guid accountId)
+    {
+        if (!_settings.DownloadAhead || Services.AppSettings.IsConnectionMetered()) return;
+        try
+        {
+            // The list shows the first lines of what was downloaded.
+            if (await _mail.DownloadAheadAsync(accountId) > 0) await RefreshFromCacheAsync();
+        }
+        catch (Exception ex)
+        {
+            // Only a head start: opening a message downloads it, and says so if that fails.
+            System.Diagnostics.Debug.WriteLine($"Moth: downloading ahead failed: {ex.Message}");
+        }
     }
 
     /// <summary>A button on a new-mail notification (all but Reply), without opening Moth.</summary>

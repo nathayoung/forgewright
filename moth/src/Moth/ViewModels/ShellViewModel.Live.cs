@@ -85,5 +85,6 @@ public sealed partial class ShellViewModel
 
         StatusText = $"Last checked at {DateTime.Now:t}";
         await RefreshFromCacheAsync();
+        _ = DownloadAheadAsync(accountId);
     }
 }
