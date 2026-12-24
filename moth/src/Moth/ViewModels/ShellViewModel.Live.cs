@@ -9,7 +9,15 @@ namespace Moth.ViewModels;
 // a notification shows as soon as mail arrives. The timer (Settings > Check all folders) still syncs everything else.
 public sealed partial class ShellViewModel
 {
-    private readonly SemaphoreSlim _syncGate = new(1, 1);
+    /// <summary>Per account, held while its Inbox is synced and the new mail in it handled. Used on the UI thread only.</summary>
+    private readonly Dictionary<Guid, SemaphoreSlim> _inboxGates = [];
+
+    private SemaphoreSlim InboxGate(Guid accountId)
+    {
+        if (!_inboxGates.TryGetValue(accountId, out var gate)) _inboxGates[accountId] = gate = new SemaphoreSlim(1, 1);
+        return gate;
+    }
+
     private readonly Dictionary<Guid, CancellationTokenSource> _watchers = [];
     private CancellationTokenSource? _intervalChanged;
     private DispatcherQueue? _ui;
@@ -63,7 +71,8 @@ public sealed partial class ShellViewModel
         var inbox = FolderItems().FirstOrDefault(f => f.AccountId == accountId && f.Role == FolderRole.Inbox && !f.IsVirtual);
         if (inbox is null) return;
 
-        await _syncGate.WaitAsync();
+        var gate = InboxGate(accountId);
+        await gate.WaitAsync();
         try
         {
             await _mail.SyncFolderAsync(inbox.Id);
@@ -80,7 +89,7 @@ public sealed partial class ShellViewModel
         }
         finally
         {
-            _syncGate.Release();
+            gate.Release();
         }
 
         StatusText = $"Last checked at {DateTime.Now:t}";

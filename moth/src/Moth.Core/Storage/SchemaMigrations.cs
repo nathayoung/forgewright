@@ -138,6 +138,11 @@ internal static class SchemaMigrations
         """
         ALTER TABLE message_marks ADD COLUMN theme INTEGER NOT NULL DEFAULT 0;
         """,
+
+        // 7: what the server said about each folder at its last sync, to leave unchanged folders alone
+        """
+        ALTER TABLE folders ADD COLUMN remote_state TEXT;
+        """,
     ];
 
     public static int LatestVersion => Scripts.Length;

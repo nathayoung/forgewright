@@ -48,6 +48,8 @@ public sealed record MailFolder
     /// <summary>UIDVALIDITY seen at the last sync; null before the first sync.</summary>
     public uint? UidValidity { get; init; }
     public DateTimeOffset? LastSyncedUtc { get; init; }
+    /// <summary>What the server said about the folder at the last account sync (<see cref="Sync.RemoteFolderState"/>), to see whether it changed.</summary>
+    public string? RemoteState { get; init; }
 
     /// <summary>The full name of the folder this one sits in, or null at the top level.</summary>
     public string? ParentFullName =>

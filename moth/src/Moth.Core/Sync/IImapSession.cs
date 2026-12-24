@@ -5,7 +5,20 @@ using Moth.Core.Model;
 namespace Moth.Core.Sync;
 
 /// <summary>A folder as the server lists it.</summary>
-public sealed record RemoteFolder(string FullName, string DisplayName, char? Delimiter, FolderRole Role, bool CanSelect);
+public sealed record RemoteFolder(string FullName, string DisplayName, char? Delimiter, FolderRole Role, bool CanSelect,
+    RemoteFolderState? State = null);
+
+/// <summary>
+/// What a server says about a folder without opening it. When none of it changed since the last sync, neither did the
+/// folder, as far as the server tells: <paramref name="ModSeq"/> goes up with every change, flags included, but not
+/// every server has it. Without it a flag set elsewhere doesn't show, nor one message read while another is marked unread.
+/// </summary>
+public sealed record RemoteFolderState(uint UidValidity, uint UidNext, int Count, int Unread, ulong? ModSeq)
+{
+    /// <summary>The form kept in the database, to compare with the next one.</summary>
+    public override string ToString() =>
+        string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{UidValidity}:{UidNext}:{Count}:{Unread}:{ModSeq}");
+}
 
 /// <summary>State of a folder after it is opened.</summary>
 public sealed record RemoteFolderStatus(uint UidValidity, uint? UidNext, int Count);
@@ -31,7 +44,8 @@ public sealed record RemoteMessage(
 /// </summary>
 public interface IImapSession : IAsyncDisposable
 {
-    Task<IReadOnlyList<RemoteFolder>> ListFoldersAsync(CancellationToken ct = default);
+    /// <summary>Every folder. With <paramref name="withState"/> also the state of each, where the server gives it. Needs no open folder.</summary>
+    Task<IReadOnlyList<RemoteFolder>> ListFoldersAsync(bool withState = false, CancellationToken ct = default);
 
     /// <summary>Selects a folder. Read-write so flags can be changed.</summary>
     Task<RemoteFolderStatus> OpenFolderAsync(string fullName, CancellationToken ct = default);

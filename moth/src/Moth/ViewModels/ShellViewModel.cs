@@ -229,23 +229,27 @@ public sealed partial class ShellViewModel : ObservableObject
     {
         _activeSyncs++;
         IsSyncing = true;
-        var errors = new List<string>();
-        MailAccount? signIn = null;
+        List<string> errors;
+        MailAccount? signIn;
         try
         {
-            foreach (var account in accounts)
+            // All accounts at once: each has its own server, so a slow one doesn't hold up the others.
+            var problems = await Task.WhenAll(accounts.Select(async account =>
             {
                 try
                 {
                     await SyncOneAsync(account);
                     _ = DownloadAheadAsync(account.Id);
+                    return (Account: account, Problem: (Exception?)null);
                 }
                 catch (Exception ex)
                 {
-                    errors.Add($"{account.EmailAddress}: {MailErrorMessages.Describe(ex, account)}");
-                    if (MailErrorMessages.NeedsSignIn(ex)) signIn ??= account;
+                    return (Account: account, Problem: ex);
                 }
-            }
+            }));
+            errors = problems.Where(p => p.Problem is not null)
+                .Select(p => $"{p.Account.EmailAddress}: {MailErrorMessages.Describe(p.Problem!, p.Account)}").ToList();
+            signIn = problems.FirstOrDefault(p => p.Problem is { } ex && MailErrorMessages.NeedsSignIn(ex)).Account;
         }
         finally
         {
@@ -322,20 +326,6 @@ public sealed partial class ShellViewModel : ObservableObject
 
     private async Task SyncOneAsync(MailAccount account)
     {
-        // One check at a time, so a live Inbox update and a full sync don't both report the same new mail.
-        await _syncGate.WaitAsync();
-        try
-        {
-            await SyncOneUnlockedAsync(account);
-        }
-        finally
-        {
-            _syncGate.Release();
-        }
-    }
-
-    private async Task SyncOneUnlockedAsync(MailAccount account)
-    {
         // Progress is reported before each folder starts, so the folder before it has finished.
         // Refreshing then lets the Inbox appear while the other folders are still downloading. Folders with nothing
         // new go by quickly, so this refreshes once a second at most; SyncAsync refreshes when all is done.
@@ -344,12 +334,44 @@ public sealed partial class ShellViewModel : ObservableObject
             StatusText = $"Syncing {account.EmailAddress}: {folder}";
             if (Environment.TickCount64 - _lastRefresh >= 1000) await RefreshFromCacheAsync();
         });
-        await _mail.SyncAccountAsync(account.Id, progress);
 
-        // New mail in the Inbox: the rules run on it, then what's left gets a notification.
-        var news = await _mail.ProcessNewMailAsync(account.Id);
-        if (news.RuleProblems.Count > 0) throw new InvalidOperationException(string.Join(" ", news.RuleProblems));
-        if (_settings.NewMailAlerts && !_settings.IsQuietNow) MailNotifier.ShowNewMail(news.Arrived, account.EmailAddress, _settings.MailNotificationButtons);
+        // One Inbox check at a time per account, so a live update and this don't both report the same new mail. Only
+        // while the Inbox itself is synced: new mail that arrives during the rest of the check comes in right away.
+        Task sync;
+        System.Runtime.ExceptionServices.ExceptionDispatchInfo? problem = null;
+        var gate = InboxGate(account.Id);
+        var held = false;
+        try
+        {
+            var inboxDone = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            sync = _mail.SyncAccountAsync(account.Id, progress, beforeInbox: async () =>
+            {
+                await gate.WaitAsync().ConfigureAwait(false);
+                held = true;
+            }, inboxDone: () => inboxDone.TrySetResult());
+            if (await Task.WhenAny(inboxDone.Task, sync) == sync) await sync; // it may have failed before the Inbox
+
+            try
+            {
+                // New mail in the Inbox: the rules run on it, then what's left gets a notification.
+                var news = await _mail.ProcessNewMailAsync(account.Id);
+                if (news.RuleProblems.Count > 0) throw new InvalidOperationException(string.Join(" ", news.RuleProblems));
+                if (_settings.NewMailAlerts && !_settings.IsQuietNow) MailNotifier.ShowNewMail(news.Arrived, account.EmailAddress, _settings.MailNotificationButtons);
+                if (news.Arrived.Count > 0 || news.ChangedByRules > 0) await RefreshFromCacheAsync();
+            }
+            catch (Exception ex)
+            {
+                // The other folders are still being checked: say what went wrong once that is done.
+                problem = System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(ex);
+            }
+        }
+        finally
+        {
+            if (held) gate.Release();
+        }
+
+        await sync;
+        problem?.Throw();
     }
 
     /// <summary>Downloads the newest Inbox mail in the background, so it opens at once (Settings > Notifications and background).</summary>

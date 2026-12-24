@@ -10,6 +10,7 @@ namespace Moth.Core.Sync;
 /// (no CONDSTORE/QRESYNC required, so it works with every server):
 /// <list type="number">
 /// <item>Folder list is replaced with what the server lists.</item>
+/// <item>Folders whose state on the server is the same as at their last sync are left alone (see <see cref="IsUnchanged"/>).</item>
 /// <item>If UIDVALIDITY changed, the folder's cache is dropped.</item>
 /// <item>UIDs above the highest cached UID are fetched as new (newest N on first sync).</item>
 /// <item>Cached UIDs the server no longer has are deleted locally.</item>
@@ -27,24 +28,52 @@ public sealed class MailSyncEngine
         _options = options ?? new SyncOptions();
     }
 
-    /// <summary>Refreshes the folder list, then syncs every selectable folder.</summary>
+    /// <summary>
+    /// Refreshes the folder list, then syncs every selectable folder that changed, the Inbox first.
+    /// <paramref name="beforeInbox"/> is awaited when the Inbox's turn comes; <paramref name="inboxDone"/> runs once it is up to date.
+    /// </summary>
     public async Task<AccountSyncResult> SyncAccountAsync(MailAccount account, IImapSession session,
-        IProgress<string>? progress = null, CancellationToken ct = default)
+        IProgress<string>? progress = null, CancellationToken ct = default, Func<Task>? beforeInbox = null, Action? inboxDone = null)
     {
-        var folders = await SyncFoldersAsync(account, session, ct).ConfigureAwait(false);
+        var remote = await session.ListFoldersAsync(withState: true, ct).ConfigureAwait(false);
+        var states = remote.Where(r => r.State is not null).ToDictionary(r => r.FullName, r => r.State!, StringComparer.Ordinal);
+        var folders = await SaveFoldersAsync(account, remote, ct).ConfigureAwait(false);
         var results = new List<FolderSyncResult>();
-        foreach (var folder in folders.Where(f => f.CanSelect))
+        foreach (var folder in folders.Where(f => f.CanSelect).OrderBy(f => f.Role == FolderRole.Inbox ? 0 : 1))
         {
             ct.ThrowIfCancellationRequested();
-            progress?.Report(folder.FullName);
-            results.Add(await SyncFolderAsync(folder, session, ct).ConfigureAwait(false));
+            if (folder.Role == FolderRole.Inbox && beforeInbox is not null) await beforeInbox().ConfigureAwait(false);
+            var state = states.GetValueOrDefault(folder.FullName);
+            if (state is null || !IsUnchanged(folder, state))
+            {
+                progress?.Report(folder.FullName);
+                results.Add(await SyncFolderAsync(folder, session, ct).ConfigureAwait(false));
+                // The state from before the sync: if the folder changed meanwhile, the next check sees a difference.
+                await _store.SetFolderRemoteStateAsync(folder.Id, state?.ToString(), ct).ConfigureAwait(false);
+            }
+
+            if (folder.Role == FolderRole.Inbox) inboxDone?.Invoke();
         }
         return new AccountSyncResult(results);
     }
 
-    public async Task<IReadOnlyList<MailFolder>> SyncFoldersAsync(MailAccount account, IImapSession session, CancellationToken ct = default)
+    /// <summary>
+    /// True when the folder needs no sync: its state is the one of the last sync, and that sync isn't too long ago for
+    /// what the state can't show. The Inbox is only left alone when the state shows everything.
+    /// </summary>
+    private bool IsUnchanged(MailFolder folder, RemoteFolderState state)
     {
-        var remote = await session.ListFoldersAsync(ct).ConfigureAwait(false);
+        if (folder.RemoteState != state.ToString() || folder.UidValidity != state.UidValidity || folder.LastSyncedUtc is not { } synced) return false;
+        if (state.ModSeq is null && folder.Role == FolderRole.Inbox) return false;
+        var age = _options.Clock.GetUtcNow() - synced;
+        return age >= TimeSpan.Zero && age < (state.ModSeq is null ? _options.ThoroughCheckEvery : TimeSpan.FromDays(1));
+    }
+
+    public async Task<IReadOnlyList<MailFolder>> SyncFoldersAsync(MailAccount account, IImapSession session, CancellationToken ct = default) =>
+        await SaveFoldersAsync(account, await session.ListFoldersAsync(ct: ct).ConfigureAwait(false), ct).ConfigureAwait(false);
+
+    private async Task<IReadOnlyList<MailFolder>> SaveFoldersAsync(MailAccount account, IReadOnlyList<RemoteFolder> remote, CancellationToken ct)
+    {
         var folders = remote.Where(r => !FolderRoles.IsHidden(r.FullName, r.Delimiter)).Select(r => new MailFolder
         {
             AccountId = account.Id,
