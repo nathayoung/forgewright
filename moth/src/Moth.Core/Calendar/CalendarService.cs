@@ -37,6 +37,7 @@ public sealed class CalendarService
     private readonly TimeProvider _clock;
     private readonly ConcurrentDictionary<Guid, CalendarAccountStatus> _status = new();
     private readonly SemaphoreSlim _syncLock = new(1, 1);
+    private readonly Online.SyncGuard _guard = new();
 
     /// <param name="store">Local calendar database.</param>
     /// <param name="credentials">Where the Google refresh token lives (shared with mail).</param>
@@ -103,8 +104,8 @@ public sealed class CalendarService
             var window = CalendarWindow.Around(_clock.GetUtcNow());
             foreach (var calendar in stored)
             {
-                var events = await api.GetEventsAsync(token, calendar.RemoteId, window, ct).ConfigureAwait(false);
-                await _store.ReplaceEventsAsync(calendar.Id, events, _clock.GetUtcNow(), ct).ConfigureAwait(false);
+                await _guard.SyncAsync(() => api.GetEventsAsync(token, calendar.RemoteId, window, ct),
+                    events => _store.ReplaceEventsAsync(calendar.Id, events, _clock.GetUtcNow(), ct), ct).ConfigureAwait(false);
             }
             Changed?.Invoke(this, EventArgs.Empty);
             return Record(account, CalendarSyncOutcome.Synced);
@@ -143,17 +144,19 @@ public sealed class CalendarService
     }
 
     // ----------------------------------------------------------------- changes
-    // Each change goes to Microsoft or Google first; the local copy is updated only once the server
-    // accepted it, so Moth never shows something that isn't really in the calendar.
+    // Each change goes to Microsoft or Google first; the local copy is updated only once the server accepted it. The
+    // calendar page shows a change before that (InstantList), and takes it back if the server refuses.
 
     /// <summary>Creates an event in a calendar and returns the stored copy.</summary>
     public async Task<CalendarEvent> CreateEventAsync(MailAccount account, long calendarId, EventDraft draft,
         CancellationToken ct = default)
     {
         var calendar = await RequireCalendarAsync(account, calendarId, ct).ConfigureAwait(false);
-        var token = await GetTokenAsync(account, ct).ConfigureAwait(false);
-        var created = await _apis[account.Auth].CreateEventAsync(token, calendar.RemoteId, Clean(draft), ct).ConfigureAwait(false);
-        var stored = await _store.UpsertEventAsync(calendar.Id, created, ct).ConfigureAwait(false);
+        var stored = await _guard.ChangeAsync(async () =>
+        {
+            var token = await GetTokenAsync(account, ct).ConfigureAwait(false);
+            return await _apis[account.Auth].CreateEventAsync(token, calendar.RemoteId, draft.Cleaned(), ct).ConfigureAwait(false);
+        }, created => _store.UpsertEventAsync(calendar.Id, created, ct), ct).ConfigureAwait(false);
         Changed?.Invoke(this, EventArgs.Empty);
         return stored;
     }
@@ -163,10 +166,12 @@ public sealed class CalendarService
         CancellationToken ct = default)
     {
         var calendar = await RequireCalendarAsync(account, existing.CalendarId, ct).ConfigureAwait(false);
-        var token = await GetTokenAsync(account, ct).ConfigureAwait(false);
-        var updated = await _apis[account.Auth].UpdateEventAsync(token, calendar.RemoteId, existing.RemoteId, Clean(draft), ct)
-            .ConfigureAwait(false);
-        var stored = await _store.UpsertEventAsync(calendar.Id, updated, ct).ConfigureAwait(false);
+        var stored = await _guard.ChangeAsync(async () =>
+        {
+            var token = await GetTokenAsync(account, ct).ConfigureAwait(false);
+            return await _apis[account.Auth].UpdateEventAsync(token, calendar.RemoteId, existing.RemoteId, draft.Cleaned(), ct)
+                .ConfigureAwait(false);
+        }, updated => _store.UpsertEventAsync(calendar.Id, updated, ct), ct).ConfigureAwait(false);
         Changed?.Invoke(this, EventArgs.Empty);
         return stored;
     }
@@ -175,9 +180,16 @@ public sealed class CalendarService
     public async Task DeleteEventAsync(MailAccount account, CalendarEvent existing, CancellationToken ct = default)
     {
         var calendar = await RequireCalendarAsync(account, existing.CalendarId, ct).ConfigureAwait(false);
-        var token = await GetTokenAsync(account, ct).ConfigureAwait(false);
-        await _apis[account.Auth].DeleteEventAsync(token, calendar.RemoteId, existing.RemoteId, ct).ConfigureAwait(false);
-        await _store.DeleteEventAsync(existing.Id, ct).ConfigureAwait(false);
+        await _guard.ChangeAsync(async () =>
+        {
+            var token = await GetTokenAsync(account, ct).ConfigureAwait(false);
+            await _apis[account.Auth].DeleteEventAsync(token, calendar.RemoteId, existing.RemoteId, ct).ConfigureAwait(false);
+            return existing.Id;
+        }, async id =>
+        {
+            await _store.DeleteEventAsync(id, ct).ConfigureAwait(false);
+            return id;
+        }, ct).ConfigureAwait(false);
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
@@ -187,9 +199,16 @@ public sealed class CalendarService
         if (response is not (EventResponse.Accepted or EventResponse.Tentative or EventResponse.Declined))
             throw new ArgumentOutOfRangeException(nameof(response), "Answer with Accepted, Tentative or Declined.");
         var calendar = await RequireCalendarAsync(account, existing.CalendarId, ct).ConfigureAwait(false);
-        var token = await GetTokenAsync(account, ct).ConfigureAwait(false);
-        await _apis[account.Auth].RespondAsync(token, calendar.RemoteId, existing.RemoteId, response, ct).ConfigureAwait(false);
-        await _store.SetResponseAsync(existing.Id, response, ct).ConfigureAwait(false);
+        await _guard.ChangeAsync(async () =>
+        {
+            var token = await GetTokenAsync(account, ct).ConfigureAwait(false);
+            await _apis[account.Auth].RespondAsync(token, calendar.RemoteId, existing.RemoteId, response, ct).ConfigureAwait(false);
+            return existing.Id;
+        }, async id =>
+        {
+            await _store.SetResponseAsync(id, response, ct).ConfigureAwait(false);
+            return id;
+        }, ct).ConfigureAwait(false);
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
@@ -205,14 +224,6 @@ public sealed class CalendarService
             throw new InvalidOperationException($"\"{calendar.Name}\" is read-only, so Moth can't change it.");
         return calendar;
     }
-
-    /// <summary>Trims the text fields and gives untitled events a name, the way Outlook and Google do.</summary>
-    private static EventDraft Clean(EventDraft d) => d with
-    {
-        Title = string.IsNullOrWhiteSpace(d.Title) ? "(No title)" : d.Title.Trim(),
-        Location = string.IsNullOrWhiteSpace(d.Location) ? null : d.Location.Trim(),
-        Description = string.IsNullOrWhiteSpace(d.Description) ? null : d.Description.Trim(),
-    };
 
     public Task<IReadOnlyList<CalendarInfo>> GetCalendarsAsync(CancellationToken ct = default) =>
         _store.GetCalendarsAsync(null, ct);

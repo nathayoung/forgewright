@@ -437,7 +437,14 @@
                         IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}"
                         Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
                         Severity="Warning"
-                        Title="Calendar problem" />
+                        Title="Calendar problem">
+                        <InfoBar.ActionButton>
+                            <Button
+                                Click="Retry_Click"
+                                Content="Edit and try again"
+                                Visibility="{x:Bind ViewModel.CanRetry, Mode=OneWay}" />
+                        </InfoBar.ActionButton>
+                    </InfoBar>
                     <InfoBar
                         IsClosable="False"
                         IsOpen="{x:Bind ViewModel.HasNoCalendarAccounts, Mode=OneWay}"

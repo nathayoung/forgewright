@@ -14,8 +14,8 @@ public sealed partial class EventEditorDialog : ContentDialog
     // Settings > Calendar > "New events last".
     private TimeSpan _length = TimeSpan.FromMinutes(new Services.AppSettings().EventLengthMinutes);
 
-    /// <summary>A form for a new event on <paramref name="day"/>, in one of <paramref name="calendars"/>.</summary>
-    public EventEditorDialog(IReadOnlyList<CalendarChoice> calendars, DateOnly day, CalendarChoice? preferred)
+    /// <summary>A form for a new event on <paramref name="day"/>, in one of <paramref name="calendars"/>. <paramref name="typed"/>: what couldn't be saved before.</summary>
+    public EventEditorDialog(IReadOnlyList<CalendarChoice> calendars, DateOnly day, CalendarChoice? preferred, EventDraft? typed = null)
     {
         InitializeComponent();
         Title = "New event";
@@ -27,18 +27,19 @@ public sealed partial class EventEditorDialog : ContentDialog
         var start = day == DateOnly.FromDateTime(now) && now.Hour < 23
             ? now.Date.AddHours(now.Hour + 1)
             : day.ToDateTime(new TimeOnly(new Services.AppSettings().EventStartHour, 0));
-        Fill(new EventDraft { Start = start, End = start + _length });
+        if (typed is { IsAllDay: false }) _length = typed.End - typed.Start;
+        Fill(typed ?? new EventDraft { Start = start, End = start + _length });
         Loaded += (_, _) => TitleBox.Focus(FocusState.Programmatic);
     }
 
-    /// <summary>A form to change <paramref name="existing"/>.</summary>
-    public EventEditorDialog(CalendarEventItem existing)
+    /// <summary>A form to change <paramref name="existing"/>. <paramref name="typed"/>: changes that couldn't be saved before.</summary>
+    public EventEditorDialog(CalendarEventItem existing, EventDraft? typed = null)
     {
         InitializeComponent();
         Title = "Edit event";
         CalendarBox.Visibility = Visibility.Collapsed;
         RecurringNote.Visibility = existing.IsRecurring ? Visibility.Visible : Visibility.Collapsed;
-        var draft = EventDraft.From(existing.Event);
+        var draft = typed ?? EventDraft.From(existing.Event);
         _length = draft.End - draft.Start;
         Fill(draft);
     }

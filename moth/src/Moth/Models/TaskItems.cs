@@ -1,10 +1,11 @@
+using CommunityToolkit.Mvvm.ComponentModel;
 using Moth.Core.Model;
 using Moth.Core.Todo;
 
 namespace Moth.Models;
 
 /// <summary>A list in the Tasks page's list pane: a To Do or Google list, On this PC, or "Flagged email".</summary>
-public sealed class TaskListItem(long id, string name, string? accountLabel, int openCount, bool syncsStars = true)
+public sealed partial class TaskListItem(long id, string name, string? accountLabel, int openCount, bool syncsStars = true) : ObservableObject
 {
     /// <summary>The id the Flagged email list uses (it isn't stored; it's the flagged messages).</summary>
     public const long FlaggedEmailId = -1;
@@ -16,13 +17,20 @@ public sealed class TaskListItem(long id, string name, string? accountLabel, int
     public string? AccountLabel { get; } = accountLabel;
     public bool HasAccountLabel => AccountLabel is not null;
 
-    public int OpenCount { get; } = openCount;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CountText))]
+    public partial int OpenCount { get; set; } = openCount;
+
     public string CountText => OpenCount == 0 ? "" : OpenCount.ToString();
 
     public bool IsFlaggedEmail => Id == FlaggedEmailId;
 
     /// <summary>False for Google lists: a star stays on this PC.</summary>
     public bool SyncsStars { get; } = syncsStars;
+
+    /// <summary>The same list, apart from the count.</summary>
+    public bool IsSameList(TaskListItem other) =>
+        (Id, Name, AccountLabel, SyncsStars) == (other.Id, other.Name, other.AccountLabel, other.SyncsStars);
 
     public string Glyph => IsFlaggedEmail ? "\uE7C1" : AccountLabel is null ? "\uE7F8" : "\uE8FD";
 }
@@ -51,8 +59,21 @@ public sealed class TaskRowItem
         Subtitle = $"{message.From?.Name ?? message.From?.Address} · {message.Date.LocalDateTime:d}";
     }
 
-    public TodoItem? Task { get; }
-    public MessageSummary? Message { get; }
+    public TodoItem? Task { get; private set; }
+    public MessageSummary? Message { get; private set; }
+
+    /// <summary>Whether this row can stay on screen for <paramref name="other"/>, which is the same task or message.</summary>
+    public bool LooksLike(TaskRowItem other) =>
+        (IsMail, Title, Subtitle, IsDone, IsImportant, IsOverdue) ==
+        (other.IsMail, other.Title, other.Subtitle, other.IsDone, other.IsImportant, other.IsOverdue);
+
+    /// <summary>Takes over the newer task or message behind a row that looks the same.</summary>
+    public void Update(TaskRowItem newer)
+    {
+        Task = newer.Task;
+        Message = newer.Message;
+    }
+
     public bool IsMail => Message is not null;
     public bool IsTask => Task is not null;
 

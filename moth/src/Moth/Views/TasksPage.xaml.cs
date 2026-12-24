@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Moth.Core.Todo;
 using Moth.Models;
 using Moth.ViewModels;
 
@@ -45,7 +46,7 @@ public sealed partial class TasksPage : Page
     private async void New_Click(object sender, RoutedEventArgs e)
     {
         if (ViewModel.SelectedList is not { IsFlaggedEmail: false } list) return;
-        await TaskEditor.EditAsync(XamlRoot, null, ViewModel.EditableLists, list.Id, ViewModel.SaveNewAsync);
+        await TaskEditor.EditAsync(XamlRoot, null, ViewModel.EditableLists, list.Id, (listId, typed) => _ = ViewModel.SaveNewAsync(listId, typed));
     }
 
     private async void Task_ItemClick(object sender, ItemClickEventArgs e)
@@ -58,9 +59,22 @@ public sealed partial class TasksPage : Page
         }
         if (row.Task is not { } task) return;
 
-        await TaskEditor.EditAsync(XamlRoot, task, ViewModel.EditableLists, task.ListId,
-            (listId, changed) => ViewModel.SaveAsync(row, listId, changed),
-            () => ViewModel.DeleteAsync(row));
+        await EditAsync(task, task.ListId);
+    }
+
+    private Task EditAsync(TodoItem task, long listId, TodoItem? typed = null) =>
+        TaskEditor.EditAsync(XamlRoot, task, ViewModel.EditableLists, listId,
+            (chosen, changed) => _ = ViewModel.SaveAsync(task, chosen, changed),
+            () => _ = ViewModel.DeleteAsync(task), typed);
+
+    /// <summary>Opens what couldn't be saved in the editor again.</summary>
+    private async void Retry_Click(object sender, RoutedEventArgs e)
+    {
+        if (ViewModel.TakeFailed() is not { } failed) return;
+        if (failed.Existing is { } task) await EditAsync(task, failed.ListId, failed.Typed);
+        else
+            await TaskEditor.EditAsync(XamlRoot, null, ViewModel.EditableLists, failed.ListId,
+                (listId, typed) => _ = ViewModel.SaveNewAsync(listId, typed), typed: failed.Typed);
     }
 
     private async void Done_Click(object sender, RoutedEventArgs e)
@@ -78,5 +92,8 @@ public sealed partial class TasksPage : Page
         if ((sender as FrameworkElement)?.Tag is FeatureAccountItem item) await ViewModel.ConnectAsync(item);
     }
 
-    private void ErrorBar_Closed(InfoBar sender, InfoBarClosedEventArgs args) => ViewModel.ErrorMessage = null;
+    private void ErrorBar_Closed(InfoBar sender, InfoBarClosedEventArgs args)
+    {
+        if (args.Reason == InfoBarCloseReason.CloseButton) ViewModel.DismissError();
+    }
 }

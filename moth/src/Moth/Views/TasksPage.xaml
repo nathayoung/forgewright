@@ -28,7 +28,7 @@
                     Grid.Column="2"
                     VerticalAlignment="Center"
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                    Text="{x:Bind CountText}" />
+                    Text="{x:Bind CountText, Mode=OneWay}" />
             </Grid>
         </DataTemplate>
 
@@ -181,7 +181,14 @@
                     IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}"
                     Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
                     Severity="Warning"
-                    Title="Tasks problem" />
+                    Title="Tasks problem">
+                    <InfoBar.ActionButton>
+                        <Button
+                            Click="Retry_Click"
+                            Content="Edit and try again"
+                            Visibility="{x:Bind ViewModel.CanRetry, Mode=OneWay}" />
+                    </InfoBar.ActionButton>
+                </InfoBar>
                 <ItemsControl ItemsSource="{x:Bind ViewModel.Problems}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="models:FeatureAccountItem">
