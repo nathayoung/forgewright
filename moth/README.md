@@ -27,7 +27,7 @@ The people, mail and packages in these pictures are made up.
 - **Calendar** (Microsoft and Google accounts): month, week and agenda views, reminders, and new events.
 - **People**: contacts synced with Outlook and Google, plus an address book on this PC.
 - **Tasks**: Microsoft To Do and Google Tasks, a list on this PC, and flagged mail as tasks.
-- **Packages**: tracking numbers found in shipping emails, with delivery updates.
+- **Packages**: tracking numbers found in shipping emails, with delivery updates. Paste a shipping email or tracking number to follow packages from mail that isn't in Moth.
 
 **Windows**
 - Mica, Acrylic or solid window backgrounds, your accent color, and light or dark themes.
