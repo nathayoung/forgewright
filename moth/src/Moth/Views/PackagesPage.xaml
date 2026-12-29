@@ -203,7 +203,7 @@
                     <TextBlock
                         MaxWidth="460"
                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                        Text="When a shipping email with a tracking number arrives in your Inbox, the package shows up here and follows along as more emails come in. You can also add a tracking number yourself."
+                        Text="When a shipping email with a tracking number arrives in your Inbox, the package shows up here and follows along as more emails come in. For mail that isn't in Moth, choose Add and paste the email or its tracking number."
                         TextAlignment="Center"
                         TextWrapping="Wrap" />
                 </StackPanel>

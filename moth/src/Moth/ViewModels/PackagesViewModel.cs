@@ -7,7 +7,7 @@ using Moth.Services;
 namespace Moth.ViewModels;
 
 /// <summary>
-/// The Packages page: packages found in shipping emails or typed in, split into "On the way" and
+/// The Packages page: packages found in shipping emails, pasted or typed in, split into "On the way" and
 /// "Delivered and older". After each mail check the new shipping emails are read (when turned on in
 /// Settings), and a notification says when a package is out for delivery, delivered, or has a problem.
 /// Status comes from the emails only; Moth doesn't contact the carriers. "Track on ..." opens their page.
@@ -129,15 +129,18 @@ public sealed partial class PackagesViewModel : ObservableObject
         }
     }
 
-    /// <summary>Adds a number the person typed. Returns a problem to show, or null when it was added.</summary>
-    public async Task<string?> AddAsync(string number, string? name)
+    /// <summary>
+    /// Adds the packages in what the person typed or pasted. Returns a problem to show, or null when they were added.
+    /// </summary>
+    public async Task<string?> AddAsync(PastedPackages pasted, string? name)
     {
-        if (TrackingNumbers.Identify(number) is not { } found)
+        if (pasted.Numbers.Count == 0)
         {
-            return "That doesn't look like a tracking number. Tracking numbers are 8 to 40 letters and digits; Amazon order numbers look like 114-1234567-1234567.";
+            return "No tracking number found. Paste the whole shipping email, or just the number: 8 to 40 letters and digits, or an Amazon order number such as 114-1234567-1234567.";
         }
 
-        await _tracker.Store.AddManualAsync(found, name, DateTimeOffset.UtcNow);
+        foreach (var number in pasted.Numbers)
+            await _tracker.Store.AddManualAsync(number, name, DateTimeOffset.UtcNow, pasted.Status);
         await LoadAsync();
         return null;
     }

@@ -130,17 +130,25 @@ public sealed class PackageStore
         return true;
     }
 
-    /// <summary>Adds a number the person typed in, or brings back and renames one already known.</summary>
-    public async Task<TrackedPackage> AddManualAsync(FoundTrackingNumber number, string? name, DateTimeOffset now, CancellationToken ct = default)
+    /// <summary>
+    /// Adds a number the person typed in or pasted, or brings back and renames one already known.
+    /// <paramref name="status"/> is what a pasted email says happened. It never undoes Delivered, because there's no
+    /// telling how old a pasted email is.
+    /// </summary>
+    public async Task<TrackedPackage> AddManualAsync(FoundTrackingNumber number, string? name, DateTimeOffset now,
+        PackageStatus status = PackageStatus.Unknown, CancellationToken ct = default)
     {
         await using var db = await OpenAsync(ct).ConfigureAwait(false);
         await using (var cmd = db.CreateCommand())
         {
-            cmd.CommandText = """
+            cmd.CommandText = $"""
                 INSERT INTO packages (tracking_number, carrier, name, status, updated_utc, added_utc, is_manual)
-                VALUES ($n, $c, $name, 0, $now, $now, 1)
-                ON CONFLICT(tracking_number) DO UPDATE SET is_hidden = 0, name = COALESCE($name, name);
+                VALUES ($n, $c, $name, $st, $now, $now, 1)
+                ON CONFLICT(tracking_number) DO UPDATE SET is_hidden = 0, name = COALESCE($name, name),
+                    updated_utc = CASE WHEN $st = 0 OR status = {(int)PackageStatus.Delivered} THEN updated_utc ELSE $now END,
+                    status = CASE WHEN $st = 0 OR status = {(int)PackageStatus.Delivered} THEN status ELSE $st END;
                 """;
+            cmd.Parameters.AddWithValue("$st", (int)status);
             cmd.Parameters.AddWithValue("$n", number.Number);
             cmd.Parameters.AddWithValue("$c", (int)number.Carrier);
             cmd.Parameters.AddWithValue("$name", string.IsNullOrWhiteSpace(name) ? DBNull.Value : name.Trim());
