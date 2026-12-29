@@ -4,6 +4,14 @@ Named after the moth Gandalf sends as his messenger. A native Windows 11 mail ap
 
 > Status: version 1.
 
+![Moth showing mail from two accounts in one inbox, with a message open beside the list](docs/screenshots/mail.png)
+
+| Calendar | Tasks | Packages |
+| --- | --- | --- |
+| ![The calendar's month view, with today's events beside it](docs/screenshots/calendar.png) | ![Task lists from two accounts, with one list open](docs/screenshots/tasks.png) | ![Packages on the way, with a tracking button for each](docs/screenshots/packages.png) |
+
+The people, mail and packages in these pictures are made up.
+
 ## What Moth does
 
 **Mail**
