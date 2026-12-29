@@ -88,7 +88,7 @@ public sealed partial class CalendarPage : Page
 
     private void ErrorBar_Closed(InfoBar sender, InfoBarClosedEventArgs args)
     {
-        ViewModel.ErrorMessage = null;
+        if (args.Reason == InfoBarCloseReason.CloseButton) ViewModel.DismissError();
     }
 
     /// <summary>Screen readers announce each cell as its date and event count.</summary>

@@ -149,8 +149,24 @@ jobs:
       - name: Create the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: >
-          gh release create "${{ github.ref_name }}" dist/*
-          --repo "${{ github.repository }}"
-          --title "Moth ${{ github.ref_name }}"
-          --generate-notes
+          TAG: ${{ github.ref_name }}
+        run: |
+          # Goes above the generated list of changes.
+          cat > notes.md <<EOF
+          ## Install
+
+          1. Download the package for your PC: \`Moth_${TAG#v}_ARM64.msix\` for ARM PCs (Snapdragon, such as Surface Laptop 7), or \`Moth_${TAG#v}_x64.msix\` for Intel and AMD PCs. Not sure? See **Settings > System > About > System type**.
+          2. **First time on this PC only:** trust Moth's certificate. Without this, Windows says the publisher certificate could not be verified (0x800B010A).
+             1. Download \`Moth-signing.cer\`, double-click it and choose **Install Certificate**.
+             2. Choose **Local Machine**, then **Next**, and approve the admin prompt.
+             3. Choose **Place all certificates in the following store > Browse > Trusted People**, then finish.
+          3. Double-click the \`.msix\` file and choose **Install**.
+
+          If Windows says the Windows App Runtime is missing, install the \`Microsoft.WindowsAppRuntime\` package for your PC (ARM64 or x64) from the files below, then try again.
+
+          EOF
+          gh release create "$TAG" dist/* \
+            --repo "${{ github.repository }}" \
+            --title "Moth $TAG" \
+            --notes-file notes.md \
+            --generate-notes

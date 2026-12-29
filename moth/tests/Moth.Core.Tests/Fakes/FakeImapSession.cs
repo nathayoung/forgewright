@@ -7,16 +7,19 @@ using Moth.Core.Sync;
 namespace Moth.Core.Tests.Fakes;
 
 /// <summary>In-process <see cref="IImapSession"/> over a <see cref="FakeMailServer"/>.</summary>
-public sealed class FakeImapSession(FakeMailServer server) : IImapSession
+public sealed class FakeImapSession(FakeMailServer server, FakeImapSessionFactory? factory = null) : IImapSession
 {
     private FakeFolder? _open;
+
+    /// <summary>The folders opened, in order.</summary>
+    public List<string> Opened { get; } = [];
     public int SummaryFetches { get; private set; }
     public int MessageFetches { get; private set; }
     public bool Disposed { get; private set; }
 
     private FakeFolder Open => _open ?? throw new InvalidOperationException("No folder open");
 
-    public Task<IReadOnlyList<RemoteFolder>> ListFoldersAsync(CancellationToken ct = default) =>
+    public Task<IReadOnlyList<RemoteFolder>> ListFoldersAsync(bool withState = false, CancellationToken ct = default) =>
         Task.FromResult<IReadOnlyList<RemoteFolder>>(server.Folders.Values.Select(f =>
         {
             var name = f.Name.Split(FakeMailServer.Delimiter)[^1];
@@ -28,14 +31,22 @@ public sealed class FakeImapSession(FakeMailServer server) : IImapSession
                 @"\Junk" => FolderRole.Junk,
                 _ => FolderRole.Other,
             };
-            return new RemoteFolder(f.Name, role == FolderRole.Inbox ? "Inbox" : name, FakeMailServer.Delimiter, role, true);
+            return new RemoteFolder(f.Name, role == FolderRole.Inbox ? "Inbox" : name, FakeMailServer.Delimiter, role, true,
+                withState ? new RemoteFolderState(f.UidValidity, f.NextUid, f.Messages.Count, f.Unread, server.HasModSeq ? f.ModSeq : null) : null);
         }).ToList());
 
     public Task<RemoteFolderStatus> OpenFolderAsync(string fullName, CancellationToken ct = default)
     {
         _open = server.Folders[fullName];
+        Opened.Add(fullName);
         return Task.FromResult(new RemoteFolderStatus(_open.UidValidity, _open.NextUid, _open.Messages.Count));
     }
+
+    /// <summary>When set, the connection is dead: checking it throws.</summary>
+    public bool Dead { get; set; }
+
+    public Task CheckAsync(CancellationToken ct = default) =>
+        Dead ? Task.FromException(new IOException("Connection lost")) : Task.CompletedTask;
 
     public Task<IReadOnlyList<uint>> GetAllUidsAsync(CancellationToken ct = default) =>
         Task.FromResult<IReadOnlyList<uint>>(Open.Messages.Select(m => m.Uid).Order().ToList());
@@ -63,11 +74,18 @@ public sealed class FakeImapSession(FakeMailServer server) : IImapSession
             Open.Messages.Where(m => set.Contains(m.Uid)).ToDictionary(m => m.Uid, m => m.Flags));
     }
 
-    public Task<MimeMessage> FetchMessageAsync(uint uid, CancellationToken ct = default)
+    public async Task<MimeMessage> FetchMessageAsync(uint uid, CancellationToken ct = default)
     {
         MessageFetches++;
-        return Task.FromResult(Open.Messages.Single(m => m.Uid == uid).Mime);
+        var folder = Open;
+        if (factory?.BeforeFetch is { } wait) await wait(ct);
+        return folder.Messages.FirstOrDefault(m => m.Uid == uid)?.Mime
+               ?? throw new MailKit.MessageNotFoundException("The server did not return the requested message.");
     }
+
+    /// <summary>Always "not sure", so the whole message is downloaded; the real thing is tested over <see cref="FakeImapServer"/>.</summary>
+    public Task<MimeEntity?> FetchAttachmentAsync(uint uid, int index, IReadOnlyList<AttachmentInfo> expected, CancellationToken ct = default) =>
+        Task.FromResult<MimeEntity?>(null);
 
     public Task AddFlagsAsync(IReadOnlyList<uint> uids, MessageFlags flags, CancellationToken ct = default)
     {
@@ -183,6 +201,9 @@ public sealed class FakeImapSessionFactory(FakeMailServer server) : IImapSession
 {
     public List<FakeImapSession> Sessions { get; } = [];
 
+    /// <summary>When set, every message download waits for this first.</summary>
+    public Func<CancellationToken, Task>? BeforeFetch { get; set; }
+
     /// <summary>The OAuth access token this server accepts.</summary>
     public string AccessToken { get; set; } = "good-token";
 
@@ -193,7 +214,7 @@ public sealed class FakeImapSessionFactory(FakeMailServer server) : IImapSession
         Credentials.Add(credential);
         if (credential.Secret != (credential.IsOAuthToken ? AccessToken : server.Password))
             throw new MailKit.Security.AuthenticationException("Invalid credentials");
-        var s = new FakeImapSession(server);
+        var s = new FakeImapSession(server, this);
         Sessions.Add(s);
         return Task.FromResult<IImapSession>(s);
     }

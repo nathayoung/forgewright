@@ -12,7 +12,7 @@ public sealed partial class MailListViewModel
         var wasSnoozed = Folder is { IsSnoozedFolder: true };
         if (wasSnoozed) await RefreshAsync();
         else Remove(m);
-        if (!wasSnoozed) AddUndo("Snoozed {0}", m, [], [.. m.Members.Select(x => x.Id)]);
+        if (!wasSnoozed) AddSnoozeUndo(m);
         MarksChanged?.Invoke(this, EventArgs.Empty);
     });
 

@@ -19,6 +19,7 @@ public sealed class TodoService
     private readonly TimeProvider _clock;
     private readonly ConcurrentDictionary<Guid, FeatureAccountStatus> _status = new();
     private readonly SemaphoreSlim _syncLock = new(1, 1);
+    private readonly SyncGuard _guard = new();
 
     public TodoService(TodoStore store, ICredentialStore credentials, IEnumerable<IFeatureAccess> access,
         IEnumerable<ITodoApi>? apis = null, TimeProvider? clock = null)
@@ -69,8 +70,8 @@ public sealed class TodoService
                 .ConfigureAwait(false);
             foreach (var list in lists)
             {
-                var tasks = await api.GetTasksAsync(token, list.RemoteId!, ct).ConfigureAwait(false);
-                await _store.ReplaceTasksAsync(list.Id, tasks, keepStars: !api.SupportsImportance, ct).ConfigureAwait(false);
+                await _guard.SyncAsync(() => api.GetTasksAsync(token, list.RemoteId!, ct),
+                    tasks => _store.ReplaceTasksAsync(list.Id, tasks, keepStars: !api.SupportsImportance, ct), ct).ConfigureAwait(false);
             }
             return Record(account, FeatureSyncOutcome.Synced);
         }
@@ -108,13 +109,13 @@ public sealed class TodoService
         var list = await RequireListAsync(account, listId, ct).ConfigureAwait(false);
         var clean = task.Cleaned() with { Id = 0, ListId = list.Id, RemoteId = null, UpdatedUtc = _clock.GetUtcNow() };
         if (clean.IsCompleted) clean = clean with { CompletedUtc = clean.CompletedUtc ?? _clock.GetUtcNow() };
-        if (!list.IsLocal)
+        return await _guard.ChangeAsync(async () =>
         {
+            if (list.IsLocal) return clean;
             var token = await GetTokenAsync(account!, ct).ConfigureAwait(false);
             var made = await _apis[account!.Auth].CreateAsync(token, list.RemoteId!, clean, ct).ConfigureAwait(false);
-            clean = made with { ListId = list.Id };
-        }
-        return await _store.SaveTaskAsync(clean, ct).ConfigureAwait(false);
+            return made with { ListId = list.Id };
+        }, made => _store.SaveTaskAsync(made, ct), ct).ConfigureAwait(false);
     }
 
     /// <summary>Saves changes to a task (title, notes, due day, done, star).</summary>
@@ -126,13 +127,13 @@ public sealed class TodoService
             Id = original.Id, ListId = original.ListId, RemoteId = original.RemoteId, ETag = original.ETag, UpdatedUtc = _clock.GetUtcNow(),
         };
         clean = clean with { CompletedUtc = clean.IsCompleted ? original.CompletedUtc ?? _clock.GetUtcNow() : null };
-        if (!list.IsLocal)
+        return await _guard.ChangeAsync(async () =>
         {
+            if (list.IsLocal) return clean;
             var token = await GetTokenAsync(account!, ct).ConfigureAwait(false);
             var saved = await _apis[account!.Auth].UpdateAsync(token, list.RemoteId!, clean, ct).ConfigureAwait(false);
-            clean = saved with { Id = original.Id, ListId = original.ListId };
-        }
-        return await _store.SaveTaskAsync(clean, ct).ConfigureAwait(false);
+            return saved with { Id = original.Id, ListId = original.ListId };
+        }, saved => _store.SaveTaskAsync(saved, ct), ct).ConfigureAwait(false);
     }
 
     /// <summary>Marks a task done or not done.</summary>
@@ -142,12 +143,17 @@ public sealed class TodoService
     public async Task DeleteAsync(MailAccount? account, TodoItem task, CancellationToken ct = default)
     {
         var list = await RequireListAsync(account, task.ListId, ct).ConfigureAwait(false);
-        if (!list.IsLocal && task.RemoteId is not null)
+        await _guard.ChangeAsync(async () =>
         {
+            if (list.IsLocal || task.RemoteId is null) return task.Id;
             var token = await GetTokenAsync(account!, ct).ConfigureAwait(false);
             await _apis[account!.Auth].DeleteAsync(token, list.RemoteId!, task.RemoteId, ct).ConfigureAwait(false);
-        }
-        await _store.DeleteTaskAsync(task.Id, ct).ConfigureAwait(false);
+            return task.Id;
+        }, async id =>
+        {
+            await _store.DeleteTaskAsync(id, ct).ConfigureAwait(false);
+            return id;
+        }, ct).ConfigureAwait(false);
     }
 
     private async Task<TodoList> RequireListAsync(MailAccount? account, long listId, CancellationToken ct)

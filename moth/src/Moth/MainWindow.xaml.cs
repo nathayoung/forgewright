@@ -81,7 +81,10 @@ public sealed partial class MainWindow : Window
         }
 
         var undoWindow = TimeSpan.FromSeconds(_settings.UndoSendSeconds + 5);
-        if (_outboxFlushed || !Outbox.HasDueWithin(undoWindow))
+        // Task and calendar changes show before Microsoft or Google has them, so they get a moment to arrive.
+        var saving = Task.WhenAll(App.Services.GetRequiredService<TasksViewModel>().WhenSavedAsync(),
+            App.Services.GetRequiredService<CalendarViewModel>().WhenSavedAsync());
+        if (_outboxFlushed || (!Outbox.HasDueWithin(undoWindow) && saving.IsCompleted))
         {
             if (App.IsQuitting) DispatcherQueue.TryEnqueue(() => Application.Current.Exit());
             return;
@@ -91,6 +94,7 @@ public sealed partial class MainWindow : Window
         _outboxFlushed = true;
         AppWindow.Hide();
         await Outbox.FlushAsync(undoWindow);
+        await Task.WhenAny(saving, Task.Delay(TimeSpan.FromSeconds(10)));
         Close();
         if (App.IsQuitting) Application.Current.Exit();
     }

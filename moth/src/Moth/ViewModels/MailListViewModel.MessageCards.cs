@@ -52,7 +52,13 @@ public sealed partial class MailListViewModel
     {
         if (ReadingMessage is not { } message || Invite is not { } invite) return;
         ErrorMessage = null;
-        InviteStatus = "Sending your answer\u2026";
+        var answer = response switch
+        {
+            InviteResponse.Accept => "You accepted.",
+            InviteResponse.Tentative => "You said maybe.",
+            _ => "You declined.",
+        };
+        InviteStatus = $"{answer} Telling the organizer\u2026";
         try
         {
             var folder = await mail.Store.GetFolderAsync(message.FolderId);
@@ -71,12 +77,7 @@ public sealed partial class MailListViewModel
             }
 
             if (!answered) await mail.RespondToInviteAsync(message.Id, response);
-            InviteStatus = response switch
-            {
-                InviteResponse.Accept => "You accepted. The organizer has been told.",
-                InviteResponse.Tentative => "You said maybe. The organizer has been told.",
-                _ => "You declined. The organizer has been told.",
-            };
+            InviteStatus = $"{answer} The organizer has been told.";
         }
         catch (Exception ex)
         {

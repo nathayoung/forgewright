@@ -13,26 +13,37 @@ public sealed partial class MailService
         var dest = await RequireFolderAsync(destinationFolderId, ct).ConfigureAwait(false);
         if (dest.AccountId != account.Id) throw new InvalidOperationException("Cannot copy between accounts.");
         if (dest.Id == folder.Id) return;
-        await using var session = await ConnectAsync(account, ct).ConfigureAwait(false);
-        await session.OpenFolderAsync(folder.FullName, ct).ConfigureAwait(false);
-        await session.CopyAsync([summary.Uid], dest.FullName, ct).ConfigureAwait(false);
+        await _warm.RunAsync(account, folder.FullName, session => session.CopyAsync([summary.Uid], dest.FullName, ct), ct)
+            .ConfigureAwait(false);
     }
 
     /// <summary>Moves a message to the account's Junk folder. False when the account has none.</summary>
-    public async Task<bool> MoveToJunkAsync(long messageId, ICollection<MovedMessage>? undo = null, CancellationToken ct = default) =>
-        await MoveToRoleAsync(messageId, FolderRole.Junk, undo, ct).ConfigureAwait(false);
+    public Task<bool> MoveToJunkAsync(long messageId, ICollection<MovedMessage>? undo = null, CancellationToken ct = default) =>
+        MoveToRoleAsync([messageId], [FolderRole.Junk], undo, ct);
 
     /// <summary>Moves a message out of Junk, back to the Inbox.</summary>
-    public async Task<bool> NotJunkAsync(long messageId, ICollection<MovedMessage>? undo = null, CancellationToken ct = default) =>
-        await MoveToRoleAsync(messageId, FolderRole.Inbox, undo, ct).ConfigureAwait(false);
+    public Task<bool> NotJunkAsync(long messageId, ICollection<MovedMessage>? undo = null, CancellationToken ct = default) =>
+        MoveToRoleAsync([messageId], [FolderRole.Inbox], undo, ct);
 
-    private async Task<bool> MoveToRoleAsync(long messageId, FolderRole role, ICollection<MovedMessage>? undo, CancellationToken ct)
+    /// <summary>Moves messages to their account's Archive folder (Gmail: All Mail). False when an account has none.</summary>
+    public Task<bool> MoveToArchiveAsync(IReadOnlyCollection<long> messageIds, ICollection<MovedMessage>? undo = null, CancellationToken ct = default) =>
+        MoveToRoleAsync(messageIds, [FolderRole.Archive, FolderRole.All], undo, ct);
+
+    /// <summary>
+    /// Moves messages to their account's first folder with one of these <paramref name="roles"/>. False when an account
+    /// has no such folder; its messages stay where they are.
+    /// </summary>
+    public async Task<bool> MoveToRoleAsync(IReadOnlyCollection<long> messageIds, IReadOnlyCollection<FolderRole> roles,
+        ICollection<MovedMessage>? undo = null, CancellationToken ct = default)
     {
-        var (_, folder, account) = await ResolveAsync(messageId, ct).ConfigureAwait(false);
-        var target = await FindFolderAsync(account.Id, role, ct).ConfigureAwait(false);
-        if (target is null) return false;
-        if (target.Id != folder.Id) await MoveAsync(messageId, target.Id, undo, ct).ConfigureAwait(false);
-        return true;
+        var all = true;
+        await ForEachFolderAsync(messageIds, async (messages, folder, account) =>
+        {
+            var target = (await _store.GetFoldersAsync(account.Id, ct).ConfigureAwait(false)).FirstOrDefault(f => roles.Contains(f.Role));
+            if (target is null) all = false;
+            else await MoveAsync(messages, folder, account, target, undo, ct).ConfigureAwait(false);
+        }, ct).ConfigureAwait(false);
+        return all;
     }
 
     /// <summary>

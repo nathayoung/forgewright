@@ -99,6 +99,27 @@ public sealed partial class AppSettings
         set { if (SetChoice("MailDownloadCount", MailDownloadChoices, 500, value)) ApplyToCore(); }
     }
 
+    /// <summary>Whether the text of the newest Inbox mail is downloaded in the background, so it opens at once. On unless turned off.</summary>
+    public bool DownloadAhead
+    {
+        get => _values["DownloadAhead"] is not false;
+        set => SetFlag("DownloadAhead", true, value, null);
+    }
+
+    /// <summary>Whether Windows says this connection is paid for by use, or limited (such as a phone's hotspot).</summary>
+    public static bool IsConnectionMetered()
+    {
+        try
+        {
+            return Windows.Networking.Connectivity.NetworkInformation.GetInternetConnectionProfile()?.GetConnectionCost().NetworkCostType
+                is Windows.Networking.Connectivity.NetworkCostType.Fixed or Windows.Networking.Connectivity.NetworkCostType.Variable;
+        }
+        catch (Exception)
+        {
+            return false; // Windows can't tell
+        }
+    }
+
     /// <summary>The buttons on new-mail notifications, in order (ids from Core's NotificationButtons).</summary>
     public IReadOnlyList<string> MailNotificationButtons
     {

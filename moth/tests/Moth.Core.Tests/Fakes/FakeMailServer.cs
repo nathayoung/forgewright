@@ -13,6 +13,9 @@ public sealed class FakeMailServer
     public string Password { get; set; } = "secret";
     public Dictionary<string, FakeFolder> Folders { get; } = new(StringComparer.Ordinal);
 
+    /// <summary>Whether folder states include a number that goes up with every change (CONDSTORE), as Gmail's do.</summary>
+    public bool HasModSeq { get; set; } = true;
+
     /// <summary>When true, waiting sessions lose their connection (for reconnect tests).</summary>
     public volatile bool Failing;
 
@@ -92,6 +95,8 @@ public sealed class FakeFolder(string name, string? specialUse, uint uidValidity
     public uint UidValidity { get; set; } = uidValidity;
     public uint NextUid { get; set; } = 1;
     public List<FakeMessage> Messages { get; } = [];
+    public int Unread => Messages.Count(m => !m.Flags.HasFlag(MessageFlags.Seen));
+    public ulong ModSeq => Messages.Count == 0 ? 1 : Messages.Max(m => m.ModSeq);
 
     public FakeMessage Append(MimeMessage mime, MessageFlags flags)
     {
@@ -115,7 +120,17 @@ public sealed class FakeMessage(uint uid, MimeMessage mime)
 {
     public uint Uid { get; } = uid;
     public MimeMessage Mime { get; } = mime;
-    public MessageFlags Flags { get; set; }
+    private static long s_lastModSeq = 1;
+    public ulong ModSeq { get; private set; } = (ulong)Interlocked.Increment(ref s_lastModSeq);
+    public MessageFlags Flags
+    {
+        get;
+        set
+        {
+            field = value;
+            ModSeq = (ulong)Interlocked.Increment(ref s_lastModSeq);
+        }
+    }
     public DateTimeOffset InternalDate { get; } = mime.Date;
 
     public byte[] Raw()

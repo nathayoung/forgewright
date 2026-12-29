@@ -5,6 +5,7 @@ using CommunityToolkit.Mvvm.Input;
 using Moth.Core;
 using Moth.Core.Accounts;
 using Moth.Core.Calendar;
+using Moth.Core.Online;
 using Moth.Models;
 
 namespace Moth.ViewModels;
@@ -13,7 +14,8 @@ namespace Moth.ViewModels;
 /// The calendar page: a month grid, week columns or an agenda list, the selected day's events,
 /// and the selected event's details.
 /// Everything shown comes from the local calendar database; syncing refreshes it from Microsoft
-/// and Google in the background (when the page first opens, then every few minutes).
+/// and Google in the background (when the page first opens, then every few minutes). Changes show at once, while the
+/// server is still being told, and are taken back if that fails.
 /// </summary>
 public sealed partial class CalendarViewModel : ObservableObject
 {
@@ -131,6 +133,37 @@ public sealed partial class CalendarViewModel : ObservableObject
 
     public bool HasError => !string.IsNullOrEmpty(ErrorMessage);
 
+    private readonly FailedSaves<FailedEvent> _failed = new();
+
+    /// <summary>Whether the error is about something typed that can be opened again.</summary>
+    public bool CanRetry => _failed.Any;
+
+    /// <summary>What couldn't be saved, to open in the editor again.</summary>
+    public FailedEvent? TakeFailed()
+    {
+        if (!_failed.Any) return null;
+        var failed = _failed.Take();
+        ClearError();
+        return failed;
+    }
+
+    /// <summary>The error bar was closed.</summary>
+    public void DismissError()
+    {
+        _failed.Clear();
+        ClearError();
+    }
+
+    /// <summary>Clears the message, unless there is still something typed to rescue.</summary>
+    private void ClearError()
+    {
+        ErrorMessage = _failed.Any ? _failed.Message : null;
+        OnPropertyChanged(nameof(CanRetry));
+    }
+
+    /// <summary>Done when every change has reached Microsoft or Google, or failed.</summary>
+    public Task WhenSavedAsync() => _events.WhenDoneAsync();
+
     /// <summary>Shows what's stored right away, then syncs (first time only) and starts the background refresh.</summary>
     public async Task LoadAsync()
     {
@@ -184,7 +217,7 @@ public sealed partial class CalendarViewModel : ObservableObject
             _accounts = (await _mail.GetAccountsAsync()).ToList();
             await _calendar.SyncAllAsync(_accounts);
             StatusText = $"Updated {DateTime.Now:t}";
-            ErrorMessage = null;
+            ClearError();
         }
         catch (Exception ex)
         {
@@ -215,63 +248,84 @@ public sealed partial class CalendarViewModel : ObservableObject
     /// <summary>The calendar the last new event went in, offered first next time.</summary>
     public CalendarChoice? LastUsedCalendar { get; private set; }
 
-    public Task CreateEventAsync(CalendarChoice target, EventDraft draft) => ChangeAsync(async () =>
+    public Task CreateEventAsync(CalendarChoice target, EventDraft draft)
     {
-        var created = await _calendar.CreateEventAsync(AccountOf(target.Calendar.AccountId), target.Calendar.Id, draft);
         LastUsedCalendar = target;
-        return created;
-    });
+        var create = _events.AddAsync(draft.ToNewEvent(target.Calendar.Id),
+            () => _calendar.CreateEventAsync(AccountOf(target.Calendar.AccountId), target.Calendar.Id, draft), out var shown);
+        return RunAsync(create, shown.Title, shown, new FailedEvent(null, target, draft));
+    }
 
-    public Task UpdateEventAsync(CalendarEventItem item, EventDraft draft) => ChangeAsync(async () =>
-        await _calendar.UpdateEventAsync(AccountOf(item), item.Event, draft));
+    public Task UpdateEventAsync(CalendarEventItem item, EventDraft draft) => RunAsync(
+        _events.EditAsync(item.Event, draft.ApplyTo, async e => await _calendar.UpdateEventAsync(AccountOf(e), e, draft)),
+        item.Title, draft.ApplyTo(item.Event), new FailedEvent(item, null, draft));
 
-    public Task DeleteEventAsync(CalendarEventItem item) => ChangeAsync(async () =>
+    public Task DeleteEventAsync(CalendarEventItem item) => RunAsync(_events.EditAsync(item.Event, _ => null, async e =>
     {
-        await _calendar.DeleteEventAsync(AccountOf(item), item.Event);
+        await _calendar.DeleteEventAsync(AccountOf(e), e);
         return null;
-    });
+    }), item.Title);
 
-    public Task RespondAsync(CalendarEventItem item, EventResponse response) => ChangeAsync(async () =>
-    {
-        await _calendar.RespondAsync(AccountOf(item), item.Event, response);
-        return item.Event;
-    });
+    public Task RespondAsync(CalendarEventItem item, EventResponse response) => RunAsync(
+        _events.EditAsync(item.Event, e => e with { MyResponse = response }, async e =>
+        {
+            await _calendar.RespondAsync(AccountOf(e), e, response);
+            return e with { MyResponse = response };
+        }), item.Title);
 
-    /// <summary>Runs a change, shows any error, then redraws and selects the changed event's day.</summary>
-    private async Task ChangeAsync(Func<Task<CalendarEvent?>> change)
+    /// <summary>
+    /// Shows a change that was just started (going to the day of <paramref name="show"/> and selecting it), waits for
+    /// it, and says what went wrong, if anything.
+    /// </summary>
+    private async Task RunAsync(Task change, string title, CalendarEvent? show = null, FailedEvent? typed = null)
     {
-        CalendarEvent? result = null;
-        IsSyncing = true;
+        ClearError();
+        if (show is null)
+        {
+            DrawEvents();
+        }
+        else
+        {
+            var day = show.IsAllDay ? show.StartDate : DateOnly.FromDateTime(show.StartUtc.LocalDateTime);
+            var month = new DateOnly(day.Year, day.Month, 1);
+            if (month == VisibleMonth)
+            {
+                SelectedDay = day;
+                DrawEvents();
+            }
+            else
+            {
+                await ShowMonthAsync(month, day);
+            }
+            SelectedEvent = DayEvents.FirstOrDefault(e => e.Event.Id == _events.CurrentId(show.Id));
+        }
+
         try
         {
-            result = await change();
-            ErrorMessage = null;
+            await change;
+        }
+        catch (ItemNotCreatedException)
+        {
+            // The event itself couldn't be added, which has been said.
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             Services.CrashReporter.Report(ex, "Changing calendar");
-            ErrorMessage = $"Couldn't save the change: {ex.Message}";
+            if (typed is null)
+            {
+                ErrorMessage = $"Couldn't save the change to \"{title}\": {ex.Message}";
+            }
+            else
+            {
+                _failed.Add(typed, title, ex.Message);
+                ClearError();
+            }
         }
-        finally
-        {
-            IsSyncing = false;
-        }
-
-        if (result is not null)
-        {
-            var day = result.IsAllDay ? result.StartDate : DateOnly.FromDateTime(result.StartUtc.LocalDateTime);
-            var keepId = result.Id;
-            await ShowMonthAsync(new DateOnly(day.Year, day.Month, 1), day);
-            SelectedEvent = DayEvents.FirstOrDefault(e => e.Event.Id == keepId);
-        }
-        else
-        {
-            await ReloadEventsAsync();
-        }
+        await ReloadEventsAsync();
     }
 
-    private MailAccount AccountOf(CalendarEventItem item) =>
-        _calendars.TryGetValue(item.Event.CalendarId, out var c)
+    private MailAccount AccountOf(CalendarEvent e) =>
+        _calendars.TryGetValue(e.CalendarId, out var c)
             ? AccountOf(c.Info.AccountId)
             : throw new InvalidOperationException("That event's calendar isn't there any more. Click Sync and try again.");
 
@@ -367,15 +421,31 @@ public sealed partial class CalendarViewModel : ObservableObject
         }
     }
 
+    private readonly InstantList<CalendarEvent> _events = new(e => e.Id, (e, id) => e with { Id = id });
     private List<CalendarEventItem> _monthEvents = [];
 
     private async Task ReloadEventsAsync()
     {
         var first = GridStart(VisibleMonth);
-        var last = first.AddDays(41);
-        var events = await _calendar.GetEventsAsync(first, last);
-        if (first != GridStart(VisibleMonth)) return; // moved on to another month meanwhile; that load fills the page
-        _monthEvents = events.Select(ToItem).ToList();
+        int begun;
+        IReadOnlyList<CalendarEvent> events;
+        do
+        {
+            begun = _events.BeginLoad();
+            events = await _calendar.GetEventsAsync(first, first.AddDays(41));
+            if (first != GridStart(VisibleMonth)) return; // moved on to another month meanwhile; that load fills the page
+        }
+        while (!_events.Load(begun, events)); // a change was saved meanwhile
+        DrawEvents();
+    }
+
+    /// <summary>Shows the visible month and the selected day, with changes under way applied.</summary>
+    private void DrawEvents()
+    {
+        var first = GridStart(VisibleMonth);
+        // As the database sorts them.
+        _monthEvents = _events.Items.OrderByDescending(e => e.IsAllDay).ThenBy(e => e.StartUtc).ThenByDescending(e => e.EndUtc)
+            .ThenBy(e => e.Title, StringComparer.Ordinal).Select(ToItem).ToList();
 
         var today = Today;
         Days.Clear();
@@ -391,9 +461,9 @@ public sealed partial class CalendarViewModel : ObservableObject
 
     private void RebuildDay()
     {
-        var keep = SelectedEvent?.Event.Id;
-        DayEvents.Clear();
-        foreach (var e in Days.FirstOrDefault(d => d.Date == SelectedDay)?.Events ?? []) DayEvents.Add(e);
+        long? keep = SelectedEvent is { } selected ? _events.CurrentId(selected.Event.Id) : null;
+        ListUpdate.Apply(DayEvents, Days.FirstOrDefault(d => d.Date == SelectedDay)?.Events ?? [], (a, b) =>
+            a.Event == b.Event && a.CalendarLabel == b.CalendarLabel && a.CanEdit == b.CanEdit && a.ColorBrush.Color == b.ColorBrush.Color);
         IsDayEmpty = DayEvents.Count == 0;
         SelectedEvent = DayEvents.FirstOrDefault(e => e.Event.Id == keep);
     }

@@ -17,7 +17,15 @@ public sealed partial class CalendarPage
 
     private async void NewEvent_Click(object sender, RoutedEventArgs e) => await NewEventAsync(ViewModel.SelectedDay);
 
-    private async Task NewEventAsync(DateOnly day)
+    /// <summary>Opens what couldn't be saved in the editor again.</summary>
+    private async void Retry_Click(object sender, RoutedEventArgs e)
+    {
+        if (ViewModel.TakeFailed() is not { } failed) return;
+        if (failed.Existing is { } item) await EditEventAsync(item, failed.Typed);
+        else await NewEventAsync(failed.Typed.StartDate, failed);
+    }
+
+    private async Task NewEventAsync(DateOnly day, FailedEvent? failed = null)
     {
         var calendars = ViewModel.EditableCalendars;
         if (calendars.Count == 0)
@@ -25,8 +33,8 @@ public sealed partial class CalendarPage
             ViewModel.ErrorMessage = "There's no calendar to add events to yet. Connect a calendar first, then click Sync.";
             return;
         }
-        var preferred = calendars.FirstOrDefault(c => c.Calendar.Id == ViewModel.LastUsedCalendar?.Calendar.Id);
-        var dialog = new EventEditorDialog(calendars, day, preferred) { XamlRoot = XamlRoot };
+        var preferred = calendars.FirstOrDefault(c => c.Calendar.Id == (failed?.Target ?? ViewModel.LastUsedCalendar)?.Calendar.Id);
+        var dialog = new EventEditorDialog(calendars, day, preferred, failed?.Typed) { XamlRoot = XamlRoot };
         if (await dialog.ShowAsync() == ContentDialogResult.Primary && dialog.Draft is { } draft && dialog.ChosenCalendar is { } target)
         {
             await ViewModel.CreateEventAsync(target, draft);
@@ -35,8 +43,12 @@ public sealed partial class CalendarPage
 
     private async void Edit_Click(object sender, RoutedEventArgs e)
     {
-        if (ViewModel.SelectedEvent is not { } item) return;
-        var dialog = new EventEditorDialog(item) { XamlRoot = XamlRoot };
+        if (ViewModel.SelectedEvent is { } item) await EditEventAsync(item);
+    }
+
+    private async Task EditEventAsync(CalendarEventItem item, EventDraft? typed = null)
+    {
+        var dialog = new EventEditorDialog(item, typed) { XamlRoot = XamlRoot };
         if (await dialog.ShowAsync() == ContentDialogResult.Primary && dialog.Draft is { } draft)
         {
             await ViewModel.UpdateEventAsync(item, draft);

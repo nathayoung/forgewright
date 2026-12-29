@@ -261,8 +261,20 @@ public sealed partial class MailStore
         await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
     }
 
+    /// <summary>Remembers what the server said about a folder, for the next sync to compare with.</summary>
+    public async Task SetFolderRemoteStateAsync(long folderId, string? state, CancellationToken ct = default)
+    {
+        await using var db = await OpenAsync(ct).ConfigureAwait(false);
+        await using var cmd = db.CreateCommand();
+        cmd.CommandText = "UPDATE folders SET remote_state = $s WHERE id = $id;";
+        cmd.Parameters.AddWithValue("$s", (object?)state ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$id", folderId);
+        await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+    }
+
     private static MailFolder ReadFolder(DbDataReader r)
     {
+        var stateOrd = r.GetOrdinal("remote_state");
         var delimOrd = r.GetOrdinal("delimiter");
         var uvOrd = r.GetOrdinal("uid_validity");
         var syncOrd = r.GetOrdinal("last_synced_utc");
@@ -277,6 +289,7 @@ public sealed partial class MailStore
             CanSelect = r.GetInt32(r.GetOrdinal("can_select")) != 0,
             UidValidity = r.IsDBNull(uvOrd) ? null : (uint)r.GetInt64(uvOrd),
             LastSyncedUtc = r.IsDBNull(syncOrd) ? null : DateTimeOffset.FromUnixTimeMilliseconds(r.GetInt64(syncOrd)),
+            RemoteState = r.IsDBNull(stateOrd) ? null : r.GetString(stateOrd),
         };
     }
 
@@ -553,6 +566,25 @@ public sealed partial class MailStore
         await tx.CommitAsync(ct).ConfigureAwait(false);
     }
 
+    /// <summary>Turns one flag on or off, leaving the messages' other flags as they are.</summary>
+    public async Task ChangeFlagAsync(long folderId, IEnumerable<uint> uids, MessageFlags flag, bool on, CancellationToken ct = default)
+    {
+        await using var db = await OpenAsync(ct).ConfigureAwait(false);
+        await using var tx = (SqliteTransaction)await db.BeginTransactionAsync(ct).ConfigureAwait(false);
+        await using var cmd = db.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = $"UPDATE messages SET flags = {(on ? "flags | $flag" : "flags & ~$flag")} WHERE folder_id = $f AND uid = $uid;";
+        cmd.Parameters.AddWithValue("$flag", (int)flag);
+        cmd.Parameters.AddWithValue("$f", folderId);
+        var pu = cmd.Parameters.Add("$uid", SqliteType.Integer);
+        foreach (var uid in uids)
+        {
+            pu.Value = (long)uid;
+            await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+        }
+        await tx.CommitAsync(ct).ConfigureAwait(false);
+    }
+
     public async Task DeleteMessagesAsync(long folderId, IEnumerable<uint> uids, CancellationToken ct = default)
     {
         await using var db = await OpenAsync(ct).ConfigureAwait(false);
@@ -619,6 +651,25 @@ public sealed partial class MailStore
             await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
         }
         await tx.CommitAsync(ct).ConfigureAwait(false);
+    }
+
+    /// <summary>Of the folder's <paramref name="newest"/> messages, those up to <paramref name="maxSize"/> bytes whose text isn't here yet, newest first.</summary>
+    public async Task<IReadOnlyList<long>> GetIdsWithoutBodyAsync(long folderId, int newest, long maxSize, CancellationToken ct = default)
+    {
+        await using var db = await OpenAsync(ct).ConfigureAwait(false);
+        await using var cmd = db.CreateCommand();
+        cmd.CommandText = """
+            SELECT id FROM (SELECT id, size, date_utc, uid FROM messages WHERE folder_id = $f ORDER BY date_utc DESC, uid DESC LIMIT $n)
+            WHERE size <= $max AND NOT EXISTS (SELECT 1 FROM message_bodies WHERE message_id = id)
+            ORDER BY date_utc DESC, uid DESC;
+            """;
+        cmd.Parameters.AddWithValue("$f", folderId);
+        cmd.Parameters.AddWithValue("$n", newest);
+        cmd.Parameters.AddWithValue("$max", maxSize);
+        var ids = new List<long>();
+        await using var r = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        while (await r.ReadAsync(ct).ConfigureAwait(false)) ids.Add(r.GetInt64(0));
+        return ids;
     }
 
     public async Task<MessageBody?> GetBodyAsync(long messageId, CancellationToken ct = default)

@@ -1,5 +1,4 @@
 using CommunityToolkit.Mvvm.Input;
-using Moth.Core;
 using Moth.Core.Accounts;
 using Moth.Core.Appearance;
 using Moth.Core.Model;
@@ -16,67 +15,51 @@ public sealed partial class MailListViewModel
     // acts on every message in it.
 
     // With several rows selected (Ctrl/Shift+click, Ctrl+A), the commands act on all of them.
+    // AllowConcurrentExecutions: the buttons stay usable while the server is still doing the last action.
 
-    [RelayCommand(CanExecute = nameof(HasSelection))]
+    [RelayCommand(CanExecute = nameof(HasSelection), AllowConcurrentExecutions = true)]
     private Task ToggleFlagAsync() => ToggleFlagRowsAsync(SelectedMessage);
 
     /// <summary>Flags the row's newest message; on a flagged row, takes every flag off.</summary>
-    public Task ToggleFlagAsync(MessageItem? message) => RunAsync(message, async m =>
-    {
-        if (m.IsFlagged)
-        {
-            foreach (var member in m.Members.Where(x => x.IsFlagged)) await mail.SetFlaggedAsync(member.Id, false);
-            m.IsFlagged = false;
-        }
-        else
-        {
-            await mail.SetFlaggedAsync(m.Summary.Id, true);
-            m.IsFlagged = true;
-        }
-    });
+    public Task ToggleFlagAsync(MessageItem? message) => message is null ? Task.CompletedTask : SetFlagAsync([message], !message.IsFlagged);
 
-    [RelayCommand(CanExecute = nameof(HasSelection))]
+    private Task SetFlagAsync(IReadOnlyList<MessageItem> rows, bool flagged) =>
+        ChangeFlagAsync(rows, flagged ? rows.Where(r => !r.IsFlagged).Select(r => r.Summary) : rows.SelectMany(r => r.Members),
+            MessageFlags.Flagged, flagged);
+
+    [RelayCommand(CanExecute = nameof(HasSelection), AllowConcurrentExecutions = true)]
     private Task ToggleReadAsync() => ToggleReadRowsAsync(SelectedMessage);
 
     /// <summary>Moves the message to Trash (or deletes it for good when it is already in Trash).</summary>
-    [RelayCommand(CanExecute = nameof(HasSelection))]
-    private Task DeleteAsync() => ForEachAsync(SelectedMessage, DeleteAsync);
+    [RelayCommand(CanExecute = nameof(HasSelection), AllowConcurrentExecutions = true)]
+    private Task DeleteAsync() => DeleteRowsAsync(SelectedMessage);
 
-    public Task DeleteAsync(MessageItem? message) => RunAsync(message, async m =>
+    /// <summary>Deletes just this row (a swipe), whatever else is selected.</summary>
+    public Task DeleteAsync(MessageItem? message) => DeleteAsync(One(message));
+
+    /// <summary>Deletes the row, or every selected row when it is one of them.</summary>
+    public Task DeleteRowsAsync(MessageItem? row) => DeleteAsync(Targets(row));
+
+    private Task DeleteAsync(IReadOnlyList<MessageItem> rows) => TakeAwayAsync(rows, "Deleted {0}", async (ids, undo) =>
     {
-        var undo = new List<MovedMessage>();
-        try
-        {
-            foreach (var member in m.Members) await mail.DeleteAsync(member.Id, undo);
-            Remove(m);
-        }
-        finally
-        {
-            AddUndo("Deleted {0}", m, undo);
-        }
+        await mail.DeleteAsync(ids, undo);
+        return null;
     });
+
+    private static IReadOnlyList<MessageItem> One(MessageItem? message) => message is null ? [] : [message];
 
     /// <summary>Moves the message to the account's Archive folder, if the server has one.</summary>
-    [RelayCommand(CanExecute = nameof(HasSelection))]
-    private Task ArchiveAsync() => ForEachAsync(SelectedMessage, ArchiveAsync);
+    [RelayCommand(CanExecute = nameof(HasSelection), AllowConcurrentExecutions = true)]
+    private Task ArchiveAsync() => ArchiveRowsAsync(SelectedMessage);
 
-    public Task ArchiveAsync(MessageItem? message) => RunAsync(message, async m =>
-    {
-        var undo = new List<MovedMessage>();
-        try
-        {
-            foreach (var member in m.Members)
-            {
-                if (!await ArchiveOneAsync(member.Id, member.FolderId, undo)) return;
-            }
+    /// <summary>Archives just this row (a swipe), whatever else is selected.</summary>
+    public Task ArchiveAsync(MessageItem? message) => ArchiveAsync(One(message));
 
-            Remove(m);
-        }
-        finally
-        {
-            AddUndo("Archived {0}", m, undo);
-        }
-    });
+    /// <summary>Archives the row, or every selected row when it is one of them.</summary>
+    public Task ArchiveRowsAsync(MessageItem? row) => ArchiveAsync(Targets(row));
+
+    private Task ArchiveAsync(IReadOnlyList<MessageItem> rows) => TakeAwayAsync(rows, "Archived {0}", async (ids, undo) =>
+        await mail.MoveToArchiveAsync(ids, undo) ? null : "This account has no Archive folder.");
 
     [RelayCommand(CanExecute = nameof(HasSelection))]
     private Task TogglePinAsync() => TogglePinRowsAsync(SelectedMessage);
@@ -118,12 +101,8 @@ public sealed partial class MailListViewModel
     }
 
     /// <summary>Flags them all, or (when <paramref name="row"/> is flagged) unflags them all.</summary>
-    public Task ToggleFlagRowsAsync(MessageItem? row)
-    {
-        if (row is null) return Task.CompletedTask;
-        var flagged = row.IsFlagged;
-        return ForEachAsync(row, m => m.IsFlagged == flagged ? ToggleFlagAsync(m) : Task.CompletedTask);
-    }
+    public Task ToggleFlagRowsAsync(MessageItem? row) =>
+        row is null ? Task.CompletedTask : SetFlagAsync(Targets(row), !row.IsFlagged);
 
     /// <summary>Pins them all, or (when <paramref name="row"/> is pinned) unpins them all.</summary>
     public Task TogglePinRowsAsync(MessageItem? row)
@@ -136,18 +115,17 @@ public sealed partial class MailListViewModel
     /// <summary>Marks them all read, or (when <paramref name="row"/> is read) all unread.</summary>
     public Task ToggleReadRowsAsync(MessageItem? row) => row is null ? Task.CompletedTask : MarkRowsAsync(row, !row.IsRead);
 
-    public Task MarkRowsAsync(MessageItem? row, bool read) => ForEachAsync(row, m => MarkByHandAsync(m, read));
+    public Task MarkRowsAsync(MessageItem? row, bool read) => MarkByHandAsync(Targets(row), read);
 
     /// <summary>Marks read or unread by hand (menu, button, Ctrl+Q / Ctrl+U): that choice beats any automatic marking.</summary>
-    public Task MarkByHandAsync(MessageItem? message, bool read)
-    {
-        if (message is not null)
-        {
-            _markedByHand = message;
-            if (_markReadOnLeave is { } pending && message.Contains(pending.Id)) _markReadOnLeave = null;
-        }
+    public Task MarkByHandAsync(MessageItem? message, bool read) => MarkByHandAsync(One(message), read);
 
-        return SetReadAsync(message, read);
+    private Task MarkByHandAsync(IReadOnlyList<MessageItem> rows, bool read)
+    {
+        if (rows.Count == 0) return Task.CompletedTask;
+        _markedByHand = rows.FirstOrDefault(r => ReadingMessage is { } open && r.Contains(open.Id)) ?? rows[^1];
+        if (_markReadOnLeave is { } pending && rows.Any(r => r.Contains(pending.Id))) _markReadOnLeave = null;
+        return SetReadAsync(rows, read);
     }
 
     /// <summary>The list's row for this message: a refresh after a mail check replaces the row objects.</summary>
@@ -160,23 +138,11 @@ public sealed partial class MailListViewModel
     private MessageItem? _markedByHand;
 
     /// <summary>Marks a row (every message of a conversation) or one message of a conversation read or unread.</summary>
-    private Task SetReadAsync(MessageItem? message, bool read) => RunAsync(message, async m =>
-    {
-        // Unread on a conversation row: just its newest message, the way Gmail and Outlook do it.
-        var targets = read ? m.Members.Where(x => !x.IsRead).ToList() : [m.Summary];
-        if (targets.Count == 0 && m.IsRead == read) return;
-        foreach (var target in targets)
-        {
-            if (target.IsRead == read) continue;
-            await mail.SetReadAsync(target.Id, read);
-            foreach (var row in Messages.Where(r => r.Contains(target.Id))) row.SetMemberRead(target.Id, read);
-            foreach (var shown in ConversationMessages.Where(r => r.Id == target.Id)) shown.IsRead = read;
-            if (ReadingMessage?.Id == target.Id) ReadingMessage.IsRead = read;
-        }
+    private Task SetReadAsync(MessageItem message, bool read) => SetReadAsync([message], read);
 
-        if (!m.IsConversation) m.IsRead = read;
-        FolderChanged?.Invoke(this, m.FolderId);
-    });
+    /// <summary>Marks rows read or unread. Unread on a conversation row: just its newest message, the way Gmail and Outlook do it.</summary>
+    private Task SetReadAsync(IReadOnlyList<MessageItem> rows, bool read) =>
+        ChangeFlagAsync(rows, read ? rows.SelectMany(r => r.Members) : rows.Select(r => r.Summary), MessageFlags.Seen, read);
 
     /// <summary>
     /// What a reply, reply all or forward of <paramref name="message"/> starts with: sent from the account it arrived in,
@@ -236,34 +202,23 @@ public sealed partial class MailListViewModel
         }
     }
 
-    /// <summary>Archives one message by id (also from a notification's Archive button). False when there is no Archive folder.</summary>
-    public async Task<bool> ArchiveOneAsync(long messageId, long folderId, ICollection<MovedMessage>? undo = null)
-    {
-        // The message's own folder: in search results that need not be the folder open in the pane.
-        if (await mail.Store.GetFolderAsync(folderId) is not { } folder) return false;
-        var archive = (await mail.GetFoldersAsync(folder.AccountId))
-            .FirstOrDefault(f => f.Role is FolderRole.Archive or FolderRole.All);
-        if (archive is null)
-        {
-            ErrorMessage = "This account has no Archive folder.";
-            return false;
-        }
-
-        if (archive.Id != folder.Id) await mail.MoveAsync(messageId, archive.Id, undo);
-        return true;
-    }
-
     /// <summary>Takes a message out of the list; if it was open, another opens (Settings > Reading: the next, the previous or none).</summary>
     private void Remove(MessageItem message)
     {
+        if (TakeOut(message)) FolderChanged?.Invoke(this, message.FolderId);
+    }
+
+    /// <summary><see cref="Remove"/>, without having the folder's unread count read again. False if it wasn't in the list.</summary>
+    private bool TakeOut(MessageItem message)
+    {
         var index = Messages.IndexOf(message);
-        if (index < 0) return;
+        if (index < 0) return false;
         if (_markReadOnLeave is { } pending && message.Contains(pending.Id)) _markReadOnLeave = null; // moved or deleted: nothing to mark
         var wasOpen = ReferenceEquals(message, SelectedMessage);
         Messages.RemoveAt(index);
         if (wasOpen) SelectedMessage = settings.AfterRemoving.IndexToOpen(index, Messages.Count) is >= 0 and var open ? Messages[open] : null;
         IsEmpty = Messages.Count == 0;
-        FolderChanged?.Invoke(this, message.FolderId);
+        return true;
     }
 
     private async Task RunAsync(MessageItem? message, Func<MessageItem, Task> action)

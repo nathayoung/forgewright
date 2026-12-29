@@ -40,7 +40,7 @@ public sealed partial class MailListViewModel
                 ? await mail.GetConversationAsync(row.Summary.Id)
                 : [];
             if (!ReferenceEquals(SelectedMessage, row)) return;
-            var all = row.Members.Concat(related)
+            var all = row.Members.Concat(related.Where(m => !_leaving.Contains(m.Id)).Select(WithPending))
                 .GroupBy(m => m.MessageId is { Length: > 0 } id ? id : "#" + m.Id)
                 .Select(g => g.OrderBy(m => row.Contains(m.Id) ? 0 : 1).First())
                 .OrderBy(m => m.Date)

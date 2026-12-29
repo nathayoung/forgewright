@@ -42,8 +42,16 @@ public sealed class FakeTodoApi(AuthMethod method, bool stars) : ITodoApi
     public Task<IReadOnlyList<TodoList>> GetListsAsync(string accessToken, CancellationToken ct = default) =>
         Task.FromResult<IReadOnlyList<TodoList>>(Lists.ToList());
 
-    public Task<IReadOnlyList<TodoItem>> GetTasksAsync(string accessToken, string listRemoteId, CancellationToken ct = default) =>
-        Task.FromResult<IReadOnlyList<TodoItem>>(Tasks.TryGetValue(listRemoteId, out var l) ? l.ToList() : []);
+    /// <summary>Runs after the tasks were read and before the caller gets them, as when something changes during a download.</summary>
+    public Func<Task>? DuringDownload { get; set; }
+
+    public async Task<IReadOnlyList<TodoItem>> GetTasksAsync(string accessToken, string listRemoteId, CancellationToken ct = default)
+    {
+        var tasks = Tasks.TryGetValue(listRemoteId, out var l) ? l.ToList() : [];
+        Calls.Add($"get {listRemoteId}");
+        if (DuringDownload is { } during) await during();
+        return tasks;
+    }
 
     public Task<TodoItem> CreateAsync(string accessToken, string listRemoteId, TodoItem task, CancellationToken ct = default)
     {
@@ -135,10 +143,37 @@ public class TodoServiceTests
         var made = await rig.Service.CreateAsync(Outlook, list.Id, new TodoItem { Title = "Pay bill" });
         await rig.Service.SetCompletedAsync(Outlook, made, true);
         await rig.Service.DeleteAsync(Outlook, made);
-        Assert.Equal(["create m1 Pay bill", "update t1 done=True", "delete t1"], rig.MsApi.Calls);
+        Assert.Equal(["get m1", "create m1 Pay bill", "update t2 done=True", "delete t2"], rig.MsApi.Calls);
 
         await rig.Service.SyncAllAsync([]);
         Assert.Single(await rig.Temp.Store.GetListsAsync()); // only On this PC
+    }
+
+    [Fact]
+    public async Task A_sync_does_not_undo_a_change_made_while_it_was_downloading()
+    {
+        await using var rig = await Rig.CreateAsync();
+        rig.MsApi.Lists.Add(new TodoList { RemoteId = "m1", Name = "Tasks" });
+        rig.MsApi.Tasks["m1"] = [new TodoItem { RemoteId = "a", Title = "Report" }];
+        await rig.Service.SyncAllAsync([Outlook]);
+        var task = Assert.Single(await rig.Temp.Store.GetTasksAsync());
+
+        // Ticked between the download and storing it. The server has the change, so the second download does too.
+        rig.MsApi.Calls.Clear();
+        rig.MsApi.DuringDownload = async () =>
+        {
+            rig.MsApi.DuringDownload = null;
+            rig.MsApi.Tasks["m1"] = [(await rig.Service.SetCompletedAsync(Outlook, task, true)) with { Id = 0 }];
+        };
+        await rig.Service.SyncAllAsync([Outlook]);
+        Assert.Equal(["get m1", "update a done=True", "get m1"], rig.MsApi.Calls);
+        Assert.True(Assert.Single(await rig.Temp.Store.GetTasksAsync()).IsCompleted);
+
+        // Something changed during every download: what is stored stays, rather than going back.
+        rig.MsApi.Tasks["m1"] = [new TodoItem { RemoteId = "a", Title = "Old" }];
+        rig.MsApi.DuringDownload = () => rig.Service.UpdateAsync(Outlook, task, task with { Title = "New" });
+        Assert.Equal(FeatureSyncOutcome.Synced, (await rig.Service.SyncAccountAsync(Outlook)).Outcome);
+        Assert.Equal("New", Assert.Single(await rig.Temp.Store.GetTasksAsync()).Title);
     }
 
     [Fact]

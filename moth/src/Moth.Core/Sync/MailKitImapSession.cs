@@ -48,12 +48,31 @@ public sealed class MailKitImapSession : IImapSession
 
     private IMailFolder Open => _open ?? throw new InvalidOperationException("No folder is open.");
 
-    public async Task<IReadOnlyList<RemoteFolder>> ListFoldersAsync(CancellationToken ct = default)
+    public async Task<IReadOnlyList<RemoteFolder>> ListFoldersAsync(bool withState = false, CancellationToken ct = default)
+    {
+        if (!withState) return await ListAsync(StatusItems.None, ct).ConfigureAwait(false);
+        var items = StatusItems.UidValidity | StatusItems.UidNext | StatusItems.Count | StatusItems.Unread;
+        if (_client.Capabilities.Contains(ImapCapability.CondStore)) items |= StatusItems.HighestModSeq;
+        try
+        {
+            // One command for all folders where the server can (LIST-STATUS), else one short one per folder.
+            return await ListAsync(items, ct).ConfigureAwait(false);
+        }
+        catch (ImapCommandException)
+        {
+            // The server refused it for some folder. Without states every folder is synced, as before.
+            return await ListAsync(StatusItems.None, ct).ConfigureAwait(false);
+        }
+    }
+
+    private static RemoteFolderState? StateOf(IMailFolder folder, StatusItems asked) =>
+        asked != StatusItems.None && folder.UidValidity != 0 && folder.UidNext is { } next
+            ? new RemoteFolderState(folder.UidValidity, next.Id, folder.Count, folder.Unread, folder.HighestModSeq > 0 ? folder.HighestModSeq : null)
+            : null;
+
+    private async Task<IReadOnlyList<RemoteFolder>> ListAsync(StatusItems items, CancellationToken ct)
     {
         var result = new List<RemoteFolder>();
-        var inbox = _client.Inbox;
-        result.Add(new RemoteFolder(inbox.FullName, "Inbox", inbox.DirectorySeparator == '\0' ? null : inbox.DirectorySeparator,
-            FolderRole.Inbox, true));
 
         // One LIST "" "*" per namespace returns every folder at every depth. Walking the tree level by
         // level (LIST "%") missed Gmail's "[Gmail]/..." folders (Sent Mail, All Mail, Trash...) because
@@ -61,7 +80,7 @@ public sealed class MailKitImapSession : IImapSession
         var specialRoles = SpecialFolderRoles();
         foreach (var ns in _client.PersonalNamespaces)
         {
-            var all = await _client.GetFoldersAsync(ns, StatusItems.None, subscribedOnly: false, ct).ConfigureAwait(false);
+            var all = await _client.GetFoldersAsync(ns, items, subscribedOnly: false, ct).ConfigureAwait(false);
             foreach (var f in all)
             {
                 if (f.Attributes.HasFlag(FolderAttributes.NonExistent) || string.IsNullOrEmpty(f.FullName)) continue;
@@ -71,9 +90,15 @@ public sealed class MailKitImapSession : IImapSession
                     : FolderRoles.Detect(f.Attributes, f.FullName, f.Name);
                 if (role == FolderRole.Other && specialRoles.TryGetValue(f.FullName, out var special)) role = special;
                 result.Add(new RemoteFolder(f.FullName, role == FolderRole.Inbox ? "Inbox" : f.Name,
-                    f.DirectorySeparator == '\0' ? null : f.DirectorySeparator, role, canSelect));
+                    f.DirectorySeparator == '\0' ? null : f.DirectorySeparator, role, canSelect,
+                    canSelect ? StateOf(f, items) : null));
             }
         }
+
+        // The Inbox comes first, and is there even if the server left it out of the list.
+        var inbox = _client.Inbox;
+        result.Insert(0, new RemoteFolder(inbox.FullName, "Inbox", inbox.DirectorySeparator == '\0' ? null : inbox.DirectorySeparator,
+            FolderRole.Inbox, true, StateOf(inbox, items)));
         return result
             .GroupBy(f => f.FullName, StringComparer.Ordinal)
             .Select(g => g.First())
@@ -132,6 +157,8 @@ public sealed class MailKitImapSession : IImapSession
         return new RemoteFolderStatus(folder.UidValidity, folder.UidNext?.Id, folder.Count);
     }
 
+    public Task CheckAsync(CancellationToken ct = default) => _client.NoOpAsync(ct);
+
     public async Task<IReadOnlyList<uint>> GetAllUidsAsync(CancellationToken ct = default)
     {
         var uids = await Open.SearchAsync(SearchQuery.All, ct).ConfigureAwait(false);
@@ -155,6 +182,22 @@ public sealed class MailKitImapSession : IImapSession
 
     public Task<MimeMessage> FetchMessageAsync(uint uid, CancellationToken ct = default) =>
         Open.GetMessageAsync(new UniqueId(uid), ct);
+
+    public async Task<MimeEntity?> FetchAttachmentAsync(uint uid, int index, IReadOnlyList<AttachmentInfo> expected, CancellationToken ct = default)
+    {
+        var id = new UniqueId(uid);
+        var summary = (await Open.FetchAsync([id], MessageSummaryItems.UniqueId | MessageSummaryItems.BodyStructure, ct).ConfigureAwait(false))
+            .FirstOrDefault(s => s.UniqueId == id);
+        if (summary?.Body is not BodyPartMultipart) return null;
+        var parts = summary.Attachments.ToList();
+        if (parts.Count != expected.Count || parts.Any(p => p is BodyPartMessage)) return null;
+        for (var i = 0; i < parts.Count; i++)
+        {
+            if (!parts[i].ContentType.MimeType.Equals(expected[i].ContentType, StringComparison.OrdinalIgnoreCase) || (parts[i].FileName ?? "attachment") != expected[i].FileName) return null;
+        }
+
+        return await Open.GetBodyPartAsync(id, parts[index], ct).ConfigureAwait(false);
+    }
 
     public Task AddFlagsAsync(IReadOnlyList<uint> uids, Model.MessageFlags flags, CancellationToken ct = default) =>
         uids.Count == 0 ? Task.CompletedTask

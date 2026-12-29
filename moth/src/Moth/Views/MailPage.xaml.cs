@@ -294,9 +294,9 @@ public sealed partial class MailPage : Page
 
     private static MessageItem? RowMessage(object sender) => (sender as FrameworkElement)?.Tag as MessageItem;
 
-    private async void ArchiveRow_Click(object sender, RoutedEventArgs e) => await ViewModel.ForEachAsync(RowMessage(sender), ViewModel.ArchiveAsync);
+    private async void ArchiveRow_Click(object sender, RoutedEventArgs e) => await ViewModel.ArchiveRowsAsync(RowMessage(sender));
 
-    private async void DeleteRow_Click(object sender, RoutedEventArgs e) => await ViewModel.ForEachAsync(RowMessage(sender), ViewModel.DeleteAsync);
+    private async void DeleteRow_Click(object sender, RoutedEventArgs e) => await ViewModel.DeleteRowsAsync(RowMessage(sender));
 
     private async void Reply_Click(object sender, RoutedEventArgs e) => await ComposeAsync(ViewModel.ReadingMessage, ComposeKind.Reply);
 
@@ -439,8 +439,8 @@ public sealed partial class MailPage : Page
     private void AddShortcuts()
     {
         KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
-        Add(VirtualKey.Delete, VirtualKeyModifiers.None, typing: false, () => ViewModel.ForEachAsync(ViewModel.SelectedMessage, ViewModel.DeleteAsync));
-        Add(VirtualKey.Back, VirtualKeyModifiers.None, typing: false, () => ViewModel.ForEachAsync(ViewModel.SelectedMessage, ViewModel.ArchiveAsync));
+        Add(VirtualKey.Delete, VirtualKeyModifiers.None, typing: false, () => ViewModel.DeleteRowsAsync(ViewModel.SelectedMessage));
+        Add(VirtualKey.Back, VirtualKeyModifiers.None, typing: false, () => ViewModel.ArchiveRowsAsync(ViewModel.SelectedMessage));
         Add(VirtualKey.Insert, VirtualKeyModifiers.None, typing: false, () => ViewModel.ToggleFlagRowsAsync(ViewModel.SelectedMessage));
         Add(VirtualKey.Q, VirtualKeyModifiers.Control, typing: true, () => ViewModel.MarkRowsAsync(ViewModel.SelectedMessage, true));
         Add(VirtualKey.U, VirtualKeyModifiers.Control, typing: true, () => ViewModel.MarkRowsAsync(ViewModel.SelectedMessage, false));
@@ -464,7 +464,7 @@ public sealed partial class MailPage : Page
             MessageList.SelectAll();
             return Task.CompletedTask;
         });
-        Add(VirtualKey.J, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, typing: false, () => ViewModel.ForEachAsync(ViewModel.SelectedMessage, ViewModel.JunkAsync));
+        Add(VirtualKey.J, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, typing: false, () => ViewModel.JunkRowsAsync(ViewModel.SelectedMessage));
         Add(VirtualKey.Z, VirtualKeyModifiers.Control, typing: false, ViewModel.UndoAsync);
         Add(VirtualKey.F5, VirtualKeyModifiers.None, typing: true, () =>
         {

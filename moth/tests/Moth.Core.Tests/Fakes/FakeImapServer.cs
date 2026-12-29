@@ -15,7 +15,16 @@ namespace Moth.Core.Tests.Fakes;
 /// </summary>
 public sealed partial class FakeImapServer : IAsyncDisposable
 {
-    private const string BaseCapabilities = "IMAP4rev1 UIDPLUS MOVE";
+    private string BaseCapabilities => "IMAP4rev1 UIDPLUS MOVE" + (CondStore ? " CONDSTORE" : "") + (ListStatus ? " LIST-EXTENDED LIST-STATUS" : "");
+
+    /// <summary>Folder states include HIGHESTMODSEQ.</summary>
+    public bool CondStore { get; init; }
+
+    /// <summary>LIST can return every folder's state in one go.</summary>
+    public bool ListStatus { get; init; }
+
+    /// <summary>A folder STATUS is refused for.</summary>
+    public string? NoStatusFor { get; init; }
     private string Capabilities => AccessToken is null ? BaseCapabilities : BaseCapabilities + " SASL-IR AUTH=XOAUTH2";
     private readonly FakeMailServer _mail;
     private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
@@ -37,6 +46,9 @@ public sealed partial class FakeImapServer : IAsyncDisposable
     /// (as Gmail did with "[Gmail]"), so only LIST "*" finds what is inside them.
     /// </summary>
     public bool OmitImpliedParents { get; init; }
+
+    /// <summary>How long each command takes, like the trip to a real server and back.</summary>
+    public TimeSpan Latency { get; set; }
 
     /// <summary>When set, the server also offers XOAUTH2 and accepts this access token.</summary>
     public string? AccessToken { get; init; }
@@ -67,6 +79,7 @@ public sealed partial class FakeImapServer : IAsyncDisposable
             while (await reader.ReadLineAsync(_stop.Token) is { } line)
             {
                 lock (Commands) Commands.Add(line);
+                if (Latency > TimeSpan.Zero) await Task.Delay(Latency, _stop.Token);
                 if (!await HandleAsync(conn, line)) break;
             }
         }
@@ -119,7 +132,15 @@ public sealed partial class FakeImapServer : IAsyncDisposable
                 await c.Line($"{tag} OK LOGOUT completed");
                 return false;
             case "LIST":
-                await ListAsync(c, args[1], args[2]);
+                await ListAsync(c, args[1], args[2], rest.Contains("STATUS", StringComparison.OrdinalIgnoreCase));
+                break;
+            case "STATUS":
+                if (args[1] == NoStatusFor)
+                {
+                    await c.Line($"{tag} NO Not now");
+                    return true;
+                }
+                await StatusAsync(c, NormalizeInbox(args[1]));
                 break;
             case "RENAME":
                 if (!_mail.Rename(NormalizeInbox(args[1]), args[2]))
@@ -187,7 +208,14 @@ public sealed partial class FakeImapServer : IAsyncDisposable
     private static string NormalizeInbox(string name) =>
         name.Equals("INBOX", StringComparison.OrdinalIgnoreCase) ? "INBOX" : name;
 
-    private async Task ListAsync(Connection c, string reference, string pattern)
+    private Task StatusAsync(Connection c, string name)
+    {
+        var f = _mail.Folders[name];
+        var modSeq = CondStore ? $" HIGHESTMODSEQ {f.ModSeq}" : "";
+        return c.Line($"* STATUS {Quote(name)} (MESSAGES {f.Messages.Count} UIDNEXT {f.NextUid} UIDVALIDITY {f.UidValidity} UNSEEN {f.Unread}{modSeq})");
+    }
+
+    private async Task ListAsync(Connection c, string reference, string pattern, bool withStatus)
     {
         const char d = FakeMailServer.Delimiter;
         if (pattern.Length == 0)
@@ -215,6 +243,7 @@ public sealed partial class FakeImapServer : IAsyncDisposable
             attrs.Add(names.Any(o => o.StartsWith(n + d, StringComparison.Ordinal)) ? @"\HasChildren" : @"\HasNoChildren");
             if (f?.SpecialUse is { } use) attrs.Add(use);
             await c.Line($"* LIST ({string.Join(' ', attrs)}) \"{d}\" {Quote(n)}");
+            if (withStatus && exists) await StatusAsync(c, n);
         }
     }
 
@@ -249,11 +278,37 @@ public sealed partial class FakeImapServer : IAsyncDisposable
                 var head = Encoding.UTF8.GetBytes($"* {i + 1} FETCH ({string.Join(' ', parts)} BODY[] {{{raw.Length}}}\r\n");
                 await c.Write([.. head, .. raw, .. ")\r\n"u8.ToArray()]);
             }
+            else if (PartsPattern().Matches(items) is { Count: > 0 } wanted)
+            {
+                // Single parts of the message: "BODY.PEEK[2.MIME] BODY.PEEK[2]".
+                var data = new List<byte>(Encoding.UTF8.GetBytes($"* {i + 1} FETCH ({string.Join(' ', parts)}"));
+                foreach (Match part in wanted)
+                {
+                    var bytes = PartBytes(m.Mime.Body!, part.Groups[1].Value, part.Groups[2].Success);
+                    data.AddRange(Encoding.UTF8.GetBytes($" BODY[{part.Groups[1].Value}{part.Groups[2].Value}] {{{bytes.Length}}}\r\n"));
+                    data.AddRange(bytes);
+                }
+                data.AddRange(")\r\n"u8.ToArray());
+                await c.Write([.. data]);
+            }
             else
             {
                 await c.Line($"* {i + 1} FETCH ({string.Join(' ', parts)})");
             }
         }
+    }
+
+    [GeneratedRegex(@"BODY\.PEEK\[([0-9.]*[0-9])(\.MIME)?\]")]
+    private static partial Regex PartsPattern();
+
+    /// <summary>The headers or the content of part "2" or "2.1", still encoded.</summary>
+    private static byte[] PartBytes(MimeEntity body, string number, bool headers)
+    {
+        foreach (var n in number.Split('.')) body = ((Multipart)body)[int.Parse(n, CultureInfo.InvariantCulture) - 1];
+        using var ms = new MemoryStream();
+        if (headers) body.Headers.WriteTo(ms);
+        else body.WriteTo(ms, contentOnly: true);
+        return ms.ToArray();
     }
 
     // ------------------------------------------------------------- formatting

@@ -10,13 +10,14 @@ namespace Moth.Views;
 public static class TaskEditor
 {
     /// <summary>
-    /// Shows the dialog. <paramref name="save"/> gets the chosen list's id and the task as filled in, and returns a
-    /// problem to show (the dialog stays open) or null when saved. Returns true if something was saved or deleted. <paramref name="delete"/>, when given, adds a Delete button.
+    /// Shows the dialog. <paramref name="save"/> gets the chosen list's id and the task as filled in; the dialog doesn't
+    /// wait for it. <paramref name="delete"/>, when given, adds a Delete button. <paramref name="typed"/> fills the
+    /// dialog with what couldn't be saved before.
     /// </summary>
-    public static async Task<bool> EditAsync(XamlRoot root, TodoItem? existing, IReadOnlyList<TaskListItem> lists, long listId,
-        Func<long, TodoItem, Task<string?>> save, Func<Task>? delete = null)
+    public static async Task EditAsync(XamlRoot root, TodoItem? existing, IReadOnlyList<TaskListItem> lists, long listId,
+        Action<long, TodoItem> save, Action? delete = null, TodoItem? typed = null)
     {
-        var task = existing ?? new TodoItem();
+        var task = typed ?? existing ?? new TodoItem();
 
         var title = new TextBox { Header = "Task", Text = task.Title, PlaceholderText = "What needs doing?" };
         var list = new ComboBox { Header = "List", HorizontalAlignment = HorizontalAlignment.Stretch };
@@ -76,59 +77,26 @@ public static class TaskEditor
             SecondaryButtonText = existing is not null && delete is not null ? "Delete" : "",
         };
 
-        var saved = false;
-        dialog.SecondaryButtonClick += async (_, e) =>
+        dialog.SecondaryButtonClick += (_, _) => delete?.Invoke();
+        dialog.PrimaryButtonClick += (_, e) =>
         {
-            var deferral = e.GetDeferral();
-            try
+            if (string.IsNullOrWhiteSpace(title.Text) || list.SelectedIndex < 0)
             {
-                await delete!();
-                saved = true;
-            }
-            finally
-            {
-                deferral.Complete();
-            }
-        };
-        dialog.PrimaryButtonClick += async (_, e) =>
-        {
-            var deferral = e.GetDeferral();
-            try
-            {
-                if (string.IsNullOrWhiteSpace(title.Text) || list.SelectedIndex < 0)
-                {
-                    problem.Text = "Type what needs doing.";
-                }
-                else
-                {
-                    var built = task with
-                    {
-                        Title = title.Text,
-                        Notes = notes.Text,
-                        Due = due.Date is { } picked ? DateOnly.FromDateTime(picked.Date) : null,
-                        IsImportant = star.IsChecked == true,
-                        IsCompleted = done.IsChecked == true,
-                    };
-                    dialog.IsPrimaryButtonEnabled = false;
-                    var error = await save(lists[list.SelectedIndex].Id, built);
-                    dialog.IsPrimaryButtonEnabled = true;
-                    if (error is null)
-                    {
-                        saved = true;
-                        return;
-                    }
-                    problem.Text = $"Couldn't save: {error}";
-                }
+                problem.Text = "Type what needs doing.";
                 problem.Visibility = Visibility.Visible;
                 e.Cancel = true;
+                return;
             }
-            finally
+            save(lists[list.SelectedIndex].Id, task with
             {
-                deferral.Complete();
-            }
+                Title = title.Text,
+                Notes = notes.Text,
+                Due = due.Date is { } picked ? DateOnly.FromDateTime(picked.Date) : null,
+                IsImportant = star.IsChecked == true,
+                IsCompleted = done.IsChecked == true,
+            });
         };
 
         await dialog.ShowAsync();
-        return saved;
     }
 }
